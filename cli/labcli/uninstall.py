@@ -30,7 +30,17 @@ BREW = "/opt/homebrew"
 PANEL_AGENTS = ["com.macminiops.panel", "com.macminiops.regproxy", "com.macminiops.backup", "com.macminiops.logrotate"]
 APP_AGENTS = ["com.macminiops.9router", "com.macminiops.uptime-kuma", "com.macminiops.mariadb", "com.macminiops.colima"]
 KEEP_AGENTS = ["com.macminiops.hermes-dashboard"]
-USER_SERVICES = ["nginx", "php", "php@8.2", "php@8.3", "php@8.4", "php@8.5", "mysql@8.4", "mariadb@11.8", "postgresql@17", "redis", "mailpit", "netdata", "memcached"]
+
+
+def _php_formulas(opt="/opt/homebrew/opt"):
+    """php@X.Y terpasang, dibaca dari Homebrew (modul ini sengaja tidak mengimpor labcli lain). Seri PHP baru ikut tanpa mengubah daftar."""
+    try:
+        return sorted(n for n in os.listdir(opt) if n.startswith("php@"))
+    except OSError:
+        return []
+
+
+USER_SERVICES = ["nginx", "php", *_php_formulas(), "mysql@8.4", "mariadb@11.8", "postgresql@17", "redis", "mailpit", "netdata", "memcached"]
 ROOT_SERVICES = ["dnsmasq"]
 FORMULAS = [
     "nginx",

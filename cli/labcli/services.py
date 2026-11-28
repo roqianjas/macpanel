@@ -8,7 +8,7 @@ import socket
 import time
 from pathlib import Path
 
-from labcli.core import BREW, HOME, OPS, ROOT, UID, die, sh, stream
+from labcli.core import BREW, HOME, OPS, ROOT, UID, die, formula, phps, sh, stream
 from labcli.site import SITES_DIR
 
 LAUNCH = HOME / "Library/LaunchAgents"
@@ -34,48 +34,26 @@ def S(id, label, group, kind, name, **kw):
     )
 
 
+def php_entries():
+    """Satu baris PHP-FPM per seri terpasang atau dikenal (core.phps). Formula-nya dari core.formula, jadi 8.5 = php@8.5 dan 8.6 = php."""
+    return [
+        S(
+            f"php-{v}",
+            f"PHP-FPM {v}",
+            "PHP",
+            "brew",
+            formula(v),
+            sock=f"/opt/homebrew/var/run/php-fpm-dev-{v}.sock",
+            log=str(NGINX_LOG_ROOT / "php-fpm.log"),
+            desc="Pool dev (unix socket); log master FPM dipakai bersama semua versi PHP",
+        )
+        for v in phps()
+    ]
+
+
 CATALOG = [
     S("nginx", "nginx", "Web server", "brew", "nginx", port=443, log=str(NGINX_LOG_ROOT / "nginx/error.log"), desc="Reverse proxy dan web server semua situs .lab"),
-    S(
-        "php-8.2",
-        "PHP-FPM 8.2",
-        "PHP",
-        "brew",
-        "php@8.2",
-        sock="/opt/homebrew/var/run/php-fpm-dev-8.2.sock",
-        log=str(NGINX_LOG_ROOT / "php-fpm.log"),
-        desc="Pool dev (unix socket); log master FPM dipakai bersama semua versi PHP",
-    ),
-    S(
-        "php-8.3",
-        "PHP-FPM 8.3",
-        "PHP",
-        "brew",
-        "php@8.3",
-        sock="/opt/homebrew/var/run/php-fpm-dev-8.3.sock",
-        log=str(NGINX_LOG_ROOT / "php-fpm.log"),
-        desc="Pool dev (unix socket); log master FPM dipakai bersama semua versi PHP",
-    ),
-    S(
-        "php-8.4",
-        "PHP-FPM 8.4",
-        "PHP",
-        "brew",
-        "php@8.4",
-        sock="/opt/homebrew/var/run/php-fpm-dev-8.4.sock",
-        log=str(NGINX_LOG_ROOT / "php-fpm.log"),
-        desc="Pool dev (unix socket); log master FPM dipakai bersama semua versi PHP",
-    ),
-    S(
-        "php-8.5",
-        "PHP-FPM 8.5",
-        "PHP",
-        "brew",
-        "php",
-        sock="/opt/homebrew/var/run/php-fpm-dev-8.5.sock",
-        log=str(NGINX_LOG_ROOT / "php-fpm.log"),
-        desc="Pool dev (unix socket); log master FPM dipakai bersama semua versi PHP",
-    ),
+    *php_entries(),
     S("postgresql", "PostgreSQL 17", "Database", "brew", "postgresql@17", port=5432, log=str(NGINX_LOG_ROOT / "postgresql@17.log"), desc="127.0.0.1:5432"),
     S("mariadb", "MariaDB 11.8", "Database", "launchd", "com.macminiops.mariadb", port=3306, log=str(HOME / "Library/Logs/mariadb.log"), desc="127.0.0.1:3306 (port bawaan MySQL/MariaDB)"),
     S("mysql", "MySQL 8.4", "Database", "brew", "mysql@8.4", port=3307, log="/opt/homebrew/var/mysql/*.err", desc="127.0.0.1:3307"),
@@ -156,7 +134,15 @@ def unix_ok(path):
 
 def brew_versions():
     r = sh([BREW, "list", "--versions"])
-    return {l.split()[0]: l.split()[-1] for l in r.stdout.splitlines() if l.strip()}
+    out = {}
+    for ln in r.stdout.splitlines():
+        parts = ln.split()
+        if not parts:
+            continue
+        # Beberapa keg lama bisa menumpuk; yang aktif adalah tujuan symlink opt/<formula>.
+        active = os.path.basename(os.path.realpath(f"/opt/homebrew/opt/{parts[0]}"))
+        out[parts[0]] = active if active in parts[1:] else parts[-1]
+    return out
 
 
 def brew_status():

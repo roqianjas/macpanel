@@ -201,3 +201,38 @@ def test_rotate_skips_series_already_running_as_versioned_formula(rot, monkeypat
     monkeypatch.setattr(php, "_started", lambda name: name == "php@8.5")
     php.rotate(SimpleNamespace(dry_run=False))
     assert mutating(rot) == [] and "sudah berdampingan" in capsys.readouterr().out
+
+
+def test_service_catalog_php_rows_follow_detected_versions(monkeypatch):
+    from labcli import services
+
+    monkeypatch.setattr(services, "phps", lambda: ["8.2", "8.5", "8.6", "8.10"])
+    monkeypatch.setattr(services, "formula", lambda v: "php" if v == "8.10" else f"php@{v}")
+    rows = services.php_entries()
+    assert [r["id"] for r in rows] == ["php-8.2", "php-8.5", "php-8.6", "php-8.10"]
+    assert [r["name"] for r in rows] == ["php@8.2", "php@8.5", "php@8.6", "php"]
+    assert rows[3]["sock"].endswith("php-fpm-dev-8.10.sock") and all(r["group"] == "PHP" for r in rows)
+
+
+def test_live_catalog_has_no_duplicate_ids_and_one_row_per_php_series():
+    from labcli import services
+
+    ids = [c["id"] for c in services.CATALOG]
+    assert len(ids) == len(set(ids))
+    assert [c["id"] for c in services.CATALOG if c["group"] == "PHP"] == [f"php-{v}" for v in core.phps()]
+
+
+def test_homebrew_alias_php_at_latest_is_not_a_versioned_formula(tmp_path):
+    opt = keg(tmp_path, "php", "8.6.0")
+    (tmp_path / "opt" / "php@8.6").symlink_to(tmp_path / "Cellar" / "php" / "8.6.0")  # alias buatan Homebrew
+    assert core.formula("8.6", opt) == "php"
+    keg(tmp_path, "php@8.5", "8.5.13", "php@8.5")
+    assert core.formula("8.5", opt) == "php@8.5"
+
+
+def test_brew_versions_picks_active_keg_when_old_ones_linger(monkeypatch, tmp_path):
+    from labcli import services
+
+    monkeypatch.setattr(services, "sh", lambda cmd, **kw: SimpleNamespace(stdout="php 8.6.0 8.5.12_1\nnginx 1.31.10\n", stderr="", returncode=0))
+    monkeypatch.setattr(services.os.path, "realpath", lambda p: "/x/Cellar/php/8.6.0" if p.endswith("/php") else "/x/Cellar/nginx/1.31.10")
+    assert services.brew_versions() == {"php": "8.6.0", "nginx": "1.31.10"}

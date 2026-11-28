@@ -72,7 +72,12 @@ PROTECTED = {"home", "nginx", "db", "kuma", "stats", "hello", "panel"}
 
 def formula(v, opt=BREW_OPT):
     """Nama formula Homebrew untuk seri v. `php@v` bila ada (terpasang atau seri sudah dilepas Homebrew); `php` hanya untuk seri terbaru."""
-    if os.path.exists(f"{opt}/php@{v}"):
+    # Homebrew membuat alias php@X.Y -> formula php untuk seri terbaru; itu bukan formula berversi sungguhan.
+    try:
+        real = os.path.realpath(f"{opt}/php@{v}").split("/")
+    except OSError:
+        real = []
+    if len(real) >= 2 and real[-2] == f"php@{v}":
         return f"php@{v}"
     return "php" if v == latest_php_series(opt) else f"php@{v}"
 
