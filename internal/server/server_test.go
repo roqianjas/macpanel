@@ -773,7 +773,7 @@ func TestExtListOnlyKnownNames(t *testing.T) {
 	if !strings.Contains(b, `"name":"redis"`) || strings.Contains(b, "EVIL") {
 		t.Fatalf("nama tak dikenal harus dikosongkan: %s", b)
 	}
-	for _, p := range []string{"/api/php/7.4/ext", "/api/php/8.4;id/ext", "/api/php/8.44/ext"} {
+	for _, p := range []string{"/api/php/7.4/ext", "/api/php/8.4;id/ext", "/api/php/8.100/ext", "/api/php/8.1/ext", "/api/php/8.5%0Aid/ext"} {
 		if w := o.Do("GET", p, "", o.Cookie, "", nil); w.Code != 400 && w.Code != 404 {
 			t.Errorf("%s -> %d", p, w.Code)
 		}
@@ -2039,7 +2039,7 @@ func TestPHPDefaultGetFiltersAndSetValidates(t *testing.T) {
 	if c != 200 || !strings.Contains(b, `"default":"8.3"`) || !strings.Contains(b, `"brew_linked":"8.5"`) || !strings.Contains(b, `"shell_ready":true`) {
 		t.Fatalf("get: %d %s", c, b)
 	}
-	if strings.Contains(b, "9.9") || strings.Contains(b, "BAD NAME") || strings.Contains(b, `"root"`) {
+	if strings.Contains(b, "8.4;id") || strings.Contains(b, "BAD NAME") || strings.Contains(b, `"root"`) {
 		t.Fatalf("nilai tak sah atau path bocor: %s", b)
 	}
 	if !strings.Contains(b, `{"site":"api","version":null}`) {

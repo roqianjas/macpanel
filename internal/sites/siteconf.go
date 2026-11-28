@@ -38,8 +38,8 @@ const ModelHeader = "# panel-model: "
 func validateModel(a *core.App, m *Model) error {
 	switch m.Mode {
 	case "php":
-		if !core.PhpVersions[m.PHP] {
-			return errors.New("versi PHP harus 8.2-8.5")
+		if !core.ValidPHP(m.PHP) {
+			return errors.New("versi PHP tidak valid (8.2 atau lebih baru)")
 		}
 		if m.Preset == "" {
 			m.Preset = "laravel"

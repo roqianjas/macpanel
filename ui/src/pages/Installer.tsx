@@ -4,6 +4,7 @@ import type { PostUrl } from "../api.gen";
 import { trackJob } from "../jobs";
 import { Alert, Field, Modal, useLoad } from "../ui";
 import { useT } from "../i18n";
+import { usePhpVersions } from "../features/sites/usePhpVersions";
 
 const NAME = /^[a-z0-9]([a-z0-9-]{0,28}[a-z0-9])?$/;
 const APP_NAME = /^[a-z][a-z0-9-]{0,28}[a-z0-9]$/;
@@ -45,6 +46,7 @@ function useRun(onDone: (name: string) => void) {
 
 export function InstallModal({ onClose, onDone }: { onClose: () => void; onDone: (name: string) => void }) {
   const t = useT();
+  const phpVersions = usePhpVersions();
   const [kind, setKind] = useState<Kind>("laravel");
   const [runtime, setRuntime] = useState("");
   const [port, setPort] = useState("");
@@ -85,7 +87,7 @@ export function InstallModal({ onClose, onDone }: { onClose: () => void; onDone:
         ) : (
           <>
         <Field label={t("ops.in.database")}>{(id) => <select id={id} value={db} onChange={(e) => setDb(e.target.value)}><option value="mariadb">{t("ops.in.mariadb")}</option><option value="mysql">{t("ops.in.mysql")}</option></select>}</Field>
-        <Field label={t("ops.in.phpVersion")}>{(id) => <select id={id} value={php} onChange={(e) => setPhp(e.target.value)}>{["8.2", "8.3", "8.4", "8.5"].map((v) => <option key={v}>{v}</option>)}</select>}</Field>
+        <Field label={t("ops.in.phpVersion")}>{(id) => <select id={id} value={php} onChange={(e) => setPhp(e.target.value)}>{phpVersions.map((v) => <option key={v}>{v}</option>)}</select>}</Field>
           </>
         )}
         {err && <Alert>{err}</Alert>}

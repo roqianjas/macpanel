@@ -3,11 +3,13 @@ import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { errText, post } from "../../api";
 import { Alert, Card, Chip, Field } from "../../ui";
-import { Rewrite, Model, PHP_VERSIONS } from "./types";
+import { Rewrite, Model } from "./types";
+import { usePhpVersions } from "./usePhpVersions";
 import { useT } from "../../i18n";
 
 export function SettingsForm({ name, kind, initial, system, section, onSaved }: { name: string; kind: string; initial: Model; system: boolean; section: string; onSaved: () => void }) {
   const t = useT();
+  const phpVersions = usePhpVersions();
   const [m, setM] = useState<Model>({ ...initial, rewrites: initial.rewrites ?? [] });
   const [replace, setReplace] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -106,7 +108,7 @@ export function SettingsForm({ name, kind, initial, system, section, onSaved }: 
                 <Field label={t("dev.site.phpVer")} hint={t("dev.set.phpHint")}>
                   {(id, d) => (
                     <select id={id} aria-describedby={d} value={m.php} onChange={(e) => set("php", e.target.value)}>
-                      {PHP_VERSIONS.map((v) => <option key={v}>{v}</option>)}
+                      {phpVersions.map((v) => <option key={v}>{v}</option>)}
                     </select>
                   )}
                 </Field>

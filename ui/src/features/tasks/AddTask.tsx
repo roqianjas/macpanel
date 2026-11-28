@@ -4,6 +4,7 @@ import { errText, post } from "../../api";
 import { Alert, Field, Modal } from "../../ui";
 import { days, DEFAULT_PICK, describe, modes, nextRuns, toBody, type Mode, type Pick } from "./schedule";
 import { localeTag, t, useT } from "../../i18n";
+import { phpAtLeast, usePhpVersions } from "../sites/usePhpVersions";
 
 // Ikon tipe: Terminal = skrip shell, Code2 = bahasa pemrograman, Link2 = URL; dipakai di tabel dan form agar tipe terbaca sekilas.
 export type TaskType = "shell" | "php" | "node" | "python" | "url";
@@ -96,6 +97,7 @@ export function SchedulePicker({ pick, set }: { pick: Pick; set: (p: Pick) => vo
 
 export default function AddTask({ kind, onClose, onDone }: { kind: "worker" | "job"; onClose: () => void; onDone: () => void }) {
   const t = useT();
+  const phpVersions = usePhpVersions();
   const [f, setF] = useState({ name: "", dir: "", type: "shell" as TaskType, cmd: "", script: "", url: "", php: "", procs: "1" });
   const [pick, setPick] = useState<Pick>(DEFAULT_PICK);
   const [busy, setBusy] = useState(false);
@@ -153,7 +155,7 @@ export default function AddTask({ kind, onClose, onDone }: { kind: "worker" | "j
               {(id, d) => (
                 <select id={id} aria-describedby={d} value={f.php} onChange={(e) => up("php", e.target.value)}>
                   <option value="">{t("dev.task.phpDefault")}</option>
-                  {["8.3", "8.4", "8.5"].map((v) => <option key={v}>{v}</option>)}
+                  {phpVersions.filter((v) => phpAtLeast(v, "8.3")).map((v) => <option key={v}>{v}</option>)}
                 </select>
               )}
             </Field>

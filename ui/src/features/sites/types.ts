@@ -41,7 +41,6 @@ export const MODE_LABEL: Record<string, string> = {
   apache: "Apache",
   get kustom() { return t("dev.site.mode.kustom"); },
 };
-export const PHP_VERSIONS = ["8.2", "8.3", "8.4", "8.5"];
 
 export function health(s: Site): { tone: Tone; text: string } {
   if (!s.enabled) return { tone: "mute", text: t("dev.site.paused") };

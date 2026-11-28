@@ -230,6 +230,7 @@ func Routes() []core.Route {
 		{Method: "GET", Path: "/api/tasks/{kind}/{name}/logs", Level: core.Full, H: tasks.TaskLogs},
 		{Method: "GET", Path: "/api/updates", Level: core.Full, H: updates.UpdatesCheck},
 		{Method: "POST", Path: "/api/updates/apply", Level: core.Full, H: updates.UpdatesApply},
+		{Method: "POST", Path: "/api/updates/pin", Level: core.Full, H: updates.UpdatesPin},
 	}
 }
 

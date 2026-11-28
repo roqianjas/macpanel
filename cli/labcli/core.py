@@ -24,7 +24,44 @@ MISE = "/opt/homebrew/bin/mise"
 ENV = dict(os.environ, PATH="/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin", HOMEBREW_NO_AUTO_UPDATE="1", HOMEBREW_CURL_RETRIES="5")
 
 
-PHPS = ["8.2", "8.3", "8.4", "8.5"]
+PHP_BASE = ["8.2", "8.3", "8.4", "8.5"]
+PHP_MIN = (8, 2)
+BREW_OPT = "/opt/homebrew/opt"
+
+
+def php_series_at(path):
+    """Seri (mayor.minor) dari sebuah keg Homebrew, mis. /opt/homebrew/opt/php -> .../Cellar/php/8.6.0 -> '8.6'. None bila tak terbaca."""
+    try:
+        name = os.path.realpath(path).rstrip("/").split("/")[-1]
+    except OSError:
+        return None
+    m = re.match(r"^(\d+)\.(\d+)", name)
+    return f"{m.group(1)}.{m.group(2)}" if m else None
+
+
+def latest_php_series(opt=BREW_OPT):
+    """Seri yang saat ini dipegang formula `php` (yang terbaru). Formula ini berpindah seri saat PHP baru rilis."""
+    return php_series_at(f"{opt}/php")
+
+
+def phps(opt=BREW_OPT):
+    """Semua seri PHP yang dikenal: daftar dasar, php@X.Y yang terpasang, dan seri formula `php`. Terurut menurut angka, minimal 8.2."""
+    found = set(PHP_BASE)
+    try:
+        for n in os.listdir(opt):
+            m = re.fullmatch(r"php@(\d+\.\d+)", n)
+            if m:
+                found.add(m.group(1))
+    except OSError:
+        pass
+    cur = latest_php_series(opt)
+    if cur:
+        found.add(cur)
+    key = lambda v: tuple(int(x) for x in v.split("."))  # noqa: E731
+    return sorted((v for v in found if key(v) >= PHP_MIN), key=key)
+
+
+PHPS = phps()
 
 
 SITES = OPS / "nginx/sites"
@@ -33,8 +70,11 @@ SITES = OPS / "nginx/sites"
 PROTECTED = {"home", "nginx", "db", "kuma", "stats", "hello", "panel"}
 
 
-def formula(v):
-    return "php" if v == "8.5" else f"php@{v}"
+def formula(v, opt=BREW_OPT):
+    """Nama formula Homebrew untuk seri v. `php@v` bila ada (terpasang atau seri sudah dilepas Homebrew); `php` hanya untuk seri terbaru."""
+    if os.path.exists(f"{opt}/php@{v}"):
+        return f"php@{v}"
+    return "php" if v == latest_php_series(opt) else f"php@{v}"
 
 
 def du_kb(path, timeout=40):

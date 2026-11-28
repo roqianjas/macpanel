@@ -3,7 +3,6 @@ package phpruntime
 import (
 	"encoding/json"
 	"net/http"
-	"regexp"
 	"time"
 
 	"github.com/roqianjas/macpanel/internal/core"
@@ -11,8 +10,6 @@ import (
 )
 
 // Versi PHP untuk CLI (terminal) dan ringkasan versi web per situs. Aturan pemilihan ada di shim yang dibangkitkan `lab php shims`.
-
-var phpVerRE = regexp.MustCompile(`^8\.[2-5]$`)
 
 type phpSite struct {
 	Site    string  `json:"site"`
@@ -43,14 +40,14 @@ func PHPDefaultGet(a *core.App, w http.ResponseWriter, r *http.Request, _ *store
 		return
 	}
 	out := phpDefault{Installed: []string{}, Sites: []phpSite{}, ShellReady: in.ShellReady, ShimsReady: len(in.Shims) > 0}
-	if phpVerRE.MatchString(in.Default) {
+	if core.ValidPHP(in.Default) {
 		out.Default = in.Default
 	}
-	if phpVerRE.MatchString(in.BrewLinked) {
+	if core.ValidPHP(in.BrewLinked) {
 		out.BrewLinked = in.BrewLinked
 	}
 	for _, v := range in.Installed { // nilai dari lab dibatasi lagi di sisi panel
-		if phpVerRE.MatchString(v) {
+		if core.ValidPHP(v) {
 			out.Installed = append(out.Installed, v)
 		}
 	}
@@ -58,7 +55,7 @@ func PHPDefaultGet(a *core.App, w http.ResponseWriter, r *http.Request, _ *store
 		if !core.SiteRE.MatchString(s.Site) {
 			continue
 		}
-		if s.Version != nil && !phpVerRE.MatchString(*s.Version) {
+		if s.Version != nil && !core.ValidPHP(*s.Version) {
 			s.Version = nil
 		}
 		out.Sites = append(out.Sites, s)
@@ -73,8 +70,8 @@ func PHPDefaultSet(a *core.App, w http.ResponseWriter, r *http.Request, ss *stor
 	if !core.DecodeJSON(w, r, &in) {
 		return
 	}
-	if !phpVerRE.MatchString(in.Version) || !core.PhpVersions[in.Version] {
-		core.WriteError(w, 400, "versi PHP harus 8.2-8.5")
+	if !core.ValidPHP(in.Version) {
+		core.WriteError(w, 400, "versi PHP tidak valid (8.2 atau lebih baru)")
 		return
 	}
 	a.Record(w, ss, a.ClientIP(r), "php_default", in.Version, a.Mutate([]string{"php", "default", in.Version}, ""))

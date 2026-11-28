@@ -57,7 +57,7 @@ from labcli.site import site
 from labcli.sysinfo import sysx
 from labcli.tailscale import tailscale_cmd
 from labcli.uninstall import uninstall_cmd
-from labcli.update import apply, check
+from labcli.update import apply, apply_pin, check
 from labcli.worker import PHP, TYPES, run
 
 # ---------- pendaftaran parser, satu fungsi per kelompok perintah ----------
@@ -178,6 +178,8 @@ def reg_sys(top):
     ph.add_parser("list")
     for x in ("install", "remove"):
         ph.add_parser(x).add_argument("version")
+    q = ph.add_parser("rotate", help="lepas seri PHP lama dari formula php ke php@X.Y agar berdampingan dengan seri terbaru")
+    q.add_argument("--dry-run", action="store_true")
     ph.add_parser("default", help="PHP CLI default global (tanpa argumen: tampilkan)").add_argument("version", nargs="?")
     q = ph.add_parser("which", help="versi PHP CLI yang terpakai di folder ini dan alasannya")
     q.add_argument("dir", nargs="?")
@@ -194,6 +196,9 @@ def reg_sys(top):
     u = top.add_parser("update").add_subparsers(dest="act", required=True)
     q = u.add_parser("check")
     q.add_argument("--json", action="store_true", help="keluaran JSON terstruktur (dipakai panel)")
+    q = u.add_parser("pin", help="pin atau lepas pin sebuah formula Homebrew (tidak ikut brew upgrade)")
+    q.add_argument("target")
+    q.add_argument("--off", action="store_true")
     q = u.add_parser("apply")
     q.add_argument("target")
     q.add_argument("--allow-pinned", action="store_true")
@@ -403,7 +408,7 @@ HANDLERS = {
     "public": public,
     "service": service,
     "app": app,
-    "update": lambda a: check(a) if a.act == "check" else apply(a),
+    "update": lambda a: check(a) if a.act == "check" else (apply_pin(a) if a.act == "pin" else apply(a)),
     "ext": lambda a: ext_list(a.php) if a.act == "list" else ext_act(a),
     "ini": lambda a: ini_get(a.php) if a.act == "get" else ini_set(a),
     "composer": composer,

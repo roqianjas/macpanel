@@ -37,10 +37,46 @@ def test_classification_runtime_service_tool_lib():
     assert k == {"php": "runtime", "php@8.3": "runtime", "nginx": "service", "postgresql@17": "service", "cloudflared": "service", "gh": "tool", "nss": "lib", "netdata": "service"}
 
 
-def test_runtime_series_change_is_major_but_patch_is_not():
+def test_php_formula_series_change_is_a_new_version_not_an_update():
     rows = {i["name"]: i for i in uc.brew_items({"formulae": [brew("php", "8.5.12_1", "8.6.0"), brew("php@8.3", "8.3.36_1", "8.3.37")]}, PINS, SVC, LEAVES)}
-    assert rows["php"]["major"] and not rows["php"]["upgradable"] and rows["php"]["note"] == "major"
-    assert not rows["php@8.3"]["major"] and rows["php@8.3"]["upgradable"]
+    n = rows["PHP 8.6"]
+    assert n["kind"] == "newver" and n["target"] == "newver:php:8.6" and n["upgradable"] and n["note"] == "newseries" and not n["major"]
+    assert "php" not in rows
+    assert rows["php@8.3"]["kind"] == "runtime" and rows["php@8.3"]["upgradable"] and not rows["php@8.3"]["major"]
+
+
+def test_php_patch_within_series_stays_an_update():
+    r = uc.brew_items({"formulae": [brew("php", "8.6.0", "8.6.1")]}, PINS, SVC, LEAVES)[0]
+    assert r["kind"] == "runtime" and r["target"] == "php" and r["upgradable"]
+
+
+MISE_TOOLS = {"node", "go", "python", "pnpm"}
+
+
+def test_mise_update_in_series_vs_new_series():
+    out = {"pnpm": {"current": "12.21.0", "latest": "12.23.0"}, "go": {"current": "1.27.4", "latest": "1.28.0"}, "ruby": {"current": "1", "latest": "2"}}
+    rows = {r["name"]: r for r in uc.mise_items(out, MISE_TOOLS)}
+    assert rows["pnpm"]["kind"] == "runtime" and rows["pnpm"]["target"] == "mise:pnpm"
+    assert rows["go 1.28"]["kind"] == "newver" and rows["go 1.28"]["target"] == "newver:mise:go@1.28"
+    assert "ruby" not in rows and "go" not in rows
+
+
+def test_mise_bump_offers_new_series_only_if_not_installed():
+    bump = {"python": {"current": "3.13.18", "latest": "3.15.2"}, "node": {"current": "26.13.1", "latest": "28.1.0"}}
+    rows = uc.mise_items({}, MISE_TOOLS, installed={"node": {"22", "24", "26"}, "python": {"3.13"}}, bump=bump)
+    assert [r["target"] for r in rows] == ["newver:mise:python@3.15", "newver:mise:node@28"]
+    rows = uc.mise_items({}, MISE_TOOLS, installed={"node": {"28"}, "python": {"3.13", "3.15"}}, bump=bump)
+    assert rows == []
+
+
+def test_mise_newver_not_duplicated_between_outdated_and_bump():
+    out = {"node": {"current": "26.13.1", "latest": "28.1.0"}}
+    bump = {"node": {"current": "26.13.1", "latest": "28.1.0"}}
+    assert len(uc.mise_items(out, MISE_TOOLS, bump=bump)) == 1
+
+
+def test_series_depth_per_tool():
+    assert uc.series_of("node", "26.13.1") == "26" and uc.series_of("python", "3.15.2") == "3.15" and uc.series_of("go", "1.28.0") == "1.28" and uc.series_of("pnpm", "12.2.0") == "12"
 
 
 def test_libs_never_individually_upgradable_and_major_flagged():

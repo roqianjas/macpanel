@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { errText, post } from "../../api";
 import { Alert, Field, Modal } from "../../ui";
-import { PHP_VERSIONS } from "./types";
+import { usePhpVersions } from "./usePhpVersions";
 import { useT } from "../../i18n";
 
 export function AddSite({ onClose, onDone }: { onClose: () => void; onDone: (name: string) => void }) {
   const t = useT();
+  const phpVersions = usePhpVersions();
   const [name, setName] = useState("");
   const [dbEngine, setDbEngine] = useState("");
   const [mode, setMode] = useState("php");
@@ -66,7 +67,7 @@ export function AddSite({ onClose, onDone }: { onClose: () => void; onDone: (nam
           <Field label={t("dev.site.phpVer")}>
             {(id) => (
               <select id={id} value={php} onChange={(e) => setPhp(e.target.value)}>
-                {PHP_VERSIONS.map((v) => <option key={v}>{v}</option>)}
+                {phpVersions.map((v) => <option key={v}>{v}</option>)}
               </select>
             )}
           </Field>

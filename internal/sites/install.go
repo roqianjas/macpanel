@@ -59,8 +59,8 @@ func Install(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Sess
 	if in.PHP == "" {
 		in.PHP = "8.4"
 	}
-	if in.PHP != "8.2" && in.PHP != "8.3" && in.PHP != "8.4" && in.PHP != "8.5" {
-		core.WriteError(w, 400, "versi PHP 8.2-8.5")
+	if !core.ValidPHP(in.PHP) {
+		core.WriteError(w, 400, "versi PHP tidak valid (8.2 atau lebih baru)")
 		return
 	}
 	if in.DB == "" {

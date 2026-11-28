@@ -170,6 +170,10 @@ lab backup run | list | prune | delete | ls | extract
 lab backup config                            # jadwal dan retensi
 lab update check [--json]                    # dikelompokkan: runtime, layanan, aplikasi, alat, pustaka, panel
 lab update apply <paket> [--allow-pinned] [--dry-run]   # target: formula, mise:<alat>, npm:<aplikasi>, lib:all
+lab update apply newver:mise:<alat>@<seri>   # pasang seri baru berdampingan (node@28, python@3.15); default tidak berubah
+lab update apply newver:php:<seri>           # PHP seri baru (mis. 8.7): seri lama dilepas ke php@X.Y, semua FPM berdampingan
+lab update pin <formula> [--off]             # tahan formula Homebrew (mis. composer) agar tidak ikut naik versi mayor
+lab php rotate [--dry-run]                   # lepas seri PHP lama dari formula php ke php@X.Y (berdampingan)
 ```
 
 ## Sistem

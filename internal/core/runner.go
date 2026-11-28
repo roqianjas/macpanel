@@ -94,7 +94,19 @@ var ProtectedSites = map[string]bool{"home": true, "nginx": true, "db": true, "k
 
 var BlockedPorts = map[int]bool{3306: true, 3307: true, 5432: true, 6379: true, 9100: true, 22: true}
 
-var PhpVersions = map[string]bool{"8.2": true, "8.3": true, "8.4": true, "8.5": true}
+var phpVerRE = regexp.MustCompile(`^(\d)\.(\d{1,2})$`)
+
+// ValidPHP: seri PHP sah = mayor.minor numerik, 8.2 atau lebih baru. Tidak memakai daftar tetap, supaya 8.6, 8.7, dst. langsung
+// diterima tanpa mengubah kode. Nilai ini dipakai dalam nama soket dan argumen lab, jadi bentuknya dibatasi ketat.
+func ValidPHP(v string) bool {
+	m := phpVerRE.FindStringSubmatch(v)
+	if m == nil {
+		return false
+	}
+	maj, _ := strconv.Atoi(m[1])
+	min, _ := strconv.Atoi(m[2])
+	return maj > 8 || (maj == 8 && min >= 2)
+}
 
 // UnderDev mengembalikan path nyata (symlink diikuti) bila berada di bawah ~/MacPanel/wwwroot.
 func (a *App) UnderDev(p string) (string, error) {

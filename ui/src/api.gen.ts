@@ -163,7 +163,8 @@ export type PostPath =
   | `/api/tasks/${string}`
   | `/api/tasks/${string}/${string}/remove`
   | `/api/tasks/${string}/${string}/restart`
-  | "/api/updates/apply";
+  | "/api/updates/apply"
+  | "/api/updates/pin";
 
 /** Path GET dengan query string opsional (mis. ?limit=25). */
 export type GetUrl = GetPath | `${GetPath}?${string}`;

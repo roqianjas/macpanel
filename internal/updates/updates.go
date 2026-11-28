@@ -33,11 +33,13 @@ type Check struct {
 }
 
 var (
-	kindOK   = map[string]bool{"runtime": true, "service": true, "app": true, "tool": true, "lib": true, "panel": true}
-	sourceOK = map[string]bool{"homebrew": true, "mise": true, "npm": true, "git": true}
-	targetRE = regexp.MustCompile(`^(mise:[a-z]{1,20}|npm:[a-z0-9][a-z0-9._-]{0,59}|panel|[a-z0-9][a-z0-9@._+-]{0,59})$`)
-	npmRE    = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,59}$`)
-	verRE    = regexp.MustCompile(`^[A-Za-z0-9._+~-]{1,40}$`)
+	kindOK     = map[string]bool{"runtime": true, "service": true, "app": true, "tool": true, "lib": true, "panel": true, "newver": true}
+	sourceOK   = map[string]bool{"homebrew": true, "mise": true, "npm": true, "git": true}
+	targetRE   = regexp.MustCompile(`^(newver:mise:[a-z]{1,20}@[0-9]+(\.[0-9]+){0,2}|newver:php:[0-9]\.[0-9]{1,2}|mise:[a-z]{1,20}|npm:[a-z0-9][a-z0-9._-]{0,59}|panel|[a-z0-9][a-z0-9@._+-]{0,59})$`)
+	newverMise = regexp.MustCompile(`^newver:mise:([a-z]{1,20})@[0-9]+(\.[0-9]+){0,2}$`)
+	newverPHP  = regexp.MustCompile(`^newver:php:([0-9]\.[0-9]{1,2})$`)
+	npmRE      = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,59}$`)
+	verRE      = regexp.MustCompile(`^[A-Za-z0-9._+~-]{1,40}$`)
 )
 
 // ParseCheck membaca keluaran `lab update check --json`. Baris yang bentuknya tidak dikenal dibuang, bukan dipercaya:
@@ -104,6 +106,16 @@ func UpdatesApply(a *core.App, w http.ResponseWriter, r *http.Request, ss *store
 		core.WriteError(w, 400, "MacPanel diperbarui lewat make deploy, bukan dari panel")
 		return
 	case t == "lib:all":
+	case strings.HasPrefix(t, "newver:"):
+		if m := newverMise.FindStringSubmatch(t); m != nil {
+			if !core.RuntimeTools[m[1]] {
+				core.WriteError(w, 400, "tool mise tidak dikenal")
+				return
+			}
+		} else if m := newverPHP.FindStringSubmatch(t); m == nil || !core.ValidPHP(m[1]) {
+			core.WriteError(w, 400, "target versi baru tidak valid")
+			return
+		}
 	case strings.HasPrefix(t, "npm:"):
 		if !npmRE.MatchString(strings.TrimPrefix(t, "npm:")) {
 			core.WriteError(w, 400, "nama aplikasi npm tidak valid")
@@ -130,4 +142,28 @@ func UpdatesApply(a *core.App, w http.ResponseWriter, r *http.Request, ss *store
 		args = append(args, "--allow-pinned")
 	}
 	core.RespondAsync(w, a.StartAsync(ss, a.ClientIP(r), "update_apply", t, args, ""))
+}
+
+// UpdatesPin: pin atau lepas pin sebuah formula Homebrew (tidak ikut brew upgrade). Untuk alat yang hanya punya satu versi
+// (mis. composer) supaya seri mayor baru tidak ikut naik.
+func UpdatesPin(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Session) {
+	var in struct {
+		Name string `json:"name"`
+		Pin  bool   `json:"pin"`
+	}
+	if !core.DecodeJSON(w, r, &in) {
+		return
+	}
+	if !formulaRE.MatchString(in.Name) {
+		core.WriteError(w, 400, "nama formula tidak valid")
+		return
+	}
+	if !a.RequireStepUp(w, ss) {
+		return
+	}
+	args := []string{"update", "pin", in.Name}
+	if !in.Pin {
+		args = append(args, "--off")
+	}
+	core.RespondAsync(w, a.StartAsync(ss, a.ClientIP(r), "update_pin", in.Name, args, ""))
 }

@@ -18,7 +18,7 @@ from pathlib import Path
 
 RUNTIME_BREW = re.compile(r"^(php(@\d+\.\d+)?|python@[\d.]+|node(@\d+)?|go|openjdk(@\d+)?)$")
 SERVICE_BREW = re.compile(r"^(nginx|httpd|redis|dnsmasq|cloudflared|mailpit|netdata|tailscale|postgresql(@\d+)?|mysql(@[\d.]+)?|mariadb(@[\d.]+)?)$")
-KINDS = ("runtime", "service", "app", "tool", "lib", "panel")
+KINDS = ("runtime", "service", "app", "tool", "lib", "panel", "newver")
 NPM_NAME = re.compile(r"^[a-z0-9][a-z0-9._-]{0,59}$")
 
 
@@ -46,6 +46,16 @@ def series(v):
     return tuple(str(v).split(".")[:2])
 
 
+# Kedalaman "seri" per alat mise: node/pnpm berganti seri di angka mayor (22, 24, 26); python/go di mayor.minor (3.13, 1.27).
+SERIES_DEPTH = {"node": 1, "pnpm": 1, "python": 2, "go": 2}
+MISE_SERIES = re.compile(r"^\d+(\.\d+){0,2}$")
+
+
+def series_of(tool, version, depth=None):
+    d = depth or SERIES_DEPTH.get(tool, 1)
+    return ".".join(str(version).split(".")[:d])
+
+
 def classify_brew(name, services, leaves):
     if RUNTIME_BREW.match(name):
         return "runtime"
@@ -60,6 +70,10 @@ def brew_items(outdated, pins, services, leaves):
         n = f["name"]
         cur, new = f["installed_versions"][0], f["current_version"]
         kind = classify_brew(n, services, leaves)
+        if n == "php" and series(cur) != series(new):
+            ns = ".".join(str(new).split(".")[:2])
+            out.append(dict(kind="newver", source="homebrew", name=f"PHP {ns}", **{"from": cur, "to": new}, pinned=False, major=False, upgradable=True, target=f"newver:php:{ns}", note="newseries"))
+            continue
         major = is_major(cur, new) or (kind == "runtime" and series(cur) != series(new))
         pinned = n in pins
         note = "major" if major else ("pinned" if pinned else ("bulk" if kind == "lib" else ("restart" if kind == "service" else "")))
@@ -67,14 +81,39 @@ def brew_items(outdated, pins, services, leaves):
     return out
 
 
-def mise_items(outdated, tools):
-    out = []
+def mise_newver_item(tool, cur, latest):
+    ns = series_of(tool, latest)
+    return dict(kind="newver", source="mise", name=f"{tool} {ns}", **{"from": cur, "to": latest}, pinned=False, major=False, upgradable=True, target=f"newver:mise:{tool}@{ns}", note="newseries")
+
+
+def mise_items(outdated, tools, installed=None, bump=None):
+    """Update di dalam seri yang sama -> kind runtime. Seri baru (node 28, python 3.15, ...) -> kind newver: dipasang BERDAMPINGAN,
+    tidak pernah menggantikan. installed = {alat: {seri}} agar seri yang sudah terpasang tidak ditawarkan lagi."""
+    installed = installed or {}
+    out, seen = [], set()
+
+    def have(tool, ns):
+        return ns in installed.get(tool, set())
+
     for k, v in (outdated or {}).items():
         if k not in tools:
             continue
         cur, new = str(v.get("current")), str(v.get("latest"))
-        major = is_major(cur, new)
-        out.append(dict(kind="runtime", source="mise", name=k, **{"from": cur, "to": new}, pinned=False, major=major, upgradable=not major, target=f"mise:{k}", note="major" if major else ""))
+        if series_of(k, cur) != series_of(k, new):
+            ns = series_of(k, new)
+            if not have(k, ns) and (k, ns) not in seen:
+                seen.add((k, ns))
+                out.append(mise_newver_item(k, cur, new))
+            continue
+        out.append(dict(kind="runtime", source="mise", name=k, **{"from": cur, "to": new}, pinned=False, major=False, upgradable=True, target=f"mise:{k}", note=""))
+    for k, v in (bump or {}).items():
+        if k not in tools:
+            continue
+        cur, new = str(v.get("current")), str(v.get("latest"))
+        ns = series_of(k, new)
+        if series_of(k, cur) != ns and not have(k, ns) and (k, ns) not in seen:
+            seen.add((k, ns))
+            out.append(mise_newver_item(k, cur, new))
     return out
 
 

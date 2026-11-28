@@ -22,12 +22,15 @@ func TestParsersOnRealShapes(t *testing.T) {
 {"kind":"service","source":"homebrew","name":"mysql@8.4","from":"8.4.1","to":"9.0.0","pinned":true,"major":true,"upgradable":false,"target":"mysql@8.4","note":"major"},
 {"kind":"runtime","source":"mise","name":"pnpm","from":"12.18.0","to":"12.21.0","pinned":false,"major":false,"upgradable":true,"target":"mise:pnpm","note":""},
 {"kind":"app","source":"npm","name":"9router","from":"0.5.119","to":"0.5.123","pinned":false,"major":false,"upgradable":true,"target":"npm:9router","note":"restart"},
+{"kind":"newver","source":"mise","name":"python 3.15","from":"3.13.18","to":"3.15.2","pinned":false,"major":false,"upgradable":true,"target":"newver:mise:python@3.15","note":"newseries"},
+{"kind":"newver","source":"homebrew","name":"PHP 8.7","from":"8.6.0","to":"8.7.0","pinned":false,"major":false,"upgradable":true,"target":"newver:php:8.7","note":"newseries"},
+{"kind":"newver","source":"homebrew","name":"x","from":"1","to":"2","target":"newver:php:8.5;id"},
 {"kind":"hacker","source":"homebrew","name":"x","from":"1","to":"2","target":"x"},
 {"kind":"tool","source":"curl","name":"x","from":"1","to":"2","target":"x"},
 {"kind":"tool","source":"homebrew","name":"x","from":"1","to":"2","target":"x;rm -rf /"},
 {"kind":"tool","source":"homebrew","name":"x","from":"1 2","to":"2","target":"x"},
 {"kind":"tool","source":"homebrew","name":"","from":"1","to":"2","target":"x"}]}`)
-	if err != nil || len(c.Items) != 4 || c.Items[0].Kind != "service" || !c.Items[1].Pinned || !c.Items[1].Major || c.Items[2].Target != "mise:pnpm" || c.Items[3].Target != "npm:9router" {
+	if err != nil || len(c.Items) != 6 || c.Items[0].Kind != "service" || !c.Items[1].Pinned || !c.Items[1].Major || c.Items[2].Target != "mise:pnpm" || c.Items[3].Target != "npm:9router" {
 		t.Fatalf("%+v %v", c, err)
 	}
 	if len(c.Pins) != 1 || c.Pins[0] != "mysql@8.4" || len(c.Errors) != 1 {

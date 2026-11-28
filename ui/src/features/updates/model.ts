@@ -1,4 +1,4 @@
-export type Kind = "runtime" | "service" | "app" | "tool" | "lib" | "panel";
+export type Kind = "newver" | "runtime" | "service" | "app" | "tool" | "lib" | "panel";
 export type Tab = "all" | Kind;
 
 export interface U {
@@ -17,7 +17,7 @@ export interface U {
 }
 
 /** Urutan tab setelah "Semua". Pustaka dan MacPanel di belakang karena paling jarang disentuh. */
-export const TAB_KINDS: readonly Kind[] = ["runtime", "service", "app", "tool", "lib", "panel"];
+export const TAB_KINDS: readonly Kind[] = ["newver", "runtime", "service", "app", "tool", "lib", "panel"];
 
 export const upTarget = (u: U): string => u.target;
 
@@ -27,7 +27,7 @@ export function rowsFor(items: readonly U[], tab: Tab): U[] {
 }
 
 export function tabCounts(items: readonly U[]): Record<Tab, number> {
-  const c: Record<Tab, number> = { all: 0, runtime: 0, service: 0, app: 0, tool: 0, lib: 0, panel: 0 };
+  const c: Record<Tab, number> = { all: 0, newver: 0, runtime: 0, service: 0, app: 0, tool: 0, lib: 0, panel: 0 };
   for (const u of items) {
     c[u.kind] += 1;
     if (u.kind !== "lib") c.all += 1;
@@ -40,3 +40,6 @@ export function bulkLibs(items: readonly U[]): { ok: U[]; major: U[] } {
   const libs = items.filter((u) => u.kind === "lib");
   return { ok: libs.filter((u) => !u.major && !u.pinned), major: libs.filter((u) => u.major || u.pinned) };
 }
+
+/** Baris yang boleh di-pin/lepas pin: alat dan layanan Homebrew (satu versi per formula). Bukan seri baru, aplikasi npm, atau MacPanel. */
+export const canPin = (u: U): boolean => u.source === "homebrew" && (u.kind === "tool" || u.kind === "service" || u.kind === "runtime");

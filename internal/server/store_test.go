@@ -1047,7 +1047,7 @@ func TestUpdatesCheckAndApply(t *testing.T) {
 			t.Errorf("harus 400: %s -> %d", b, c)
 		}
 	}
-	for _, b := range []string{body("panel", "panel", false), body("npm:../x", "npm:../x", false), body("npm:", "npm:", false), body("npm:A", "npm:A", false), body("npm:x;id", "npm:x;id", false), body("lib:all", "lib", false), body("lib:other", "lib:other", false), body("npm:"+strings.Repeat("a", 61), "npm:"+strings.Repeat("a", 61), false)} {
+	for _, b := range []string{body("newver:php:8.1", "newver:php:8.1", false), body("newver:php:8", "newver:php:8", false), body("newver:php:8.5;id", "newver:php:8.5;id", false), body("newver:php:../x", "newver:php:../x", false), body("newver:mise:ruby@3", "newver:mise:ruby@3", false), body("newver:mise:node@", "newver:mise:node@", false), body("newver:mise:node@26;id", "newver:mise:node@26;id", false), body("newver:mise:../x@1", "newver:mise:../x@1", false), body("newver:", "newver:", false), body("newver:other:x", "newver:other:x", false), body("newver:mise:node", "newver:mise:node", false), body("panel", "panel", false), body("npm:../x", "npm:../x", false), body("npm:", "npm:", false), body("npm:A", "npm:A", false), body("npm:x;id", "npm:x;id", false), body("lib:all", "lib", false), body("lib:other", "lib:other", false), body("npm:"+strings.Repeat("a", 61), "npm:"+strings.Repeat("a", 61), false)} {
 		if c, _ := o.Post("/api/updates/apply", b); c != 400 {
 			t.Errorf("harus 400: %s -> %d", b, c)
 		}
@@ -1070,7 +1070,7 @@ func TestUpdatesCheckAndApply(t *testing.T) {
 	if !strings.Contains(o.Calls(), "CALL:[update][apply][mise:pnpm] STDIN") || strings.Contains(strings.Split(o.Calls(), "mise:pnpm")[1], "--allow-pinned") {
 		t.Fatalf("mise argv: %s", o.Calls())
 	}
-	for _, tg := range []string{"npm:9router", "lib:all"} {
+	for _, tg := range []string{"npm:9router", "lib:all", "newver:php:8.7", "newver:php:8.6", "newver:mise:python@3.15", "newver:mise:node@28"} {
 		o.Now = o.Now.Add(store.StepupTTL + time.Second)
 		o.Stepup()
 		c, b := o.Post("/api/updates/apply", body(tg, tg, false))
@@ -1091,7 +1091,7 @@ func TestExtActionGuards(t *testing.T) {
 		t.Fatalf("tanpa step-up harus 403: %d", c)
 	}
 	o.Stepup()
-	for _, p := range []string{"/api/php/8.4/ext/swoole/install", "/api/php/8.4/ext/redis/exec", "/api/php/8.4/ext/re;id/install", "/api/php/8.4/ext/-f/install", "/api/php/9.9/ext/redis/install", "/api/php/8.4/ext/REDIS/install"} {
+	for _, p := range []string{"/api/php/8.4/ext/swoole/install", "/api/php/8.4/ext/redis/exec", "/api/php/8.4/ext/re;id/install", "/api/php/8.4/ext/-f/install", "/api/php/8.100/ext/redis/install", "/api/php/7.4/ext/redis/install", "/api/php/8.5;id/ext/redis/install", "/api/php/8.4/ext/REDIS/install"} {
 		if c, _ := o.Post(p, `{}`); c != 400 && c != 404 {
 			t.Errorf("%s -> %d", p, c)
 		}
@@ -1510,5 +1510,67 @@ func TestMyLang(t *testing.T) {
 	o.Post("/api/me/lang", `{"lang":"en"}`)
 	if _, b := o.As(o.Cookie, o.Csrf, "GET", "/api/me", ""); !strings.Contains(b, `"lang":"en"`) {
 		t.Fatalf("/api/me: %s", b)
+	}
+}
+
+func TestUpdatesPinGuards(t *testing.T) {
+	o := testenv.NewP3Env(t)
+	pin := func(name string, on bool) (int, string) {
+		p := "false"
+		if on {
+			p = "true"
+		}
+		return o.Post("/api/updates/pin", `{"name":"`+name+`","pin":`+p+`}`)
+	}
+	if c, _ := pin("composer", true); c != 403 {
+		t.Fatalf("tanpa step-up harus 403: %d", c)
+	}
+	o.Stepup()
+	before := o.Calls()
+	for _, bad := range []string{"", "x;id", "../x", "-rf", "A", "$(id)", strings.Repeat("a", 61), "a b"} {
+		if c, _ := pin(bad, true); c != 400 {
+			t.Errorf("%q harus 400: %d", bad, c)
+		}
+	}
+	if o.Calls() != before {
+		t.Fatal("lab terpanggil oleh nama buruk")
+	}
+	c, b := pin("composer", true)
+	if c != 202 {
+		t.Fatalf("pin: %d %s", c, b)
+	}
+	o.WaitJob(testenv.JobID(t, b))
+	if !strings.Contains(o.Calls(), "CALL:[update][pin][composer]") || strings.Contains(strings.Split(o.Calls(), "[pin][composer]")[1], "--off") {
+		t.Fatalf("argv pin: %s", o.Calls())
+	}
+	o.Now = o.Now.Add(store.StepupTTL + time.Second)
+	o.Stepup()
+	c, b = pin("composer", false)
+	if c != 202 {
+		t.Fatalf("unpin: %d %s", c, b)
+	}
+	o.WaitJob(testenv.JobID(t, b))
+	if !strings.Contains(o.Calls(), "CALL:[update][pin][composer][--off]") {
+		t.Fatalf("argv unpin: %s", o.Calls())
+	}
+}
+
+func TestPHPVersionsAreOpenEndedButWellFormed(t *testing.T) {
+	o := testenv.NewDevEnv(t)
+	o.Stepup()
+	// Seri baru yang bentuknya sah (8.7, 9.0) diterima panel; keberadaannya diperiksa lab. Tidak ada daftar tetap yang perlu diubah saat PHP baru rilis.
+	for _, v := range []string{"8.6", "8.7", "8.10", "9.0"} {
+		if c, b := o.Post("/api/php/"+v+"/ext/redis/install", `{}`); c != 202 {
+			t.Errorf("versi sah %s harus diterima: %d %s", v, c, b)
+		}
+	}
+	before := o.Calls()
+	for _, v := range []string{"8.1", "8.0", "7.4", "8.100", "08.5", "8.5.1", "8.5;id", "x.y", "8"} {
+		if c, _ := o.Post("/api/php/"+v+"/ext/redis/install", `{}`); c != 400 && c != 404 {
+			t.Errorf("versi tak sah %q harus ditolak: %d", v, c)
+		}
+	}
+	if o.Calls() != before {
+		t.Fatal("lab terpanggil oleh versi tak sah")
 	}
 }

@@ -7,6 +7,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from types import SimpleNamespace
 
 from labcli import php as phpmod
 from labcli import updatecheck as uc
@@ -30,10 +31,13 @@ def collect_brew():
 def collect(with_net=True):
     items, pins = collect_brew()
     errors = []
-    o = sh([MISE, "outdated", "--json"])
     try:
-        items += uc.mise_items(json.loads(o.stdout or "{}"), set(TOOLS))
-    except ValueError:
+        o = json.loads(sh([MISE, "outdated", "--json"]).stdout or "{}")
+        b = json.loads(sh([MISE, "outdated", "--bump", "--json"]).stdout or "{}")
+        ls = json.loads(sh([MISE, "ls", "--json"]).stdout or "{}")
+        inst = {k: {uc.series_of(k, v.get("version", "")) for v in vs} for k, vs in ls.items()}
+        items += uc.mise_items(o, set(TOOLS), installed=inst, bump=b)
+    except (ValueError, AttributeError):
         errors.append("mise")
     if with_net:
         for folder in uc.read_npm_apps(OPS / "apps"):
@@ -173,8 +177,57 @@ def apply_libs(a):
     print(f"OK: {len(names)} pustaka diperbarui")
 
 
+def apply_newver(a, t):
+    """Pasang seri baru BERDAMPINGAN. Tidak pernah mengganti versi yang sudah ada dan tidak mengubah default."""
+    parts = t.split(":", 2)
+    if len(parts) != 3:
+        die("target versi baru tidak valid")
+    src, spec = parts[1], parts[2]
+    if src == "mise":
+        tool, _, ns = spec.partition("@")
+        if tool not in TOOLS or not uc.MISE_SERIES.match(ns):
+            die("tool atau seri mise tidak valid")
+        if a.dry_run:
+            print(f"rencana: mise install {tool}@{ns} (berdampingan; default tidak diubah)")
+            return
+        _log(f"newver:{tool}@{ns}")
+        rc = stream([MISE, "install", f"{tool}@{ns}"])
+        if rc:
+            die(f"mise install {tool}@{ns} gagal; versi yang ada tidak berubah")
+        print(f"OK: {tool} {ns} terpasang berdampingan. Default tidak diubah (lab runtime use {tool} {ns} untuk memakainya).")
+        return
+    if src == "php":
+        items, _ = collect_brew()
+        row = next((i for i in items if i["target"] == f"newver:php:{spec}"), None)
+        if not row:
+            die(f"PHP {spec} bukan seri baru yang tersedia")
+        print(f"rencana: backup -> brew upgrade php ({row['from']} -> {row['to']}) -> seri lama dilepas ke php@X.Y -> semua FPM berjalan berdampingan")
+        if a.dry_run:
+            return
+        _backup_or_die()
+        _log(f"newver:php:{spec} {row['from']} -> {row['to']}")
+        if stream([BREW, "upgrade", "php"]):
+            die("brew upgrade php gagal. Versi lama masih di Cellar: brew info php")
+        phpmod.rotate(SimpleNamespace(dry_run=False))
+        return
+    die("sumber versi baru tidak dikenal")
+
+
+def apply_pin(a):
+    name, on = a.target, not a.off
+    if not re.fullmatch(r"[a-z0-9][a-z0-9@._+-]{0,59}", name):
+        die("nama formula tidak valid")
+    if name not in set(sh([BREW, "list", "--formula", "-1"]).stdout.split()):
+        die(f"{name} tidak terpasang")
+    sh([BREW, "pin" if on else "unpin", name], check=True)
+    _log(f"{'pin' if on else 'unpin'} {name}")
+    print(f"OK: {name} {'di-pin: tidak ikut brew upgrade' if on else 'tidak lagi di-pin'}")
+
+
 def apply(a):
     t = a.target
+    if t.startswith("newver:"):
+        return apply_newver(a, t)
     if t == "panel":
         die("MacPanel diperbarui lewat make deploy di repo panel, bukan dari sini")
     if t == "lib:all":

@@ -5,7 +5,7 @@ import { trackJob } from "../jobs";
 import { Alert, Card, Chip, ConfirmDialog, PageHead, State, useLoad } from "../ui";
 import { useT } from "../i18n";
 import { FacetBar, ListSearch, Pager, useListView } from "../features/list/ListTools";
-import { TAB_KINDS, bulkLibs, rowsFor, tabCounts, upTarget, type Tab, type U } from "../features/updates/model";
+import { TAB_KINDS, bulkLibs, canPin, rowsFor, tabCounts, upTarget, type Tab, type U } from "../features/updates/model";
 
 interface Resp {
   updates: U[];
@@ -19,6 +19,7 @@ export default function Updates() {
   const { data, error, loading, reload } = useLoad(() => get<Resp>("/api/updates"));
   const [tab, setTab] = useState<Tab>("all");
   const [pick, setPick] = useState<U | "libs" | null>(null);
+  const [pin, setPin] = useState<U | null>(null);
   const items = useMemo(() => data?.updates ?? [], [data]);
   const counts = useMemo(() => tabCounts(items), [items]);
   const facets = [{ id: "all", label: t("ops.up.k.all"), count: counts.all }, ...TAB_KINDS.map((k) => ({ id: k, label: t(`ops.up.k.${k}`), count: counts[k] }))];
@@ -39,16 +40,17 @@ export default function Updates() {
       <Card title={t("ops.up.available")}>
         <State loading={loading && !data} error={error} empty={!!data && items.length === 0} emptyText={t("ops.up.empty")} onRetry={reload}>
           <FacetBar facets={facets} value={active} onChange={(id) => setTab(id as Tab)} label={t("ops.up.filter")} />
-          <UpdateList key={active} tab={active} items={items} onPick={setPick} onLibs={() => setPick("libs")} onOpenLibs={() => setTab("lib")} />
+          <UpdateList key={active} tab={active} items={items} onPick={setPick} onPin={setPin} onLibs={() => setPick("libs")} onOpenLibs={() => setTab("lib")} />
           {data && <p className="small muted">{t("ops.up.checked", { time: fmtTime(data.checked), pins: data.pins.length ? data.pins.join(", ") : t("ops.none") })}</p>}
         </State>
       </Card>
       {pick && <UpgradeDialog pick={pick} items={items} onClose={() => setPick(null)} onDone={reload} />}
+      {pin && <PinDialog u={pin} onClose={() => setPin(null)} onDone={reload} />}
     </>
   );
 }
 
-function UpdateList({ tab, items, onPick, onLibs, onOpenLibs }: { tab: Tab; items: U[]; onPick: (u: U) => void; onLibs: () => void; onOpenLibs: () => void }) {
+function UpdateList({ tab, items, onPick, onPin, onLibs, onOpenLibs }: { tab: Tab; items: U[]; onPick: (u: U) => void; onPin: (u: U) => void; onLibs: () => void; onOpenLibs: () => void }) {
   const t = useT();
   const rows = useMemo(() => rowsFor(items, tab), [items, tab]);
   const lv = useListView(rows, (u) => `${u.name} ${u.from} ${u.to} ${u.kind} ${u.source}`);
@@ -56,6 +58,7 @@ function UpdateList({ tab, items, onPick, onLibs, onOpenLibs }: { tab: Tab; item
   const hiddenLibs = items.filter((u) => u.kind === "lib").length;
   return (
     <>
+      {tab === "newver" && <p className="small muted">{t("ops.up.nvHint")}</p>}
       {tab === "lib" && (
         <div className="stack">
           <p className="small muted">{t("ops.up.libHint")}</p>
@@ -96,13 +99,11 @@ function UpdateList({ tab, items, onPick, onLibs, onOpenLibs }: { tab: Tab; item
                   {u.kind === "panel" && !!u.behind && <Chip tone="mute">{t("ops.up.behind", { n: u.behind })}</Chip>}
                 </div>
               </div>
-              <span className="mono up-ver">
-                {u.from} → {u.to}
-              </span>
+              <span className="mono up-ver">{u.kind === "newver" ? t("ops.up.available2", { to: u.to }) : `${u.from} → ${u.to}`}</span>
               <div className="up-act">
                 {u.upgradable ? (
-                  <button className="btn" onClick={() => onPick(u)}>
-                    {t("ops.up.upgrade")}
+                  <button className={u.kind === "newver" ? "btn btn-primary" : "btn"} onClick={() => onPick(u)}>
+                    {u.kind === "newver" ? t("ops.up.install") : t("ops.up.upgrade")}
                     <span className="sr"> {u.name}</span>
                   </button>
                 ) : u.kind === "panel" ? (
@@ -110,6 +111,12 @@ function UpdateList({ tab, items, onPick, onLibs, onOpenLibs }: { tab: Tab; item
                 ) : u.kind === "lib" ? null : (
                   <button className="btn" disabled>
                     {t("ops.up.upgrade")}
+                    <span className="sr"> {u.name}</span>
+                  </button>
+                )}
+                {canPin(u) && (
+                  <button className="btn btn-sm" onClick={() => onPin(u)}>
+                    {u.pinned ? t("ops.up.unpinBtn") : t("ops.up.pinBtn")}
                     <span className="sr"> {u.name}</span>
                   </button>
                 )}
@@ -127,18 +134,21 @@ function UpgradeDialog({ pick, items, onClose, onDone }: { pick: U | "libs"; ite
   const t = useT();
   const libs = bulkLibs(items);
   const target = pick === "libs" ? "lib:all" : upTarget(pick);
-  const title = pick === "libs" ? t("ops.up.libTitle") : t("ops.up.title", { name: pick.name });
+  const nv = pick !== "libs" && pick.kind === "newver";
+  const title = pick === "libs" ? t("ops.up.libTitle") : nv ? t("ops.up.nvTitle", { name: pick.name }) : t("ops.up.title", { name: pick.name });
   return (
     <ConfirmDialog
       title={title}
       word={target}
-      verb={t("ops.up.upgrade")}
+      verb={nv ? t("ops.up.install") : t("ops.up.upgrade")}
       body={
         pick === "libs" ? (
           <>
             <p>{t("ops.up.libBody", { n: libs.ok.length, names: libs.ok.map((u) => u.name).join(", ") })}</p>
             {libs.major.length > 0 && <p className="alert alert-warn">{t("ops.up.libSkipped", { n: libs.major.length, names: libs.major.map((u) => u.name).join(", ") })}</p>}
           </>
+        ) : nv ? (
+          <p>{t(pick.source === "mise" ? "ops.up.nvBodyMise" : "ops.up.nvBodyPhp", { name: pick.name, to: pick.to })}</p>
         ) : (
           <>
             <p>{t(pick.kind === "app" ? "ops.up.bodyApp" : "ops.up.body", { from: pick.from, to: pick.to })}</p>
@@ -150,6 +160,29 @@ function UpgradeDialog({ pick, items, onClose, onDone }: { pick: U | "libs"; ite
       onConfirm={async () => {
         try {
           const r = await post<{ job: number }>("/api/updates/apply", { target, confirm: target, allow_pinned: pick !== "libs" && pick.pinned });
+          trackJob(r.job, title, onDone);
+        } catch (x) {
+          throw new Error(errText(x));
+        }
+      }}
+      onClose={onClose}
+    />
+  );
+}
+
+function PinDialog({ u, onClose, onDone }: { u: U; onClose: () => void; onDone: () => void }) {
+  const t = useT();
+  const on = !u.pinned;
+  const title = on ? t("ops.up.pinTitle", { name: u.name }) : t("ops.up.unpinTitle", { name: u.name });
+  return (
+    <ConfirmDialog
+      title={title}
+      word={u.name}
+      verb={on ? t("ops.up.pinDo") : t("ops.up.unpinDo")}
+      body={<p>{on ? t("ops.up.pinBody", { name: u.name }) : t("ops.up.unpinBody", { name: u.name })}</p>}
+      onConfirm={async () => {
+        try {
+          const r = await post<{ job: number }>("/api/updates/pin", { name: u.name, pin: on });
           trackJob(r.job, title, onDone);
         } catch (x) {
           throw new Error(errText(x));

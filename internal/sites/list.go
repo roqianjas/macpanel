@@ -226,7 +226,7 @@ func SiteAdd(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Sess
 	}
 	args := []string{"site", "add", in.Name, target}
 	if in.PHP != "" {
-		if !core.PhpVersions[in.PHP] || core.NumRE.MatchString(target) {
+		if !core.ValidPHP(in.PHP) || core.NumRE.MatchString(target) {
 			core.WriteError(w, 400, "versi PHP tidak valid, atau PHP butuh folder (bukan port)")
 			return
 		}

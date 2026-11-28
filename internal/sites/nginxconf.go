@@ -157,7 +157,7 @@ func parseNginx(src string) ([]*Dir, error) {
 	return top, nil
 }
 
-var phpSockOK = regexp.MustCompile(`^unix:/opt/homebrew/var/run/php-fpm-dev-8\.[2-5]\.sock$`)
+var phpSockOK = regexp.MustCompile(`^unix:/opt/homebrew/var/run/php-fpm-dev-[0-9]\.[0-9]{1,2}\.sock$`)
 
 var proxyPassOK = regexp.MustCompile(`^http://127\.0\.0\.1:([0-9]{1,5})(/[A-Za-z0-9._~/%-]*)?$`)
 
@@ -338,7 +338,7 @@ func (p *policy) one(d *Dir) error {
 		}
 	case "fastcgi_pass":
 		if len(d.Args) != 1 || !phpSockOK.MatchString(d.Args[0]) {
-			return bad(d, "hanya socket php-fpm-dev-8.2..8.5")
+			return bad(d, "hanya socket php-fpm-dev-<versi>.sock")
 		}
 	case "fastcgi_param":
 		if len(d.Args) < 2 || len(d.Args) > 3 {

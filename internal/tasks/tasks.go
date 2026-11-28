@@ -217,8 +217,8 @@ func TaskAdd(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Sess
 		return
 	}
 	if in.PHP != "" {
-		if !core.PhpVersions[in.PHP] {
-			core.WriteError(w, 400, "versi PHP harus 8.2-8.5")
+		if !core.ValidPHP(in.PHP) {
+			core.WriteError(w, 400, "versi PHP tidak valid (8.2 atau lebih baru)")
 			return
 		}
 		args = append(args, "--php", in.PHP)

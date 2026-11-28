@@ -16,12 +16,12 @@ type PHPInfo struct {
 	FPM       bool   `json:"fpm"`
 }
 
-var phpLineRE = regexp.MustCompile(`^(8\.[0-9])\s+terpasang=(ya|tidak)\s+versi=(\S+)\s+fpm_socket=(\S+)`)
+var phpLineRE = regexp.MustCompile(`^([0-9]\.[0-9]{1,2})\s+terpasang=(ya|tidak)\s+versi=(\S+)\s+fpm_socket=(\S+)`)
 
 func ParsePHP(out string) []PHPInfo {
 	res := []PHPInfo{}
 	for _, l := range strings.Split(out, "\n") {
-		if m := phpLineRE.FindStringSubmatch(strings.TrimSpace(l)); m != nil {
+		if m := phpLineRE.FindStringSubmatch(strings.TrimSpace(l)); m != nil && core.ValidPHP(m[1]) {
 			p := PHPInfo{Version: m[1], Installed: m[2] == "ya", FPM: m[4] == "ada"}
 			if p.Installed {
 				p.Full = m[3]
@@ -43,8 +43,8 @@ func PHPList(a *core.App, w http.ResponseWriter, r *http.Request, _ *store.Sessi
 
 func phpVer(w http.ResponseWriter, r *http.Request) (string, bool) {
 	v := r.PathValue("version")
-	if !core.PhpVersions[v] {
-		core.WriteError(w, 400, "versi PHP harus 8.2-8.5")
+	if !core.ValidPHP(v) {
+		core.WriteError(w, 400, "versi PHP tidak valid (8.2 atau lebih baru)")
 		return "", false
 	}
 	return v, true
