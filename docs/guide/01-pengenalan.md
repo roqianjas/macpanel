@@ -19,7 +19,7 @@ MacPanel adalah panel web untuk mengelola Mac sebagai server pengembangan: websi
 | Kelola | Worker dan cron | Proses latar dan tugas terjadwal |
 | Sistem | Sistem | Keamanan, proses, disk, DNS, Docker (lihat saja) |
 | Sistem | Backup | Jadwal, daftar arsip, pemulihan, pembersihan |
-| Sistem | Pembaruan | Pembaruan paket Homebrew |
+| Sistem | Pembaruan | Pembaruan runtime, layanan, aplikasi npm, alat, dan pustaka (bertab) |
 | Sistem | Aktivitas | Riwayat aksi |
 | Kelola | Docker | Container, image, dan proyek Compose (opsional, dipasang dari Aplikasi) |
 | Sistem | Pengaturan | Nama dan tema panel, kata sandi, 2FA, perangkat tepercaya, token API |

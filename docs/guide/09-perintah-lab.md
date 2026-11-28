@@ -168,7 +168,8 @@ lab nginx test | reload
 ```
 lab backup run | list | prune | delete | ls | extract
 lab backup config                            # jadwal dan retensi
-lab update check | apply
+lab update check [--json]                    # dikelompokkan: runtime, layanan, aplikasi, alat, pustaka, panel
+lab update apply <paket> [--allow-pinned] [--dry-run]   # target: formula, mise:<alat>, npm:<aplikasi>, lib:all
 ```
 
 ## Sistem

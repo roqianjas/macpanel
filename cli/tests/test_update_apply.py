@@ -139,3 +139,67 @@ def test_single_lib_and_major_formula_refused(libs):
         with pytest.raises(SystemExit):
             update.apply(args(t))
     assert not any(c[1:2] == ["upgrade"] for c in libs.calls)
+
+
+# ---- upgrade PHP: Homebrew mengembalikan www.conf bawaan (TCP 127.0.0.1:9000)
+
+
+@pytest.fixture
+def fpm(env, monkeypatch, tmp_path):
+    from labcli import php as phpmod
+
+    etc = tmp_path / "etc"
+    d = etc / "8.3/php-fpm.d"
+    d.mkdir(parents=True)
+    (d / "www.conf").write_text("[www]\nlisten = 127.0.0.1:9000\n")
+    (d / "dev.conf").write_text("[dev]\nlisten = /opt/homebrew/var/run/php-fpm-dev-8.3.sock\npm.max_children = 99\n")
+    monkeypatch.setattr(phpmod, "ETC", etc)
+    monkeypatch.setattr(phpmod, "php_prefix", lambda v: "/fake/php" + v)
+    tests = []
+    monkeypatch.setattr(phpmod, "sh", lambda cmd, **kw: tests.append(list(map(str, cmd))) or SimpleNamespace(stdout="", stderr="", returncode=0))
+    row = dict(source="homebrew", pinned=False, kind="runtime", name="php@8.3", major=False, upgradable=True, target="php@8.3", note="", **{"from": "8.3.36", "to": "8.3.37"})
+    monkeypatch.setattr(update, "collect_brew", lambda: ([row], set()))
+    monkeypatch.setattr(update, "services_of", lambda n: [n])
+    monkeypatch.setattr(update.time, "sleep", lambda s: None)
+    return SimpleNamespace(dir=d, tests=tests, env=env)
+
+
+def test_php_upgrade_disables_www_conf_before_restart_and_keeps_pool_tuning(fpm):
+    update.apply(args("php@8.3"))
+    assert not (fpm.dir / "www.conf").exists() and (fpm.dir / "www.conf.disabled").exists()
+    assert "pm.max_children = 99" in (fpm.dir / "dev.conf").read_text()
+    assert any(c[-1] == "-t" for c in fpm.tests)
+    calls = fpm.env.calls
+    up = next(i for i, c in enumerate(calls) if c[1:3] == ["upgrade", "php@8.3"])
+    rs = next(i for i, c in enumerate(calls) if c[1:3] == ["services", "restart"])
+    assert up < rs
+
+
+def test_php_upgrade_config_test_failure_stops_before_restart(fpm, monkeypatch):
+    from labcli import php as phpmod
+
+    monkeypatch.setattr(phpmod, "sh", lambda cmd, **kw: SimpleNamespace(stdout="", stderr="boom", returncode=1))
+    with pytest.raises(SystemExit):
+        update.apply(args("php@8.3"))
+    assert not any(c[1:3] == ["services", "restart"] for c in fpm.env.calls)
+
+
+def test_non_php_upgrade_never_touches_fpm_config(fpm, monkeypatch):
+    row = dict(source="homebrew", pinned=False, kind="service", name="nginx", major=False, upgradable=True, target="nginx", note="restart", **{"from": "1.1", "to": "1.2"})
+    monkeypatch.setattr(update, "collect_brew", lambda: ([row], set()))
+    update.apply(args("nginx"))
+    assert (fpm.dir / "www.conf").exists() and fpm.tests == []
+
+
+def test_prepare_fpm_is_idempotent_and_reports_steps(tmp_path, monkeypatch):
+    from labcli import php as phpmod
+
+    d = tmp_path / "8.4/php-fpm.d"
+    d.mkdir(parents=True)
+    monkeypatch.setattr(phpmod, "php_prefix", lambda v: "/fake")
+    monkeypatch.setattr(phpmod, "sh", lambda cmd, **kw: SimpleNamespace(stdout="", stderr="", returncode=0))
+    assert phpmod.prepare_fpm("8.4", tmp_path) == ["pool dev ditulis"]
+    assert phpmod.prepare_fpm("8.4", tmp_path) == []
+    (d / "www.conf").write_text("x")
+    assert phpmod.prepare_fpm("8.4", tmp_path) == ["www.conf dinonaktifkan"]
+    assert phpmod.version_of_formula("php@8.3") == "8.3" and phpmod.version_of_formula("nginx") is None

@@ -25,7 +25,7 @@ MacPanel adalah panel web untuk mengelola Mac sebagai server pengembangan: websi
 | Kelola | Worker dan cron | Proses latar dan tugas terjadwal |
 | Sistem | Sistem | Keamanan, proses, disk, DNS, Docker (lihat saja) |
 | Sistem | Backup | Jadwal, daftar arsip, pemulihan, pembersihan |
-| Sistem | Pembaruan | Pembaruan paket Homebrew |
+| Sistem | Pembaruan | Pembaruan runtime, layanan, aplikasi npm, alat, dan pustaka (bertab) |
 | Sistem | Aktivitas | Riwayat aksi |
 | Kelola | Docker | Container, image, dan proyek Compose (opsional, dipasang dari Aplikasi) |
 | Sistem | Pengaturan | Nama dan tema panel, kata sandi, 2FA, perangkat tepercaya, token API |
@@ -373,7 +373,20 @@ Panel menandai disk hampir penuh, memori tinggi, layanan mati, situs yang menjaw
 Perubahan yang membutuhkan `sudo` (firewall, DNS sistem, sharing) tidak dilakukan panel. Panel hanya menampilkan perintahnya.
 
 ## Pembaruan
-Menu **Pembaruan** menampilkan paket Homebrew yang usang. Pembaruan berjalan di latar belakang dan progresnya tampil di pojok kanan bawah. Versi database ditetapkan (MariaDB 11.8, MySQL 8.4, PostgreSQL 17) sehingga tidak naik ke versi mayor tanpa Anda sadari.
+Menu **Pembaruan** menampilkan semua yang bisa diperbarui, dipisah menjadi tab menurut jenisnya:
+
+| Tab | Isi | Cara memperbarui |
+|---|---|---|
+| Runtime | PHP, Python, Node, Go, pnpm | Per paket. Berganti seri (misalnya PHP 8.5 ke 8.6) dianggap mayor dan tidak otomatis. |
+| Layanan | nginx, database, Redis, Apache, cloudflared, dan layanan lain yang dijalankan Homebrew | Per paket. Layanan direstart sebentar. Database ditetapkan (pin) dan tidak naik ke versi mayor tanpa Anda sadari. |
+| Aplikasi | Aplikasi npm seperti 9Router | Per aplikasi. Berkas `package.json` disimpan dulu, paket dipasang tanpa skrip instalasi, aplikasi direstart dan diuji. Bila tidak sehat, versi lama dikembalikan otomatis. |
+| Alat | Program baris perintah yang Anda pasang sendiri (gh, composer, dan sejenisnya) | Per paket. |
+| Pustaka | Dependensi yang dipasang Homebrew otomatis karena program lain membutuhkannya | Sekaligus lewat satu tombol **Perbarui semua pustaka**. Yang berganti versi mayor dilewati. |
+| MacPanel | Ada commit baru untuk panel ini | Hanya pemberitahuan. Perbarui lewat `make deploy` di repo panel. |
+
+Tab **Semua** tidak memuat pustaka karena jumlahnya banyak dan tidak berdiri sendiri. Tab yang kosong tidak ditampilkan. Bila sebagian sumber gagal diperiksa (misalnya jaringan terputus), panel menyebutkannya di atas daftar.
+
+Pembaruan berjalan di latar belakang dan progresnya tampil di pojok kanan bawah. Setiap pembaruan meminta Anda mengetik ulang nama targetnya dan memverifikasi ulang password.
 
 # Akun dan keamanan
 
@@ -638,7 +651,8 @@ lab nginx test | reload
 ```
 lab backup run | list | prune | delete | ls | extract
 lab backup config                            # jadwal dan retensi
-lab update check | apply
+lab update check [--json]                    # dikelompokkan: runtime, layanan, aplikasi, alat, pustaka, panel
+lab update apply <paket> [--allow-pinned] [--dry-run]   # target: formula, mise:<alat>, npm:<aplikasi>, lib:all
 ```
 
 ## Sistem

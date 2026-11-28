@@ -8,6 +8,7 @@ import time
 import urllib.error
 import urllib.request
 
+from labcli import php as phpmod
 from labcli import updatecheck as uc
 from labcli.core import BREW, MISE, OPS, ROOT, UID, die, sh, stream
 from labcli.runtime import TOOLS
@@ -217,6 +218,11 @@ def apply(a):
             sh([BREW, "pin", t])
     if rc:
         die("brew upgrade gagal (pin dikembalikan). Versi lama masih di Cellar bila tersisa: brew info " + t)
+    pv = phpmod.version_of_formula(t)
+    if pv:
+        # Homebrew mengembalikan www.conf bawaan (TCP 127.0.0.1:9000) saat upgrade PHP; tanpa ini FPM berebut port dan situs 502.
+        for step in phpmod.prepare_fpm(pv):
+            print(f"  FPM {pv}: {step}")
     if svc:
         sh([BREW, "services", "restart", t])
         time.sleep(5)

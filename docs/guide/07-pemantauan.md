@@ -78,4 +78,17 @@ Panel menandai disk hampir penuh, memori tinggi, layanan mati, situs yang menjaw
 Perubahan yang membutuhkan `sudo` (firewall, DNS sistem, sharing) tidak dilakukan panel. Panel hanya menampilkan perintahnya.
 
 ## Pembaruan
-Menu **Pembaruan** menampilkan paket Homebrew yang usang. Pembaruan berjalan di latar belakang dan progresnya tampil di pojok kanan bawah. Versi database ditetapkan (MariaDB 11.8, MySQL 8.4, PostgreSQL 17) sehingga tidak naik ke versi mayor tanpa Anda sadari.
+Menu **Pembaruan** menampilkan semua yang bisa diperbarui, dipisah menjadi tab menurut jenisnya:
+
+| Tab | Isi | Cara memperbarui |
+|---|---|---|
+| Runtime | PHP, Python, Node, Go, pnpm | Per paket. Berganti seri (misalnya PHP 8.5 ke 8.6) dianggap mayor dan tidak otomatis. |
+| Layanan | nginx, database, Redis, Apache, cloudflared, dan layanan lain yang dijalankan Homebrew | Per paket. Layanan direstart sebentar. Database ditetapkan (pin) dan tidak naik ke versi mayor tanpa Anda sadari. |
+| Aplikasi | Aplikasi npm seperti 9Router | Per aplikasi. Berkas `package.json` disimpan dulu, paket dipasang tanpa skrip instalasi, aplikasi direstart dan diuji. Bila tidak sehat, versi lama dikembalikan otomatis. |
+| Alat | Program baris perintah yang Anda pasang sendiri (gh, composer, dan sejenisnya) | Per paket. |
+| Pustaka | Dependensi yang dipasang Homebrew otomatis karena program lain membutuhkannya | Sekaligus lewat satu tombol **Perbarui semua pustaka**. Yang berganti versi mayor dilewati. |
+| MacPanel | Ada commit baru untuk panel ini | Hanya pemberitahuan. Perbarui lewat `make deploy` di repo panel. |
+
+Tab **Semua** tidak memuat pustaka karena jumlahnya banyak dan tidak berdiri sendiri. Tab yang kosong tidak ditampilkan. Bila sebagian sumber gagal diperiksa (misalnya jaringan terputus), panel menyebutkannya di atas daftar.
+
+Pembaruan berjalan di latar belakang dan progresnya tampil di pojok kanan bawah. Setiap pembaruan meminta Anda mengetik ulang nama targetnya dan memverifikasi ulang password.

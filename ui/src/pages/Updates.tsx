@@ -1,25 +1,28 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { errText, fmtTime, get, post } from "../api";
 import { trackJob } from "../jobs";
 import { Alert, Card, Chip, ConfirmDialog, PageHead, State, useLoad } from "../ui";
 import { useT } from "../i18n";
+import { FacetBar, ListSearch, Pager, useListView } from "../features/list/ListTools";
+import { TAB_KINDS, bulkLibs, rowsFor, tabCounts, upTarget, type Tab, type U } from "../features/updates/model";
 
-interface U {
-  source: string;
-  name: string;
-  from: string;
-  to: string;
-  pinned: boolean;
-  major: boolean;
+interface Resp {
+  updates: U[];
+  pins: string[];
+  errors: string[];
+  checked: number;
 }
 
 export default function Updates() {
   const t = useT();
-  const { data, error, loading, reload } = useLoad(() => get<{ updates: U[]; pins: string[]; checked: number }>("/api/updates"));
-  const [pick, setPick] = useState<U | null>(null);
-  const [note, setNote] = useState("");
-  const target = (u: U) => (u.source === "mise" ? `mise:${u.name}` : u.name);
+  const { data, error, loading, reload } = useLoad(() => get<Resp>("/api/updates"));
+  const [tab, setTab] = useState<Tab>("all");
+  const [pick, setPick] = useState<U | "libs" | null>(null);
+  const items = useMemo(() => data?.updates ?? [], [data]);
+  const counts = useMemo(() => tabCounts(items), [items]);
+  const facets = [{ id: "all", label: t("ops.up.k.all"), count: counts.all }, ...TAB_KINDS.map((k) => ({ id: k, label: t(`ops.up.k.${k}`), count: counts[k] }))];
+  const active: Tab = facets.some((f) => f.id === tab && (f.count > 0 || f.id === "all")) ? tab : "all";
   return (
     <>
       <PageHead
@@ -32,74 +35,127 @@ export default function Updates() {
           </button>
         }
       />
-      {note && <Alert tone="warn">{note}</Alert>}
+      {data && data.errors.length > 0 && <Alert tone="warn">{t("ops.up.errors", { list: data.errors.join(", ") })}</Alert>}
       <Card title={t("ops.up.available")}>
-        <State loading={loading && !data} error={error} empty={!!data && data.updates.length === 0} emptyText={t("ops.up.empty")} onRetry={reload}>
-          <div className="tbl-wrap">
-            <table className="tbl">
-              <thead>
-                <tr>
-                  <th scope="col">{t("ops.col.package")}</th>
-                  <th scope="col">{t("ops.col.source")}</th>
-                  <th scope="col">{t("apps.col.version")}</th>
-                  <th scope="col">{t("ops.col.notes")}</th>
-                  <th scope="col">
-                    <span className="sr">{t("ops.col.actions")}</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {data?.updates.map((u) => (
-                  <tr key={`${u.source}:${u.name}`}>
-                    <td className="mono">{u.name}</td>
-                    <td>{u.source === "mise" ? "mise" : "Homebrew"}</td>
-                    <td className="mono">
-                      {u.from} → {u.to}
-                    </td>
-                    <td>
-                      <div className="row">
-                        {u.pinned && <Chip tone="warn">{t("ops.up.pin")}</Chip>}
-                        {u.major && <Chip tone="bad">{t("ops.up.major")}</Chip>}
-                      </div>
-                    </td>
-                    <td className="cell-end">
-                      <button className="btn" onClick={() => setPick(u)} disabled={u.major}>
-                        {t("ops.up.upgrade")}<span className="sr"> {u.name}</span>
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+        <State loading={loading && !data} error={error} empty={!!data && items.length === 0} emptyText={t("ops.up.empty")} onRetry={reload}>
+          <FacetBar facets={facets} value={active} onChange={(id) => setTab(id as Tab)} label={t("ops.up.filter")} />
+          <UpdateList key={active} tab={active} items={items} onPick={setPick} onLibs={() => setPick("libs")} onOpenLibs={() => setTab("lib")} />
           {data && <p className="small muted">{t("ops.up.checked", { time: fmtTime(data.checked), pins: data.pins.length ? data.pins.join(", ") : t("ops.none") })}</p>}
         </State>
       </Card>
-      {pick && (
-        <ConfirmDialog
-          title={t("ops.up.title", { name: pick.name })}
-          word={target(pick)}
-          verb={t("ops.up.upgrade")}
-          body={
-            <>
-              <p>
-                {t("ops.up.body", { from: pick.from, to: pick.to })}
-              </p>
-              {pick.pinned && <p className="alert alert-warn">{t("ops.up.pinned")}</p>}
-            </>
-          }
-          onConfirm={async () => {
-            try {
-              const r = await post<{ job: number }>("/api/updates/apply", { target: target(pick), confirm: target(pick), allow_pinned: pick.pinned });
-              trackJob(r.job, t("ops.up.title", { name: pick.name }), reload);
-              setNote("");
-            } catch (x) {
-              throw new Error(errText(x));
-            }
-          }}
-          onClose={() => setPick(null)}
-        />
-      )}
+      {pick && <UpgradeDialog pick={pick} items={items} onClose={() => setPick(null)} onDone={reload} />}
     </>
+  );
+}
+
+function UpdateList({ tab, items, onPick, onLibs, onOpenLibs }: { tab: Tab; items: U[]; onPick: (u: U) => void; onLibs: () => void; onOpenLibs: () => void }) {
+  const t = useT();
+  const rows = useMemo(() => rowsFor(items, tab), [items, tab]);
+  const lv = useListView(rows, (u) => `${u.name} ${u.from} ${u.to} ${u.kind} ${u.source}`);
+  const libs = bulkLibs(items);
+  const hiddenLibs = items.filter((u) => u.kind === "lib").length;
+  return (
+    <>
+      {tab === "lib" && (
+        <div className="stack">
+          <p className="small muted">{t("ops.up.libHint")}</p>
+          <div className="row">
+            <button className="btn btn-primary" onClick={onLibs} disabled={libs.ok.length === 0}>
+              {t("ops.up.libAll", { n: libs.ok.length })}
+            </button>
+            {libs.major.length > 0 && <Chip tone="bad">{t("ops.up.libMajor", { n: libs.major.length })}</Chip>}
+          </div>
+        </div>
+      )}
+      {tab === "all" && hiddenLibs > 0 && (
+        <p className="small muted">
+          {t("ops.up.libsHidden", { n: hiddenLibs })}{" "}
+          <button className="btn btn-sm" onClick={onOpenLibs}>
+            {t("ops.up.libsOpen")}
+          </button>
+        </p>
+      )}
+      <ListSearch lv={lv} label={t("ops.up.search")} hint={t("ops.up.searchHint")} />
+      {rows.length === 0 ? (
+        <p className="muted">{tab === "all" ? t("ops.up.empty") : t("ops.up.emptyTab", { kind: t(`ops.up.k.${tab}`) })}</p>
+      ) : lv.filteredCount === 0 ? (
+        <p className="muted">{t("ops.up.noneMatch")}</p>
+      ) : (
+        <ul className="uplist">
+          {lv.view.rows.map((u) => (
+            <li key={`${u.source}:${u.name}`} className="uprow">
+              <div className="up-main">
+                <span className="mono up-name">{u.name}</span>
+                <span className="small muted block">
+                  {t(`ops.up.k.${u.kind}`)} · {t(`ops.up.src.${u.source}`)}
+                </span>
+                <div className="row">
+                  {u.pinned && <Chip tone="warn">{t("ops.up.pin")}</Chip>}
+                  {u.major && <Chip tone="bad">{t("ops.up.major")}</Chip>}
+                  {!u.major && u.note && u.note !== "pinned" && <Chip tone="mute">{t(`ops.up.n.${u.note}`)}</Chip>}
+                  {u.kind === "panel" && !!u.behind && <Chip tone="mute">{t("ops.up.behind", { n: u.behind })}</Chip>}
+                </div>
+              </div>
+              <span className="mono up-ver">
+                {u.from} → {u.to}
+              </span>
+              <div className="up-act">
+                {u.upgradable ? (
+                  <button className="btn" onClick={() => onPick(u)}>
+                    {t("ops.up.upgrade")}
+                    <span className="sr"> {u.name}</span>
+                  </button>
+                ) : u.kind === "panel" ? (
+                  <code className="small">make deploy</code>
+                ) : u.kind === "lib" ? null : (
+                  <button className="btn" disabled>
+                    {t("ops.up.upgrade")}
+                    <span className="sr"> {u.name}</span>
+                  </button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Pager lv={lv} />
+    </>
+  );
+}
+
+function UpgradeDialog({ pick, items, onClose, onDone }: { pick: U | "libs"; items: U[]; onClose: () => void; onDone: () => void }) {
+  const t = useT();
+  const libs = bulkLibs(items);
+  const target = pick === "libs" ? "lib:all" : upTarget(pick);
+  const title = pick === "libs" ? t("ops.up.libTitle") : t("ops.up.title", { name: pick.name });
+  return (
+    <ConfirmDialog
+      title={title}
+      word={target}
+      verb={t("ops.up.upgrade")}
+      body={
+        pick === "libs" ? (
+          <>
+            <p>{t("ops.up.libBody", { n: libs.ok.length, names: libs.ok.map((u) => u.name).join(", ") })}</p>
+            {libs.major.length > 0 && <p className="alert alert-warn">{t("ops.up.libSkipped", { n: libs.major.length, names: libs.major.map((u) => u.name).join(", ") })}</p>}
+          </>
+        ) : (
+          <>
+            <p>{t(pick.kind === "app" ? "ops.up.bodyApp" : "ops.up.body", { from: pick.from, to: pick.to })}</p>
+            {pick.pinned && <p className="alert alert-warn">{t("ops.up.pinned")}</p>}
+            {pick.note === "restart" && <p className="alert alert-warn">{pick.kind === "app" ? t("ops.up.restartApp") : t("ops.up.restartService")}</p>}
+          </>
+        )
+      }
+      onConfirm={async () => {
+        try {
+          const r = await post<{ job: number }>("/api/updates/apply", { target, confirm: target, allow_pinned: pick !== "libs" && pick.pinned });
+          trackJob(r.job, title, onDone);
+        } catch (x) {
+          throw new Error(errText(x));
+        }
+      }}
+      onClose={onClose}
+    />
   );
 }

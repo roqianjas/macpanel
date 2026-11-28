@@ -26,6 +26,32 @@ php_admin_flag[log_errors] = on
 """
 
 
+ETC = Path("/opt/homebrew/etc/php")
+
+
+def prepare_fpm(v, etc=None):
+    """Siapkan FPM versi v: nonaktifkan www.conf bawaan (membuka TCP 127.0.0.1:9000 dan merebut port dari versi lain),
+    pastikan pool dev ada, lalu uji konfigurasi. Aman diulang. Dipanggil setelah install DAN setiap `brew upgrade` PHP,
+    karena Homebrew mengembalikan www.conf bawaan saat upgrade. Mengembalikan daftar yang dilakukan."""
+    d = Path(etc or ETC) / v / "php-fpm.d"
+    done = []
+    www = d / "www.conf"
+    if www.exists():
+        www.rename(d / "www.conf.disabled")
+        done.append("www.conf dinonaktifkan")
+    if write_pool(d / "dev.conf", v):
+        done.append("pool dev ditulis")
+    t = sh([php_prefix(v) + "/sbin/php-fpm", "-t"])
+    if t.returncode:
+        die("php-fpm -t gagal: " + (t.stderr or t.stdout)[-300:])
+    return done
+
+
+def version_of_formula(name):
+    """'php@8.3' -> '8.3'; formula tak dikenal -> None."""
+    return next((v for v in PHPS if formula(v) == name), None)
+
+
 def write_pool(path, v):
     """Tulis pool dev bila belum ada. Bila sudah ada dan sah (socket yang benar), BIARKAN: file itu memuat penyetelan
     pengguna (lab ini set / panel) yang tidak boleh hilang saat `php install` dijalankan ulang. Bila ada tetapi tidak
@@ -61,14 +87,7 @@ def php(a):
                 time.sleep(8)
             else:
                 die("brew install gagal")
-        d = Path(f"/opt/homebrew/etc/php/{v}/php-fpm.d")
-        www = d / "www.conf"
-        if www.exists():
-            www.rename(d / "www.conf.disabled")  # www.conf bawaan membuka TCP 127.0.0.1:9000
-        write_pool(d / "dev.conf", v)
-        t = sh([php_prefix(v) + "/sbin/php-fpm", "-t"])
-        if t.returncode:
-            die("php-fpm -t gagal: " + t.stderr[-300:])
+        prepare_fpm(v)
         sh([BREW, "services", "restart", f], check=True)
         time.sleep(3)
         if not Path(f"/opt/homebrew/var/run/php-fpm-dev-{v}.sock").exists():
