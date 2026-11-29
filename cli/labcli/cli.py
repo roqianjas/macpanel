@@ -16,6 +16,7 @@ from labcli.core import PHPS
 from labcli.db import cmd_active, cmd_create, cmd_drop, cmd_dump, cmd_list, cmd_restore
 from labcli.dbcfg import dbcfg
 from labcli.dbcore import ENGINES
+from labcli.dbswitch import cmd_rehearse
 from labcli.dbusers import (
     PRIVS,
     cmd_creds,
@@ -66,6 +67,11 @@ from labcli.worker import PHP, TYPES, run
 def reg_db(top):
     db = top.add_parser("db").add_subparsers(dest="act", required=True)
     db.add_parser("list").set_defaults(f=cmd_list)
+    q = db.add_parser("rehearse", help="latihan pindah versi mayor pada data live (hanya dibaca); tidak mengubah apa pun")
+    q.add_argument("engine", choices=ENGINES)
+    q.add_argument("version")
+    q.add_argument("--json", action="store_true")
+    q.set_defaults(f=cmd_rehearse)
     q = db.add_parser("active", help="versi aktif tiap mesin database")
     q.add_argument("engine", nargs="?", choices=ENGINES, default="pgsql")
     q.add_argument("field", nargs="?", choices=["bin", "formula", "version", "all"], default="all")
