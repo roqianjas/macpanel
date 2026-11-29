@@ -90,7 +90,7 @@ input, select, textarea { font: inherit; font-size: var(--t-s); color: var(--tex
 input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 input.mono, textarea.mono { font-family: var(--mono); }
 textarea { padding: 12px; min-height: 120px; resize: vertical; line-height: 1.5; }
-input[type="checkbox"] { width: 20px; height: 20px; min-height: 0; padding: 0; flex: none; accent-color: var(--primary); }
+input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; min-height: 0; padding: 0; flex: none; accent-color: var(--primary); }
 select { padding-right: 8px; }
 .field { display: flex; flex-direction: column; gap: var(--s1); min-width: 0; }
 .field > label { font-size: var(--t-s); font-weight: 600; color: var(--muted); }
@@ -643,3 +643,8 @@ textarea.mono { width: 100%; }
 .up-ver { white-space: nowrap; }
 .up-act { display: flex; justify-content: flex-end; }
 @media (max-width: 640px) { .uprow { grid-template-columns: minmax(0, 1fr) auto; } .up-act { grid-column: 1 / -1; } .up-act .btn { width: 100%; } .up-act:empty { display: none; } }
+
+/* Pilihan versi (radio + teks sebaris, status di kanan) */
+.ver-pick { display: flex; align-items: center; gap: var(--s3); min-width: 0; }
+.ver-pick input { margin: 0; }
+.ver-row { min-height: 44px; }
