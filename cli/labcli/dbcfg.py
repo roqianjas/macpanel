@@ -69,6 +69,15 @@ def _kv_file(path, keys):
     return cur
 
 
+def restart_db(eng, svc):
+    """Mulai ulang layanan sesuai jenisnya (MariaDB dan MySQL hasil `lab db switch` = launchd; lainnya brew services)."""
+    if eng == "mariadb":
+        return restart_launchd(MARIADB_LABEL)
+    if eng == "mysql" and dbver.service_kind("mysql") == "launchd":
+        return restart_launchd(dbver.LAUNCHD_LABEL["mysql"])
+    return sh([BREW, "services", "restart", svc])
+
+
 def my_live(eng, k):
     root = {}
     for ln in (HOME / ".config/macminiops/db.env").read_text().splitlines():
@@ -161,7 +170,7 @@ def dbcfg(a):
             shutil.copy2(REDIS_CONF, f"{REDIS_CONF}.bak.{time.strftime('%Y%m%d-%H%M%S')}")
             REDIS_CONF.write_text(t.rstrip("\n") + f"\n\n# MacPanel\n{inc}\n")
     path.write_text(body)
-    restart_launchd(MARIADB_LABEL) if eng == "mariadb" else sh([BREW, "services", "restart", svc])
+    restart_db(eng, svc)
     ok = False
     for _ in range(40):
         time.sleep(0.5)
@@ -178,6 +187,6 @@ def dbcfg(a):
             path.unlink(missing_ok=True)
         else:
             path.write_text(old)
-        restart_launchd(MARIADB_LABEL) if eng == "mariadb" else sh([BREW, "services", "restart", svc])
+        restart_db(eng, svc)
         die(f"{eng} tidak naik dengan pengaturan baru; dikembalikan")
     print("OK: " + ", ".join(f"{k}={pairs[k]} (aktif: {live(k)})" for k in pairs))

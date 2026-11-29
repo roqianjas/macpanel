@@ -87,6 +87,7 @@ lab db create <nama> [--engine mariadb|mysql|pgsql]
 lab db list
 lab db active [mesin] [bin|formula|version]   # versi aktif tiap mesin database
 lab db rehearse <mesin> <versi> [--json]      # latihan pindah versi mayor pada data live: HANYA MEMBACA, dump dihapus setelahnya
+lab db switch <mesin> <versi> [--dry-run] [--yes]   # pindah versi mayor: bekukan tulis, salin, verifikasi, tukar layanan; gagal = kembali otomatis
 lab db dump <nama> [--engine ...]
 lab db restore <nama> [--engine ...] [--file <dump>]
 lab db users <nama> [--engine ...]

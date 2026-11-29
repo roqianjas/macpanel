@@ -23,7 +23,7 @@ def seed(i):
         sw.pg_cli(i, "CREATE ROLE app1 LOGIN PASSWORD 'rahasia-uji-1'; CREATE DATABASE app1 OWNER app1 ENCODING 'UTF8';")
         sw.pg_cli(
             i,
-            "CREATE TABLE users(id serial primary key, nama text, bio text); CREATE TABLE logs(id serial primary key, msg text); INSERT INTO users(nama,bio) SELECT 'u'||g, repeat('é',50) FROM generate_series(1,250) g; INSERT INTO logs(msg) SELECT 'm'||g FROM generate_series(1,1000) g; CREATE VIEW v AS SELECT count(*) FROM users; GRANT SELECT ON users TO app1;",
+            "CREATE TABLE users(id serial primary key, nama text, bio text); CREATE TABLE logs(id serial primary key, msg text); INSERT INTO users(nama,bio) SELECT 'u'||g, repeat('é',50) FROM generate_series(1,250) g; INSERT INTO logs(msg) SELECT 'm'||g FROM generate_series(1,1000) g; CREATE VIEW v AS SELECT count(*) FROM users; GRANT SELECT ON users TO app1; GRANT INSERT, SELECT ON logs TO app1; GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO app1;",
             db="app1",
         )
         sw.pg_cli(i, "CREATE DATABASE kosong;")

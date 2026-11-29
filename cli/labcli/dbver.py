@@ -42,9 +42,47 @@ def save(eng, ver, path=None):
     p = Path(path) if path else conf_path()
     cur = load(p)
     cur[eng] = ver
+    try:
+        extra = json.loads(p.read_text()).get("service")
+    except (OSError, ValueError, AttributeError):
+        extra = None
+    if isinstance(extra, dict):
+        cur["service"] = extra
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_suffix(".tmp")
     tmp.write_text(json.dumps(cur, indent=2) + "\n")
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, p)
+
+
+SERVICE_DEFAULT = {"mariadb": "launchd", "mysql": "brew", "pgsql": "brew"}
+LAUNCHD_LABEL = {"mariadb": "com.macminiops.mariadb", "mysql": "com.macminiops.mysql"}
+
+
+def service_kind(eng, path=None):
+    """Cara layanan dijalankan: 'brew' (brew services) atau 'launchd' (plist com.macminiops.*). MySQL berpindah ke launchd
+    setelah `lab db switch`, karena brew services memaksa datadir tetap var/mysql."""
+    p = Path(path) if path else conf_path()
+    try:
+        v = json.loads(p.read_text()).get("service", {}).get(eng)
+    except (OSError, ValueError, AttributeError):
+        v = None
+    return v if v in ("brew", "launchd") and (v == "brew" or eng in LAUNCHD_LABEL) else SERVICE_DEFAULT[eng]
+
+
+def save_service(eng, kind, path=None):
+    if eng not in SERVICE_DEFAULT or kind not in ("brew", "launchd") or (kind == "launchd" and eng not in LAUNCHD_LABEL):
+        raise ValueError("mesin atau jenis layanan tidak valid")
+    p = Path(path) if path else conf_path()
+    try:
+        raw = json.loads(p.read_text())
+        raw = raw if isinstance(raw, dict) else {}
+    except (OSError, ValueError):
+        raw = {}
+    raw.setdefault("service", {})[eng] = kind
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(raw, indent=2) + "\n")
     os.chmod(tmp, 0o600)
     os.replace(tmp, p)
 

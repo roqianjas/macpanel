@@ -16,6 +16,7 @@ from labcli.core import PHPS
 from labcli.db import cmd_active, cmd_create, cmd_drop, cmd_dump, cmd_list, cmd_restore
 from labcli.dbcfg import dbcfg
 from labcli.dbcore import ENGINES
+from labcli.dbcutdrv import cmd_switch
 from labcli.dbswitch import cmd_rehearse
 from labcli.dbusers import (
     PRIVS,
@@ -72,6 +73,12 @@ def reg_db(top):
     q.add_argument("version")
     q.add_argument("--json", action="store_true")
     q.set_defaults(f=cmd_rehearse)
+    q = db.add_parser("switch", help="pindah versi mayor: bekukan tulis, migrasi, verifikasi, tukar layanan, rollback otomatis")
+    q.add_argument("engine", choices=ENGINES)
+    q.add_argument("version")
+    q.add_argument("--yes", action="store_true", help="benar-benar jalankan (tanpa ini hanya menampilkan rencana)")
+    q.add_argument("--dry-run", action="store_true")
+    q.set_defaults(f=cmd_switch)
     q = db.add_parser("active", help="versi aktif tiap mesin database")
     q.add_argument("engine", nargs="?", choices=ENGINES, default="pgsql")
     q.add_argument("field", nargs="?", choices=["bin", "formula", "version", "all"], default="all")

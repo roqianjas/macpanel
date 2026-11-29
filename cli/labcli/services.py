@@ -57,7 +57,16 @@ CATALOG = [
     *php_entries(),
     S("postgresql", dbver.label("pgsql"), "Database", "brew", dbver.formula("pgsql"), port=5432, log=str(NGINX_LOG_ROOT / f"{dbver.formula('pgsql')}.log"), desc="127.0.0.1:5432"),
     S("mariadb", dbver.label("mariadb"), "Database", "launchd", "com.macminiops.mariadb", port=3306, log=str(HOME / "Library/Logs/mariadb.log"), desc="127.0.0.1:3306 (port bawaan MySQL/MariaDB)"),
-    S("mysql", dbver.label("mysql"), "Database", "brew", dbver.formula("mysql"), port=3307, log="/opt/homebrew/var/mysql/*.err", desc="127.0.0.1:3307"),
+    S(
+        "mysql",
+        dbver.label("mysql"),
+        "Database",
+        dbver.service_kind("mysql"),
+        dbver.formula("mysql") if dbver.service_kind("mysql") == "brew" else dbver.LAUNCHD_LABEL["mysql"],
+        port=3307,
+        log="/opt/homebrew/var/mysql/*.err",
+        desc="127.0.0.1:3307",
+    ),
     S("redis", "Redis", "Cache dan antrean", "brew", "redis", port=6379, log=str(NGINX_LOG_ROOT / "redis.log"), desc="127.0.0.1:6379"),
     S("memcached", "Memcached", "Cache dan antrean", "brew", "memcached", port=11211, optional=True, desc="Cache memori, opsional (port 11211)"),
     S(
@@ -176,8 +185,8 @@ def snapshot():
             installed, ver = c["name"] in vers, vers.get(c["name"], "")
         else:
             installed, ver = (LAUNCH / f"{c['name']}.plist").exists(), ""
-            if installed and c["id"] == "mariadb":
-                ver = vers.get(dbver.formula("mariadb"), "")
+            if installed and c["id"] in ("mariadb", "mysql"):
+                ver = vers.get(dbver.formula(c["id"]), "")
             if installed and c["id"] == "docker":
                 ver = vers.get("docker", "")
             if installed and c["id"] == "9router":
