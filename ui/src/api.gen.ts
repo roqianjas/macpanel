@@ -14,6 +14,7 @@ export type GetPath =
   | "/api/clean"
   | "/api/composer"
   | "/api/db"
+  | `/api/db/${string}/versions`
   | `/api/db/${string}/${string}/dbusers`
   | `/api/db/${string}/${string}/dumps`
   | `/api/db/${string}/${string}/users`
@@ -99,6 +100,7 @@ export type PostPath =
   | "/api/clean/scan"
   | `/api/composer/${string}`
   | "/api/db"
+  | `/api/db/${string}/upgrade`
   | `/api/db/${string}/${string}/creds`
   | `/api/db/${string}/${string}/dbusers`
   | `/api/db/${string}/${string}/dbusers/${string}/passwd`

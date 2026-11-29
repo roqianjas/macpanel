@@ -440,3 +440,142 @@ def _private_dir(p):
     p.mkdir(parents=True, exist_ok=True)
     os.chmod(p, 0o700)
     return p
+
+
+# ---------------------------------------------------------------- daftar versi, pemasangan, alur terpandu
+
+VER_PATTERN = {"pgsql": r"^postgresql@([0-9]{1,2})$", "mysql": r"^mysql@([0-9]{1,2}\.[0-9]{1,2})$", "mariadb": r"^mariadb@([0-9]{1,2}\.[0-9]{1,2})$"}
+BREW = "/opt/homebrew/bin/brew"
+
+
+def available_versions(eng, brew_search=None, installed=None):
+    """Versi mesin yang dikenal Homebrew + yang terpasang. brew_search() -> daftar nama formula (bisa dilempar saat offline)."""
+    cur = dbver.active(eng)
+    pat = re.compile(VER_PATTERN[eng])
+    names, note = set(), ""
+    try:
+        out = (
+            brew_search
+            or (
+                lambda: (
+                    subprocess.run([BREW, "search", "--formulae", f"/^{dbver.FORMULA[eng]}@/"], capture_output=True, text=True, timeout=60, env=dict(os.environ, HOMEBREW_NO_AUTO_UPDATE="1")).stdout
+                )
+            )
+        )()
+        names = {ln.strip() for ln in out.splitlines() if ln.strip()}
+    except Exception:  # offline atau brew bermasalah: tetap tampilkan yang terpasang
+        note = "daftar Homebrew tidak terbaca; hanya versi terpasang yang ditampilkan"
+    have = installed if installed is not None else {p.name for p in Path(dbver.BREW_OPT).glob(f"{dbver.FORMULA[eng]}@*")}
+    vers = {}
+    for n in names | set(have) | {dbver.formula(eng, cur)}:
+        m = pat.match(n)
+        if m:
+            vers[m.group(1)] = n in have
+    rows = []
+    for v in sorted(vers, key=vkey):
+        rows.append({"version": v, "installed": vers[v], "active": v == cur, "newer": vkey(v) > vkey(cur), "formula": dbver.formula(eng, v)})
+    return {"engine": eng, "label": dbver.LABEL[eng], "active": cur, "versions": rows, "note": note}
+
+
+def cmd_versions(a):
+    d = available_versions(a.engine)
+    print(summary_json(d))
+
+
+def install_formula(eng, ver, log=print, runner=None, retries=3, sleep=time.sleep):
+    """brew install --skip-post-install (tidak menyentuh var/mysql). PostgreSQL: lalu symlink post_install dan buang cluster kosong."""
+    from labcli.dbcutdrv import fresh_pg_cluster
+
+    run = runner or (lambda cmd: subprocess.run(cmd, capture_output=True, text=True, env=dict(os.environ, HOMEBREW_NO_AUTO_UPDATE="1", HOMEBREW_NO_INSTALL_CLEANUP="1")))
+    f = dbver.formula(eng, ver)
+    if not dbver.VER_RE.match(ver):
+        raise SwitchError("format versi tidak valid")
+    if Path(dbver.BREW_OPT, f).exists():
+        log(f"{f} sudah terpasang")
+    else:
+        for i in range(1, retries + 1):
+            log(f"memasang {f} (percobaan {i}/{retries})...")
+            r = run([BREW, "install", "--skip-post-install", f])
+            if r.returncode == 0:
+                break
+            sleep(5)
+        else:
+            raise SwitchError(f"brew install {f} gagal; tidak ada yang diubah")
+    if eng == "pgsql" and not Path(f"/opt/homebrew/share/{f}").exists():
+        run([BREW, "postinstall", f])  # membuat symlink share/lib yang dibutuhkan biner keg-only
+        d = Path(dbver.datadir("pgsql", ver))
+        if d.exists() and fresh_pg_cluster(d):  # post_install ikut membuat cluster kosong: buang hanya bila benar-benar kosong
+            shutil.rmtree(d)
+            log("cluster kosong bawaan post_install dibuang")
+
+
+def cmd_install(a):
+    try:
+        install_formula(a.engine, a.version)
+    except SwitchError as e:
+        print("GAGAL:", e)
+        raise SystemExit(1) from e
+    print("OK")
+
+
+def cmd_upgrade(a):
+    """lab db upgrade <mesin> <versi> [--rehearse-only] --yes: pasang -> latih -> (ganti). Satu alur terpandu untuk panel."""
+    import sys
+
+    from labcli import dbcut, dbcutdrv
+    from labcli.core import ROOT
+
+    eng, target = a.engine, a.version
+    if not dbver.VER_RE.match(target or "") or eng not in dbver.DEFAULTS:
+        print("TOLAK: mesin atau versi tidak valid")
+        sys.exit(1)
+    cur = dbver.active(eng)
+    if target == cur or vkey(target) < vkey(cur):
+        # exists=True: di sini hanya soal urutan versi; ketersediaan formula ditangani tahap pemasangan
+        for p in preflight(eng, target, free_bytes=1 << 50, data_bytes_=0, exists=lambda p: True) or ["versi tidak valid"]:
+            print("TOLAK:", p)
+        sys.exit(1)
+    if not a.yes:
+        print(f"Rencana: pasang {dbver.formula(eng, target)} bila perlu, latihan pada data live (hanya membaca), {'berhenti di situ' if a.rehearse_only else 'lalu ganti versi'}. Tambahkan --yes.")
+        sys.exit(2)
+    try:
+        lock = dbcutdrv.take_lock()
+    except SwitchError as e:
+        print("TOLAK:", e)
+        sys.exit(1)
+    work = None
+    try:
+        print(f"[tahap 1/3] memasang {dbver.formula(eng, target)}", flush=True)
+        install_formula(eng, target, log=lambda m: print("  " + m, flush=True))
+        problems = preflight(eng, target)
+        if problems:
+            raise SwitchError("; ".join(problems))
+        print("[tahap 2/3] latihan pada data live (hanya membaca; dump dihapus setelahnya)", flush=True)
+        src = live_inst(eng)
+        wk = Path(tempfile.mkdtemp(prefix="rehearse-", dir=str(_private_dir(ROOT / "backup"))))
+        try:
+            r = rehearse(src, wk, target)
+        finally:
+            shutil.rmtree(wk, ignore_errors=True)
+        print(f"  hasil latihan: {'LOLOS' if r['ok'] else 'TIDAK COCOK'} ({r['databases']} database, {r['tables']} tabel, {r['rows']} baris, {r['users']} pengguna)", flush=True)
+        if not r["ok"]:
+            for p in r["problems"][:5]:
+                print("  selisih:", p)
+            raise SwitchError("latihan tidak cocok; versi tidak diganti")
+        if a.rehearse_only:
+            print(f"SELESAI: latihan lolos. {dbver.formula(eng, target)} terpasang; versi aktif tetap {cur}.", flush=True)
+            return
+        print("[tahap 3/3] mengganti versi (bekukan tulis, salin, verifikasi, tukar layanan; gagal = kembali otomatis)", flush=True)
+        work = _private_dir(ROOT / "backup") / f"db-switch-{time.strftime('%Y%m%d-%H%M%S')}"
+        res = dbcut.switch(dbcutdrv.make(eng, target), target, work, log=lambda m: print("  " + m, flush=True))
+        print(
+            f"SELESAI: {dbver.label(eng, target)} melayani di port yang sama ({res['databases']} database, {res['tables']} tabel, {res['seconds']} detik). Data {dbver.label(eng, cur)} masih ada. Dump: {work}",
+            flush=True,
+        )
+    except SwitchError as e:
+        print("GAGAL:", e, flush=True)
+        if work:
+            print(f"  dump dan log kerja: {work}", flush=True)
+        sys.exit(1)
+    finally:
+        lock.unlink(missing_ok=True)

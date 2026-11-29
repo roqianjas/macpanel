@@ -188,6 +188,8 @@ const DbFake = `case "$1 $2" in
 "db user") printf '{"ok":true,"user":"x","password":"PwAcakDariLab1234567890"}\n';;
 "db root-passwd") printf '{"ok":true,"engine":"x"}\n';;
 "db passwd") echo "OK: diganti";;
+"db versions") printf '{"engine":"pgsql","label":"PostgreSQL","active":"17","versions":[{"version":"16","installed":false,"active":false,"newer":false,"formula":"postgresql@16"},{"version":"17","installed":true,"active":true,"newer":false,"formula":"postgresql@17"},{"version":"18","installed":false,"active":false,"newer":true,"formula":"postgresql@18"},{"version":"18;id","installed":false,"active":false,"newer":true,"formula":"postgresql@18;id"},{"version":"19","installed":false,"active":false,"newer":true,"formula":"postgresql@evil"}],"note":""}';;
+"db upgrade") echo "SELESAI";;
 *) echo "ok $1 $2";; esac`
 
 func (o *opsEnv) Login2(name, pw string) (cookie, csrf string, code int) {

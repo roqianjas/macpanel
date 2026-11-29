@@ -126,6 +126,25 @@ Semua server database mendengarkan hanya di `127.0.0.1`; tidak ada yang terbuka 
 
 Klien yang terhubung lewat `localhost` memakai socket `/tmp/mysql.sock` yang menunjuk ke MariaDB. Untuk MySQL gunakan `127.0.0.1` dengan port 3307.
 
+## Ganti versi mesin database
+
+Kartu **Versi mesin database** di bagian atas halaman menampilkan PostgreSQL, MariaDB, dan MySQL. Tombol **Ganti versi** membuka daftar versi: yang **Aktif**, **Terpasang**, **Tersedia**, dan yang lebih lama (tidak bisa dipilih, menurunkan versi tidak didukung).
+
+Dua pilihan:
+
+- **Pasang dan latih**: memasang versi tujuan bila belum ada, lalu melatih pada salinan data Anda. Data asli hanya dibaca, dan versi aktif tidak berubah. Aman untuk dicoba kapan saja.
+- **Pasang, latih, dan ganti**: setelah latihan lolos, panel membekukan tulis (aplikasi hanya bisa membaca selama data disalin dan diverifikasi), menukar layanan, lalu memverifikasi ulang.
+
+Perlu diketahui:
+
+- Ada **jeda tulis** selama penyalinan. Jangan matikan Mac atau tutup MacPanel sampai selesai.
+- Gagal di mana pun (selisih data, layanan tidak naik) berarti versi lama dinyalakan lagi otomatis dan pembekuan dicairkan.
+- Data versi lama **tidak dihapus**. Dump yang dipakai pindah (berisi hash kata sandi) disimpan di `backup/db-switch-*`; hapus sendiri bila sudah yakin.
+- Tombol ini selalu aktif, tetapi tetap meminta verifikasi ulang dan mengetik nama formula tujuan. **Buat backup dulu** (halaman Backup); backup itu masih satu disk, bukan offsite.
+- Setelah pindah, MySQL berjalan lewat launchd (`com.macminiops.mysql`), bukan `brew services` lagi.
+
+Perintah terminalnya ada di bab Perintah lab (`lab db versions`, `lab db upgrade`, `lab db rehearse`, `lab db switch`).
+
 ## Membuat database
 Menu **Database** lalu **Buat database**. Panel membuat database dan satu pengguna dengan nama sama, serta kata sandi acak. Kata sandi disimpan di berkas kredensial proyek dan tidak pernah ditampilkan di layar; opsional ditulis ke kunci `DB_*` di `.env` proyek.
 
@@ -570,6 +589,9 @@ lab db create <nama> [--engine mariadb|mysql|pgsql]
 lab db list
 lab db active [mesin] [bin|formula|version]   # versi aktif tiap mesin database
 lab db rehearse <mesin> <versi> [--json]      # latihan pindah versi mayor pada data live: HANYA MEMBACA, dump dihapus setelahnya
+lab db versions <mesin>                       # versi tersedia dan terpasang (JSON)
+lab db install <mesin> <versi>                # pasang formula tujuan saja, tanpa mengganti apa pun
+lab db upgrade <mesin> <versi> [--rehearse-only] --yes   # alur terpandu panel: pasang, latih, lalu ganti
 lab db switch <mesin> <versi> [--dry-run] [--yes]   # pindah versi mayor: bekukan tulis, salin, verifikasi, tukar layanan; gagal = kembali otomatis
 lab db dump <nama> [--engine ...]
 lab db restore <nama> [--engine ...] [--file <dump>]

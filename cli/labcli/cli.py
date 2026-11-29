@@ -17,7 +17,7 @@ from labcli.db import cmd_active, cmd_create, cmd_drop, cmd_dump, cmd_list, cmd_
 from labcli.dbcfg import dbcfg
 from labcli.dbcore import ENGINES
 from labcli.dbcutdrv import cmd_switch
-from labcli.dbswitch import cmd_rehearse
+from labcli.dbswitch import cmd_install, cmd_rehearse, cmd_upgrade, cmd_versions
 from labcli.dbusers import (
     PRIVS,
     cmd_creds,
@@ -79,6 +79,19 @@ def reg_db(top):
     q.add_argument("--yes", action="store_true", help="benar-benar jalankan (tanpa ini hanya menampilkan rencana)")
     q.add_argument("--dry-run", action="store_true")
     q.set_defaults(f=cmd_switch)
+    q = db.add_parser("versions", help="versi tersedia dan terpasang untuk satu mesin (JSON)")
+    q.add_argument("engine", choices=ENGINES)
+    q.set_defaults(f=cmd_versions)
+    q = db.add_parser("install", help="pasang formula versi tujuan (tanpa mengganti apa pun)")
+    q.add_argument("engine", choices=ENGINES)
+    q.add_argument("version")
+    q.set_defaults(f=cmd_install)
+    q = db.add_parser("upgrade", help="alur terpandu: pasang, latih, lalu ganti versi (gunakan --rehearse-only untuk berhenti setelah latihan)")
+    q.add_argument("engine", choices=ENGINES)
+    q.add_argument("version")
+    q.add_argument("--rehearse-only", action="store_true")
+    q.add_argument("--yes", action="store_true")
+    q.set_defaults(f=cmd_upgrade)
     q = db.add_parser("active", help="versi aktif tiap mesin database")
     q.add_argument("engine", nargs="?", choices=ENGINES, default="pgsql")
     q.add_argument("field", nargs="?", choices=["bin", "formula", "version", "all"], default="all")

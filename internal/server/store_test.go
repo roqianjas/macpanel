@@ -15,6 +15,7 @@ import (
 	"github.com/roqianjas/macpanel/internal/auth"
 	"github.com/roqianjas/macpanel/internal/core"
 	"github.com/roqianjas/macpanel/internal/crypto"
+	"github.com/roqianjas/macpanel/internal/databases"
 	"github.com/roqianjas/macpanel/internal/settings"
 	"github.com/roqianjas/macpanel/internal/store"
 	"github.com/roqianjas/macpanel/internal/system"
@@ -1572,5 +1573,91 @@ func TestPHPVersionsAreOpenEndedButWellFormed(t *testing.T) {
 	}
 	if o.Calls() != before {
 		t.Fatal("lab terpanggil oleh versi tak sah")
+	}
+}
+
+func TestDBVersionListSanitizesLabOutput(t *testing.T) {
+	o := testenv.NewOpsEnv(t, testenv.DbFake)
+	c, b := o.GetJSON("/api/db/pgsql/versions")
+	if c != 200 {
+		t.Fatalf("versions: %d %s", c, b)
+	}
+	for _, bad := range []string{"18;id", "postgresql@evil", "postgresql@18;id"} {
+		if strings.Contains(b, bad) {
+			t.Errorf("nilai tak sah lolos dari lab: %s", b)
+		}
+	}
+	for _, want := range []string{`"version":"16"`, `"version":"17"`, `"version":"18"`, `"active":"17"`} {
+		if !strings.Contains(b, want) {
+			t.Errorf("hilang %s: %s", want, b)
+		}
+	}
+	for _, e := range []string{"oracle", "PGSQL", "pgsql;id", "mariadb%00"} {
+		if c, _ := o.GetJSON("/api/db/" + e + "/versions"); c != 400 && c != 404 {
+			t.Errorf("mesin %q harus ditolak: %d", e, c)
+		}
+	}
+}
+
+func TestDBUpgradeGuardsAndArgv(t *testing.T) {
+	o := testenv.NewOpsEnv(t, testenv.DbFake)
+	up := func(engine, body string) (int, string) { return o.Post("/api/db/"+engine+"/upgrade", body) }
+	good := `{"version":"18","mode":"switch","confirm":"postgresql@18"}`
+	if c, _ := up("pgsql", good); c != 403 {
+		t.Fatalf("tanpa step-up harus 403: %d", c)
+	}
+	o.Stepup()
+	before := o.Calls()
+	for name, tc := range map[string][2]string{
+		"mesin":                 {"oracle", good},
+		"versi kosong":          {"pgsql", `{"mode":"switch","confirm":"postgresql@"}`},
+		"versi injeksi":         {"pgsql", `{"version":"18;id","mode":"switch","confirm":"postgresql@18;id"}`},
+		"versi path":            {"pgsql", `{"version":"../18","mode":"switch","confirm":"postgresql@../18"}`},
+		"versi 3 bagian":        {"mysql", `{"version":"9.7.1","mode":"switch","confirm":"mysql@9.7.1"}`},
+		"mode":                  {"pgsql", `{"version":"18","mode":"hapus","confirm":"postgresql@18"}`},
+		"mode kosong":           {"pgsql", `{"version":"18","confirm":"postgresql@18"}`},
+		"tanpa konfirmasi":      {"pgsql", `{"version":"18","mode":"switch"}`},
+		"konfirmasi salah":      {"pgsql", `{"version":"18","mode":"switch","confirm":"postgresql@17"}`},
+		"konfirmasi mesin lain": {"pgsql", `{"version":"18","mode":"switch","confirm":"mysql@18"}`},
+		"kunci tak dikenal":     {"pgsql", `{"version":"18","mode":"switch","confirm":"postgresql@18","force":true}`},
+	} {
+		if c, b := up(tc[0], tc[1]); c != 400 && c != 404 {
+			t.Errorf("%s harus ditolak: %d %s", name, c, b)
+		}
+	}
+	if o.Calls() != before {
+		t.Fatal("lab terpanggil oleh permintaan tak sah")
+	}
+	c, b := up("pgsql", good)
+	if c != 202 {
+		t.Fatalf("switch: %d %s", c, b)
+	}
+	o.WaitJob(testenv.JobID(t, b))
+	calls := o.Calls()
+	if !strings.Contains(calls, "CALL:[db][upgrade][pgsql][18][--yes]") || strings.Contains(strings.Split(calls, "[upgrade][pgsql][18]")[1], "--rehearse-only") {
+		t.Fatalf("argv switch: %s", calls)
+	}
+	o.Now = o.Now.Add(store.StepupTTL + time.Second)
+	o.Stepup()
+	c, b = up("mariadb", `{"version":"12.3","mode":"rehearse","confirm":"mariadb@12.3"}`)
+	if c != 202 {
+		t.Fatalf("rehearse: %d %s", c, b)
+	}
+	o.WaitJob(testenv.JobID(t, b))
+	if !strings.Contains(o.Calls(), "CALL:[db][upgrade][mariadb][12.3][--yes][--rehearse-only]") {
+		t.Fatalf("argv rehearse: %s", o.Calls())
+	}
+}
+
+func TestDBVersionHelperMatchesLabNaming(t *testing.T) {
+	for _, tc := range []struct{ e, v, want string }{{"pgsql", "18", "postgresql@18"}, {"mysql", "9.7", "mysql@9.7"}, {"mariadb", "10.11", "mariadb@10.11"}} {
+		if got, ok := databases.DBVersion(tc.e, tc.v); !ok || got != tc.want {
+			t.Errorf("%s %s = %q %v", tc.e, tc.v, got, ok)
+		}
+	}
+	for _, tc := range [][2]string{{"oracle", "18"}, {"pgsql", ""}, {"pgsql", "18;id"}, {"pgsql", "100"}, {"mysql", "9.7.1"}, {"mysql", ".7"}, {"pgsql", "-1"}} {
+		if _, ok := databases.DBVersion(tc[0], tc[1]); ok {
+			t.Errorf("%v harus ditolak", tc)
+		}
 	}
 }

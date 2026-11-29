@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Archive, ArchiveRestore, KeyRound, Plus, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowRightLeft, KeyRound, Plus, Trash2 } from "lucide-react";
 import { errText, fmtTime, get, post, upload } from "../api";
 import { trackJob } from "../jobs";
 import DbConfig from "./DbConfig";
+import { VersionSwitch } from "../features/db/VersionSwitch";
 import DbAccess from "./DbAccess";
 import RedisBrowser from "./RedisBrowser";
 import { fmtBytes } from "../lib";
@@ -33,6 +34,7 @@ export default function Databases() {
   const { data, error, loading, reload } = useLoad(() => get<{ databases: Record<Engine, string[]>; system: string[] }>("/api/db"));
   const isSys = (n: string) => (data?.system ?? ["dev"]).includes(n);
   const [adding, setAdding] = useState(false);
+  const [switching, setSwitching] = useState<Engine | null>(null);
   const [eng, setEng] = useState("all");
   const [dropping, setDropping] = useState<{ engine: Engine; name: string } | null>(null);
   const [restoring, setRestoring] = useState<{ engine: Engine; name: string } | null>(null);
@@ -66,6 +68,21 @@ export default function Databases() {
         }
       />
       {note && <Alert tone={note.tone}>{note.text}</Alert>}
+      <Card title={t("db.ver.cardTitle")}>
+        <p className="small muted">{t("db.ver.cardHint")}</p>
+        <ul className="list">
+          {(["pgsql", "mariadb", "mysql"] as Engine[]).map((en) => (
+            <li key={en} className="list-row">
+              <span className="mono">{ENGINE_LABEL[en].split(" (")[0]}</span>
+              <button className="btn" onClick={() => setSwitching(en)}>
+                <ArrowRightLeft size={18} aria-hidden="true" />
+                {t("db.ver.btn")}
+                <span className="sr"> {ENGINE_LABEL[en].split(" (")[0]}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </Card>
       <State loading={loading && !data} error={error} empty={!!data && total === 0} emptyText={t("db.empty")} onRetry={reload}>
         <FacetBar
           label={t("db.filter")}
@@ -144,6 +161,7 @@ export default function Databases() {
         />
       )}
       {adding && <AddDB onClose={() => setAdding(false)} onDone={() => { setAdding(false); reload(); }} />}
+      {switching && <VersionSwitch engine={switching} onClose={() => setSwitching(null)} onDone={reload} />}
       {dropping && (
         <ConfirmDialog
           title={t("db.dropTitle", { name: dropping.name })}

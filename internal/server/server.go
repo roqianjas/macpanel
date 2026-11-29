@@ -93,6 +93,8 @@ func Routes() []core.Route {
 		{Method: "POST", Path: "/api/sites/{name}/remove", Level: core.Full, H: sites.SiteRemove},
 		{Method: "GET", Path: "/api/db", Level: core.Full, H: databases.DBList},
 		{Method: "POST", Path: "/api/db", Level: core.Full, H: databases.DBCreate},
+		{Method: "GET", Path: "/api/db/{engine}/versions", Level: core.Full, H: databases.DBVersionList},
+		{Method: "POST", Path: "/api/db/{engine}/upgrade", Level: core.Full, H: databases.DBUpgrade},
 		{Method: "POST", Path: "/api/db/{engine}/{name}/dump", Level: core.Full, H: databases.DBDump},
 		{Method: "POST", Path: "/api/db/{engine}/{name}/drop", Level: core.Full, H: databases.DBDrop},
 		{Method: "GET", Path: "/api/jobs", Level: core.Full, H: jobs.Jobs},
