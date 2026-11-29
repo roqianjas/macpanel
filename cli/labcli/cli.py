@@ -17,6 +17,7 @@ from labcli.db import cmd_active, cmd_create, cmd_drop, cmd_dump, cmd_list, cmd_
 from labcli.dbcfg import dbcfg
 from labcli.dbcore import ENGINES
 from labcli.dbcutdrv import cmd_switch
+from labcli.dbrecover import cmd_recover
 from labcli.dbswitch import cmd_install, cmd_rehearse, cmd_upgrade, cmd_versions
 from labcli.dbusers import (
     PRIVS,
@@ -92,6 +93,10 @@ def reg_db(top):
     q.add_argument("--rehearse-only", action="store_true")
     q.add_argument("--yes", action="store_true")
     q.set_defaults(f=cmd_upgrade)
+    q = db.add_parser("recover", help="diagnosis atau pemulihan sisa pindah versi yang terhenti di tengah jalan (tanpa --yes hanya mendiagnosis)")
+    q.add_argument("engine", nargs="?", choices=ENGINES)
+    q.add_argument("--yes", action="store_true")
+    q.set_defaults(f=cmd_recover)
     q = db.add_parser("active", help="versi aktif tiap mesin database")
     q.add_argument("engine", nargs="?", choices=ENGINES, default="pgsql")
     q.add_argument("field", nargs="?", choices=["bin", "formula", "version", "all"], default="all")

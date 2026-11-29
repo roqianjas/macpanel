@@ -28,6 +28,8 @@ Perlu diketahui:
 - Tombol ini selalu aktif, tetapi tetap meminta verifikasi ulang dan mengetik nama formula tujuan. **Buat backup dulu** (halaman Backup); backup itu masih satu disk, bukan offsite.
 - Setelah pindah, MySQL berjalan lewat launchd (`com.macminiops.mysql`), bukan `brew services` lagi.
 
+Bila MacPanel atau Mac berhenti di tengah pindah versi, jalankan `lab db recover` di terminal. Tanpa `--yes` ia hanya mendiagnosis (kunci basi, tulis masih beku, layanan mati, konfigurasi yang menunjuk versi baru, folder sisa). Dengan `--yes` ia memulihkan versi lama tanpa menghapus apa pun. Bila konfigurasi sudah menunjuk versi baru dan layanan **sedang menjawab**, ia sengaja tidak mengubah apa-apa dan meminta keputusan Anda, karena mengembalikan otomatis bisa menghilangkan tulis di versi baru.
+
 Perintah terminalnya ada di bab Perintah lab (`lab db versions`, `lab db upgrade`, `lab db rehearse`, `lab db switch`).
 
 ## Membuat database
