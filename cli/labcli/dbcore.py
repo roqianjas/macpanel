@@ -5,6 +5,7 @@ import re
 import subprocess
 from pathlib import Path
 
+from labcli import dbver
 from labcli.core import HOME, die
 
 CRED = HOME / ".config/macminiops"
@@ -13,16 +14,16 @@ CRED = HOME / ".config/macminiops"
 PROJ = CRED / "projects"
 
 
-MY = "/opt/homebrew/opt/mysql@8.4/bin/"
+MY = dbver.bindir("mysql")
 
 
-MA = "/opt/homebrew/opt/mariadb@11.8/bin/"
+MA = dbver.bindir("mariadb")
 
 
 # Keluarga MySQL: dua mesin terpisah. MariaDB memakai port bawaan 3306; MySQL 3307 (lihat my.cnf.d/10-local.cnf).
 ENG = {
-    "mariadb": dict(bin=MA, cli="mariadb", dump="mariadb-dump", port=3306, key="MARIADB_ROOT_PASSWORD", label="MariaDB"),
-    "mysql": dict(bin=MY, cli="mysql", dump="mysqldump", port=3307, key="MYSQL_ROOT_PASSWORD", label="MySQL"),
+    "mariadb": dict(bin=MA, cli="mariadb", dump="mariadb-dump", port=3306, key="MARIADB_ROOT_PASSWORD", label=dbver.label("mariadb")),
+    "mysql": dict(bin=MY, cli="mysql", dump="mysqldump", port=3307, key="MYSQL_ROOT_PASSWORD", label=dbver.label("mysql")),
 }
 
 
@@ -33,7 +34,7 @@ def is_my(e):
     return e in ENG
 
 
-PG = "/opt/homebrew/opt/postgresql@17/bin/"
+PG = dbver.bindir("pgsql")
 
 
 DBNAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,31}$")

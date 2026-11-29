@@ -9,6 +9,7 @@ import subprocess
 import time
 from pathlib import Path
 
+from labcli import dbver
 from labcli.core import BREW, ENV, HOME, die, sh
 
 MY_SIZE = re.compile(r"^\d{1,5}[MG]$")
@@ -75,9 +76,9 @@ def my_live(eng, k):
             a, b = ln.split("=", 1)
             root[a.strip()] = b.strip().strip("'\"")
     if eng == "mariadb":
-        cli, key = "/opt/homebrew/opt/mariadb@11.8/bin/mariadb", "MARIADB_ROOT_PASSWORD"
+        cli, key = dbver.bindir("mariadb") + "mariadb", "MARIADB_ROOT_PASSWORD"
     else:
-        cli, key = "/opt/homebrew/opt/mysql@8.4/bin/mysql", "MYSQL_ROOT_PASSWORD"
+        cli, key = dbver.bindir("mysql") + "mysql", "MYSQL_ROOT_PASSWORD"
     e = dict(ENV, MYSQL_PWD=root.get(key, ""))
     r = subprocess.run([cli, "-h127.0.0.1", f"-P{DBPORT[eng]}", "-uroot", "-N", "-e", f"SELECT @@{k}"], env=e, text=True, capture_output=True)
     return r.stdout.strip() if r.returncode == 0 else ""
@@ -138,7 +139,7 @@ def dbcfg(a):
         body = "# Dikelola MacPanel (`lab dbcfg`). Jangan edit manual.\n[mysqld]\n" + "".join(f"{k} = {v}\n" for k, v in cur.items())
         if cur.get("slow_query_log") == "1":
             body += f"slow_query_log_file = {slow}\n"
-        svc, port = ("mariadb", 3306) if eng == "mariadb" else ("mysql@8.4", 3307)
+        svc, port = ("mariadb", 3306) if eng == "mariadb" else (dbver.formula("mysql"), 3307)
         if eng == "mariadb":  # my.cnf MariaDB hanya dibaca lewat --defaults-file; pastikan folder include-nya dimuat
             mc = MARIADB_DIR / "my.cnf"
             inc = f"!includedir {MARIADB_DIR}/my.cnf.d"

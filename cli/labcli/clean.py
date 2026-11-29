@@ -32,6 +32,13 @@ class CleanError(Exception):
     pass
 
 
+def db_data_dirs(var="/opt/homebrew/var"):
+    """Folder data database (mysql, mariadb, dan SEMUA postgresql@X). Dibaca dari disk, bukan versi tertulis tetap, supaya data
+    versi lama yang masih disimpan setelah `lab db switch` tetap terlindungi dan terlihat."""
+    v = Path(var)
+    return [v / "mysql", v / "mariadb", *sorted(v.glob("postgresql@*"))]
+
+
 def E(id_, label, tier, paths, why, cost="", busy=(), kind="contents", items=False, **extra):
     return dict(id=id_, label=label, tier=tier, paths=[str(p) for p in paths], why=why, cost=cost, busy=list(busy), kind=kind, items=items, **extra)
 
@@ -122,7 +129,7 @@ def catalog(home=None, root=None):
         (
             "database-data",
             "Data database (Homebrew/var)",
-            [Path("/opt/homebrew/var/mysql"), Path("/opt/homebrew/var/mariadb"), Path("/opt/homebrew/var/postgresql@17")],
+            db_data_dirs(),
             "Isi database; hapus lewat halaman Database.",
         ),
         ("backup-routine", "Backup rutin (MacPanel/backup/staging dll.)", [bk / "staging", bk / "db", bk / "config-bak"], "Atur retensi dan jadwal di halaman Backup."),

@@ -37,6 +37,22 @@ def cmd_list(a):
     print("  " + (r.stdout.strip().replace("\n", "\n  ") or "(kosong)") if not r.returncode else r.stderr)
 
 
+def cmd_active(a):
+    """Versi aktif per mesin (sumber: dbver). --bin/--formula/--version untuk skrip shell."""
+    from labcli import dbver
+
+    eng = a.engine
+    if a.field == "bin":
+        print(dbver.bindir(eng))
+    elif a.field == "formula":
+        print(dbver.formula(eng))
+    elif a.field == "version":
+        print(dbver.active(eng))
+    else:
+        for e in ("pgsql", "mariadb", "mysql"):
+            print(f"{e:8} {dbver.label(e):16} {dbver.formula(e)}")
+
+
 def cmd_create(a):
     n, eng = a.name, a.engine
     check_name(n)

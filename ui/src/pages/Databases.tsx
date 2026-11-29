@@ -10,12 +10,26 @@ import { FacetBar, PagedList } from "../features/list/ListTools";
 import { Alert, Card, Chip, ConfirmDialog, Field, Modal, PageHead, State, useLoad } from "../ui";
 import { RootPasswords } from "./DbUsers";
 import { useT } from "../i18n";
+import { useServices } from "../data";
 
 type Engine = "mariadb" | "mysql" | "pgsql";
-const ENGINE_LABEL: Record<Engine, string> = { mariadb: "MariaDB 11.8 (port 3306)", mysql: "MySQL 8.4 (port 3307)", pgsql: "PostgreSQL 17 (port 5432)" };
+const ENGINE_FALLBACK: Record<Engine, string> = { mariadb: "MariaDB (port 3306)", mysql: "MySQL (port 3307)", pgsql: "PostgreSQL (port 5432)" };
+const SVC_OF: Record<Engine, string> = { mariadb: "mariadb", mysql: "mysql", pgsql: "postgresql" };
+
+/** Label mesin dari server (nama + versi aktif + port). Versi tidak lagi tertulis tetap di UI. */
+export const engineLabels = (svcs: { id: string; label: string; port?: number }[] | undefined): Record<Engine, string> => {
+  const out = { ...ENGINE_FALLBACK };
+  for (const en of Object.keys(out) as Engine[]) {
+    const s = svcs?.find((x) => x.id === SVC_OF[en]);
+    if (s?.label) out[en] = s.port ? `${s.label} (port ${s.port})` : s.label;
+  }
+  return out;
+};
 
 export default function Databases() {
   const t = useT();
+  const svcs = useServices();
+  const ENGINE_LABEL = engineLabels(svcs.data?.services);
   const { data, error, loading, reload } = useLoad(() => get<{ databases: Record<Engine, string[]>; system: string[] }>("/api/db"));
   const isSys = (n: string) => (data?.system ?? ["dev"]).includes(n);
   const [adding, setAdding] = useState(false);
@@ -150,6 +164,7 @@ export default function Databases() {
 
 function AddDB({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const t = useT();
+  const ENGINE_LABEL = engineLabels(useServices().data?.services);
   const [name, setName] = useState("");
   const [engine, setEngine] = useState<Engine>("mariadb");
   const [env, setEnv] = useState("");
@@ -179,8 +194,8 @@ function AddDB({ onClose, onDone }: { onClose: () => void; onDone: () => void })
           {(id) => (
             <select id={id} value={engine} onChange={(e) => setEngine(e.target.value as Engine)}>
               <option value="mariadb">{ENGINE_LABEL.mariadb}</option>
-              <option value="mysql">MySQL 8.4 (port 3307)</option>
-              <option value="pgsql">PostgreSQL 17</option>
+              <option value="mysql">{ENGINE_LABEL.mysql}</option>
+              <option value="pgsql">{ENGINE_LABEL.pgsql}</option>
             </select>
           )}
         </Field>

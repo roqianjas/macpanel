@@ -12,7 +12,7 @@ LOGS=(
   /opt/homebrew/var/log/netdata/daemon.log
   /opt/homebrew/var/log/netdata/access.log
   /opt/homebrew/var/log/redis.log
-  /opt/homebrew/var/log/postgresql@17.log
+  /opt/homebrew/var/log/postgresql@*.log
   /opt/homebrew/var/log/php-fpm.log
   "$HOME/Library/Logs/uptime-kuma.log"
   "$HOME/Library/Logs/hermes-dashboard.log"

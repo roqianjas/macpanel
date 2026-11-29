@@ -13,7 +13,7 @@ from labcli.backup import backup
 from labcli.clean import clean_cmd, mem_cmd
 from labcli.composer import composer
 from labcli.core import PHPS
-from labcli.db import cmd_create, cmd_drop, cmd_dump, cmd_list, cmd_restore
+from labcli.db import cmd_active, cmd_create, cmd_drop, cmd_dump, cmd_list, cmd_restore
 from labcli.dbcfg import dbcfg
 from labcli.dbcore import ENGINES
 from labcli.dbusers import (
@@ -66,6 +66,10 @@ from labcli.worker import PHP, TYPES, run
 def reg_db(top):
     db = top.add_parser("db").add_subparsers(dest="act", required=True)
     db.add_parser("list").set_defaults(f=cmd_list)
+    q = db.add_parser("active", help="versi aktif tiap mesin database")
+    q.add_argument("engine", nargs="?", choices=ENGINES, default="pgsql")
+    q.add_argument("field", nargs="?", choices=["bin", "formula", "version", "all"], default="all")
+    q.set_defaults(f=cmd_active)
     for nm, fn in (("create", cmd_create), ("dump", cmd_dump), ("drop", cmd_drop), ("restore", cmd_restore), ("users", cmd_users), ("passwd", cmd_passwd), ("creds", cmd_creds)):
         p = db.add_parser(nm)
         p.add_argument("name")

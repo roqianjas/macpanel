@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Database versions are no longer hardcoded: a single source (`~/.config/macminiops/db-versions.json`, defaults 17 / 8.4 / 11.8 = what runs today) feeds the CLI (`lab db ...`), the service catalog, `backup.sh`, `logrotate.sh` and the Databases page labels (taken from `/api/services`). New `lab db active [engine] [bin|formula|version]`. The "do not clean" list of database data folders now covers every `postgresql@X` folder found on disk, so an old version kept after a switch stays protected. Groundwork for a later `lab db switch`; behaviour is unchanged today.
+
 - Fix: the Applications page listed a fixed PHP-FPM 8.2-8.5 and tied "8.5" to Homebrew's `php` formula (now 8.6), so 8.6 was missing and 8.5 showed the wrong version and could not be controlled. PHP-FPM rows are now generated from the detected series (`php@X.Y`, `php` only for the newest). Homebrew's alias `php@<latest>` -> `php` is no longer mistaken for a versioned formula, and the active keg is used when old kegs linger.
 
 - New versions are no longer "updates". A new series (PHP 8.7, Node 28, Python 3.15, Go 1.28, ...) appears in a separate **New versions** tab with an Install button and is installed side by side; older versions and the default are untouched. "Update" only moves within the same series. PHP versions are detected dynamically (Homebrew's `php` formula moves to the newest series, so older ones are released to `php@X.Y` by `lab php rotate`); the panel and CLI accept any well-formed `8.N` >= 8.2 instead of a fixed 8.2-8.5 list, and site/task/installer forms list the installed versions. Single-version tools (e.g. Composer) get a Pin/Unpin button (`lab update pin`, `POST /api/updates/pin`) so a new major does not slip in.

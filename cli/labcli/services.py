@@ -8,6 +8,7 @@ import socket
 import time
 from pathlib import Path
 
+from labcli import dbver
 from labcli.core import BREW, HOME, OPS, ROOT, UID, die, formula, phps, sh, stream
 from labcli.site import SITES_DIR
 
@@ -54,9 +55,9 @@ def php_entries():
 CATALOG = [
     S("nginx", "nginx", "Web server", "brew", "nginx", port=443, log=str(NGINX_LOG_ROOT / "nginx/error.log"), desc="Reverse proxy dan web server semua situs .lab"),
     *php_entries(),
-    S("postgresql", "PostgreSQL 17", "Database", "brew", "postgresql@17", port=5432, log=str(NGINX_LOG_ROOT / "postgresql@17.log"), desc="127.0.0.1:5432"),
-    S("mariadb", "MariaDB 11.8", "Database", "launchd", "com.macminiops.mariadb", port=3306, log=str(HOME / "Library/Logs/mariadb.log"), desc="127.0.0.1:3306 (port bawaan MySQL/MariaDB)"),
-    S("mysql", "MySQL 8.4", "Database", "brew", "mysql@8.4", port=3307, log="/opt/homebrew/var/mysql/*.err", desc="127.0.0.1:3307"),
+    S("postgresql", dbver.label("pgsql"), "Database", "brew", dbver.formula("pgsql"), port=5432, log=str(NGINX_LOG_ROOT / f"{dbver.formula('pgsql')}.log"), desc="127.0.0.1:5432"),
+    S("mariadb", dbver.label("mariadb"), "Database", "launchd", "com.macminiops.mariadb", port=3306, log=str(HOME / "Library/Logs/mariadb.log"), desc="127.0.0.1:3306 (port bawaan MySQL/MariaDB)"),
+    S("mysql", dbver.label("mysql"), "Database", "brew", dbver.formula("mysql"), port=3307, log="/opt/homebrew/var/mysql/*.err", desc="127.0.0.1:3307"),
     S("redis", "Redis", "Cache dan antrean", "brew", "redis", port=6379, log=str(NGINX_LOG_ROOT / "redis.log"), desc="127.0.0.1:6379"),
     S("memcached", "Memcached", "Cache dan antrean", "brew", "memcached", port=11211, optional=True, desc="Cache memori, opsional (port 11211)"),
     S(
@@ -176,7 +177,7 @@ def snapshot():
         else:
             installed, ver = (LAUNCH / f"{c['name']}.plist").exists(), ""
             if installed and c["id"] == "mariadb":
-                ver = vers.get("mariadb@11.8", "")
+                ver = vers.get(dbver.formula("mariadb"), "")
             if installed and c["id"] == "docker":
                 ver = vers.get("docker", "")
             if installed and c["id"] == "9router":
