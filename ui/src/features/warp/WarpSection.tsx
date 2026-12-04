@@ -276,7 +276,7 @@ export default function WarpSection() {
                         {mode !== "unavailable" && a.reachable !== null && <span className="small muted">{a.reachable ? t("warp.apps.reachOk") : t("warp.apps.reachNo")}</span>}
                       </span>
                       <span className="row">
-                        <Chip tone={mode === "warp" ? "ok" : mode === "other" ? "warn" : "mute"}>{mode === "warp" ? t("warp.apps.on") : mode === "other" ? t("warp.apps.otherChip") : t("warp.apps.off")}</Chip>
+                        <Chip tone={mode === "warp" ? "ok" : mode === "other" ? "warn" : "mute"}>{mode === "warp" ? t("warp.apps.on") : mode === "other" ? t("warp.apps.otherChip") : mode === "unavailable" ? t("warp.apps.unavailable") : t("warp.apps.off")}</Chip>
                         <Switch
                           on={mode === "warp"}
                           label={t("warp.apps.toggle", { name: a.name })}
