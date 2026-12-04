@@ -3066,6 +3066,124 @@
         "x-token": true
       }
     },
+    "/api/warp": {
+      "get": {
+        "operationId": "get_api_warp",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
+    "/api/warp/apps": {
+      "get": {
+        "operationId": "get_api_warp_apps",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      },
+      "post": {
+        "operationId": "post_api_warp_apps",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
+    "/api/warp/connect": {
+      "post": {
+        "operationId": "post_api_warp_connect",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
+    "/api/warp/disconnect": {
+      "post": {
+        "operationId": "post_api_warp_disconnect",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
+    "/api/warp/install": {
+      "post": {
+        "operationId": "post_api_warp_install",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
+    "/api/warp/ip": {
+      "post": {
+        "operationId": "post_api_warp_ip",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
+    "/api/warp/mode": {
+      "post": {
+        "operationId": "post_api_warp_mode",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
+    "/api/warp/sysproxy": {
+      "post": {
+        "operationId": "post_api_warp_sysproxy",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
+    "/api/warp/uninstall": {
+      "post": {
+        "operationId": "post_api_warp_uninstall",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
     "/healthz": {
       "get": {
         "operationId": "get_healthz",

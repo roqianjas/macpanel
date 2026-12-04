@@ -5,6 +5,7 @@ import { fmtBytes, fmtMem } from "../lib";
 import CleanSection from "../features/clean/CleanSection";
 import MemSection from "../features/clean/MemSection";
 import VolumesCard from "../features/volumes/VolumesCard";
+import WarpSection from "../features/warp/WarpSection";
 import FirewallSection from "../features/firewall/FirewallSection";
 import { protectedReason, type FwStatus } from "../features/firewall/model";
 import TailscaleSection from "../features/tailscale/TailscaleSection";
@@ -19,6 +20,7 @@ const TABS = [
   { id: "disk", get label() { return tr("system.tab.disk"); } },
   { id: "dns", label: "DNS" },
   { id: "tailscale", label: "Tailscale" },
+  { id: "proxy", label: "Proxy" },
   { id: "docker", label: "Docker" },
   { id: "uninstall", label: "Uninstall" },
 ];
@@ -32,7 +34,7 @@ export default function System({ sub = "" }: { sub?: string }) {
       <PageHead title={t("nav.system")} desc={t("system.desc")} />
       <Tabs tabs={TABS} value={tab} onChange={setTab} label={t("system.tabs.aria")} />
       <div role="tabpanel" aria-labelledby={`tab-${tab}`} className="tabpanel">
-        {tab === "keamanan" ? <Security /> : tab === "proses" ? <Procs /> : tab === "disk" ? <SpaceMemory /> : tab === "dns" ? <Dns /> : tab === "tailscale" ? <TailscaleSection /> : tab === "uninstall" ? <UninstallGuide /> : <Docker />}
+        {tab === "keamanan" ? <Security /> : tab === "proses" ? <Procs /> : tab === "disk" ? <SpaceMemory /> : tab === "dns" ? <Dns /> : tab === "tailscale" ? <TailscaleSection /> : tab === "proxy" ? <WarpSection /> : tab === "uninstall" ? <UninstallGuide /> : <Docker />}
       </div>
     </>
   );

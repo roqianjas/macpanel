@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/roqianjas/macpanel/internal/core"
@@ -125,40 +124,8 @@ func Confirm(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Sess
 	a.Record(w, ss, a.ClientIP(r), "firewall_confirm", "-", a.Mutate([]string{"firewall", "confirm"}, ""))
 }
 
-// Percobaan password sudo yang salah dibatasi per pengguna, supaya panel tidak bisa dipakai menebak password login Mac.
-const (
-	maxBadPass = 5
-	badPassWin = 10 * time.Minute
-	exitBadPw  = 3 // kode keluar `lab firewall install` bila password salah
-)
-
-var (
-	badMu   sync.Mutex
-	badPass = map[string][]time.Time{}
-)
-
-func badRecent(user string, now time.Time) []time.Time {
-	var keep []time.Time
-	for _, t := range badPass[user] {
-		if now.Sub(t) < badPassWin {
-			keep = append(keep, t)
-		}
-	}
-	badPass[user] = keep
-	return keep
-}
-
-// ResetLimiter mengosongkan hitungan password salah (dipakai tes; keadaannya global per proses).
-func ResetLimiter() {
-	badMu.Lock()
-	badPass = map[string][]time.Time{}
-	badMu.Unlock()
-}
-
-// ValidPassword: bukan validasi isi password, hanya batas aman sebelum dikirim ke sudo (satu baris, tanpa NUL, tidak kosong).
-func ValidPassword(p string) bool {
-	return p != "" && len(p) <= 256 && !strings.ContainsAny(p, "\n\r\x00")
-}
+// ResetLimiter mengosongkan hitungan password salah (dipakai tes).
+func ResetLimiter() { core.SudoPass.ResetAll() }
 
 // Install memasang helper root. Password sudo dikirim lewat stdin ke `lab firewall install --password-stdin`, tidak pernah lewat
 // argumen/env, tidak disimpan, dan dibuang dari keluaran sebelum dicatat. Satu perintah tetap saja; bukan eksekusi bebas.
@@ -169,7 +136,7 @@ func Install(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Sess
 	if !core.DecodeJSON(w, r, &in) {
 		return
 	}
-	if !ValidPassword(in.Password) {
+	if !core.ValidPassword(in.Password) {
 		core.WriteError(w, 400, "password tidak valid")
 		return
 	}
@@ -177,10 +144,7 @@ func Install(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Sess
 		return
 	}
 	now := a.Now()
-	badMu.Lock()
-	n := len(badRecent(ss.User, now))
-	badMu.Unlock()
-	if n >= maxBadPass {
+	if core.SudoPass.Locked(ss.User, now) {
 		a.Store.Audit(ss.User, "firewall_install", "diblokir sementara: terlalu banyak password salah", a.ClientIP(r), now)
 		core.WriteError(w, 429, "terlalu banyak password salah; coba lagi dalam 10 menit")
 		return
@@ -188,17 +152,13 @@ func Install(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Sess
 	res := a.RunLabTimeout([]string{"firewall", "install", "--password-stdin"}, in.Password+"\n", 90*time.Second)
 	res.Out = strings.ReplaceAll(res.Out, in.Password, "[disembunyikan]")
 	in.Password = ""
-	if res.Code == exitBadPw {
-		badMu.Lock()
-		badPass[ss.User] = append(badRecent(ss.User, now), now)
-		badMu.Unlock()
+	if res.Code == core.ExitBadPassword {
+		core.SudoPass.Fail(ss.User, now)
 		a.Store.Audit(ss.User, "firewall_install", "password salah", a.ClientIP(r), now)
 		core.WriteError(w, 403, "password salah")
 		return
 	}
-	badMu.Lock()
-	delete(badPass, ss.User)
-	badMu.Unlock()
+	core.SudoPass.Reset(ss.User)
 	a.Record(w, ss, a.ClientIP(r), "firewall_install", "-", res)
 }
 

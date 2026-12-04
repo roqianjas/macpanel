@@ -32,6 +32,7 @@ import (
 	"github.com/roqianjas/macpanel/internal/system"
 	"github.com/roqianjas/macpanel/internal/tasks"
 	"github.com/roqianjas/macpanel/internal/updates"
+	"github.com/roqianjas/macpanel/internal/warp"
 	"github.com/roqianjas/macpanel/internal/web"
 )
 
@@ -203,6 +204,16 @@ func Routes() []core.Route {
 		{Method: "POST", Path: "/api/firewall/confirm", Level: core.Full, H: firewall.Confirm},
 		{Method: "POST", Path: "/api/firewall/install", Level: core.Full, H: firewall.Install},
 		{Method: "POST", Path: "/api/firewall/uninstall", Level: core.Full, H: firewall.Uninstall},
+		{Method: "GET", Path: "/api/warp", Level: core.Full, H: warp.Status},
+		{Method: "POST", Path: "/api/warp/connect", Level: core.Full, H: warp.Connect},
+		{Method: "POST", Path: "/api/warp/disconnect", Level: core.Full, H: warp.Disconnect},
+		{Method: "POST", Path: "/api/warp/mode", Level: core.Full, H: warp.SetMode},
+		{Method: "POST", Path: "/api/warp/sysproxy", Level: core.Full, H: warp.SetSysProxy},
+		{Method: "POST", Path: "/api/warp/ip", Level: core.Full, H: warp.IPCheck},
+		{Method: "GET", Path: "/api/warp/apps", Level: core.Full, H: warp.Apps},
+		{Method: "POST", Path: "/api/warp/apps", Level: core.Full, H: warp.SetApp},
+		{Method: "POST", Path: "/api/warp/install", Level: core.Full, H: warp.Install},
+		{Method: "POST", Path: "/api/warp/uninstall", Level: core.Full, H: warp.Uninstall},
 		{Method: "GET", Path: "/api/services", Level: core.Full, H: services.ServicesList},
 		{Method: "POST", Path: "/api/services/{id}/autostart", Level: core.Full, H: services.ServiceAutostart},
 		{Method: "POST", Path: "/api/services/{id}/{action}", Level: core.Full, H: services.ServiceAction},

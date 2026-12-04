@@ -52,6 +52,25 @@ const fakeFirewall = `case "$1 $2" in
 *) echo "ok $1 $2";;
 esac`
 
+const fakeWarp = `case "$1 $2" in
+"warp status") printf '{"installed":true,"cli":true,"registered":true,"state":"connected","reason":"","mode":"proxy","mode_raw":"WarpProxy on port 40000","mode_safe":true,"proxy_port":40000,"proxy_alive":true,"sysproxy":{"enabled":false,"services":[{"service":"Wi-Fi","enabled":false,"server":"","port":0,"foreign":false}],"guard":false,"bypass":["*.lab"]},"safe_modes":["proxy","doh","dot"],"proxy_url":"socks5://127.0.0.1:40000","docker_proxy_url":"socks5://host.docker.internal:40000"}';;
+"warp app") case "$3" in status) printf '{"apps":[{"id":"scopeweaver","name":"ScopeWeaver","state":"running","supported":true,"available":true,"reason":"","uses_warp":false,"other":false,"value":"","login":false,"reachable":true}]}';; *) echo "OK: $3 $4";; esac;;
+"warp ip") printf '{"direct":{"ip":"109.123.*.*","colo":"SIN","warp":"off","error":""},"proxy":{"ip":"104.28.*.*","colo":"SIN","warp":"on","error":""},"hidden":true,"at":1700000000}';;
+"firewall install") if [ "$line" = "salah" ]; then echo "lab: password sudo salah" >&2; exit 3; fi; echo "OK terpasang";;
+"warp install"|"warp uninstall") if [ "$line" = "salah" ]; then echo "lab: password sudo salah" >&2; exit 3; fi; echo "OK $2, pw=$line";;
+"warp connect") echo "OK: WARP tersambung";;
+"warp disconnect") echo "OK: WARP diputus";;
+"warp mode") echo "OK: mode";;
+"warp sysproxy") echo "OK: proxy sistem";;
+*) echo "ok $1 $2";;
+esac`
+
+func NewWarpEnv(t *testing.T) *opsEnv {
+	o := NewOpsEnv(t, fakeWarp)
+	o.App.LongTimeout = 20 * time.Second
+	return o
+}
+
 func NewFirewallEnv(t *testing.T) *opsEnv {
 	o := NewOpsEnv(t, fakeFirewall)
 	o.App.LongTimeout = 20 * time.Second

@@ -1,0 +1,519 @@
+"""Tes `lab warp`: parsing, mode aman, proxy sistem (simpan lalu kembalikan persis), penjaga, uji IP. Sistem tiruan, tanpa menyentuh WARP/jaringan nyata."""
+
+import subprocess
+
+import pytest
+from labcli import warp as W
+
+
+class FakeSys:
+    """Meniru warp-cli dan networksetup. Menyimpan keadaan agar tes bisa membuktikan 'kembali persis seperti semula'."""
+
+    def __init__(self, mode="WarpProxy on port 40000", state="Connected", registered=True, services=("Wi-Fi", "Ethernet")):
+        self.mode, self.state, self.registered = mode, state, registered
+        self.svc = {s: {"on": False, "server": "", "port": 0, "bypass": ["*.local", "169.254/16"]} for s in services}
+        self.calls = []
+        self.fail_set_on = None  # nama layanan yang gagal diatur
+
+    def __call__(self, argv, timeout=20):
+        self.calls.append(argv)
+        exe, a = argv[0], argv[1:]
+        ok = lambda out="": subprocess.CompletedProcess(argv, 0, out, "")  # noqa: E731
+        if exe.endswith("warp-cli"):
+            if a[:1] == ["status"]:
+                return ok(f"Status update: {self.state}\n")
+            if a[:1] == ["settings"]:
+                return ok(f"(consumer overrides)\tMode: {self.mode}\n")
+            if a[:2] == ["registration", "show"]:
+                return ok("Account type: Free\n") if self.registered else subprocess.CompletedProcess(argv, 1, "", "no")
+            if a[:1] == ["mode"]:
+                self.mode = {"proxy": "WarpProxy on port 40000", "doh": "DnsOverHttps", "dot": "DnsOverTls"}.get(a[1], "Warp")
+                self.state = "Disconnected"
+                return ok("Success\n")
+            if a[:1] == ["connect"]:
+                self.state = "Connected"
+                return ok("Success\n")
+            if a[:1] == ["disconnect"]:
+                self.state = "Disconnected"
+                return ok("Success\n")
+        if exe.endswith("networksetup"):
+            if a[0] == "-listallnetworkservices":
+                return ok("An asterisk (*) denotes that a network service is disabled.\n" + "\n".join(self.svc) + "\n*Dimatikan\n")
+            s = self.svc.get(a[1]) if len(a) > 1 else None
+            if a[0] == "-getsocksfirewallproxy":
+                return ok(f"Enabled: {'Yes' if s['on'] else 'No'}\nServer: {s['server']}\nPort: {s['port']}\nAuthenticated Proxy Enabled: 0\n")
+            if a[0] == "-setsocksfirewallproxy":
+                if a[1] == self.fail_set_on:
+                    return subprocess.CompletedProcess(argv, 1, "", "ditolak")
+                s["server"], s["port"] = a[2], int(a[3])
+                s["on"] = True  # macOS asli: mengatur alamat ikut MENYALAKAN proxy (terbukti di mesin nyata)
+                return ok()
+            if a[0] == "-setsocksfirewallproxystate":
+                s["on"] = a[2] == "on"
+                return ok()
+            if a[0] == "-getproxybypassdomains":
+                return ok("\n".join(s["bypass"]) + "\n" if s["bypass"] else "There aren't any bypass domains set on Wi-Fi.\n")
+            if a[0] == "-setproxybypassdomains":
+                s["bypass"] = [] if a[2:] == ["Empty"] else list(a[2:])
+                return ok()
+        raise AssertionError(f"perintah tak terduga: {argv}")
+
+
+@pytest.fixture()
+def env(tmp_path, monkeypatch):
+    f = FakeSys()
+    monkeypatch.setattr(W, "cli_path", lambda: "/fake/warp-cli")
+    monkeypatch.setattr(W, "proxy_alive", lambda *a, **k: f.state == "Connected" and "Proxy" in f.mode)
+    monkeypatch.setattr(W, "PLIST", tmp_path / "guard.plist")
+    monkeypatch.setattr(W, "STATE", tmp_path / "state.json")
+    guard = {"installed": 0, "removed": 0}
+    monkeypatch.setattr(W, "install_guard", lambda: guard.update(installed=guard["installed"] + 1) or W.PLIST.write_text("x"))
+    monkeypatch.setattr(W, "remove_guard", lambda: guard.update(removed=guard["removed"] + 1) or W.PLIST.unlink(missing_ok=True))
+    monkeypatch.setattr(W.time, "sleep", lambda s: None)
+    return f, tmp_path / "state.json", guard
+
+
+# ----------------------------------------------------------------- parsing
+
+
+@pytest.mark.parametrize(
+    "raw,mode,safe",
+    [
+        ("WarpProxy on port 40000", "proxy", True),
+        ("DnsOverHttps", "doh", True),
+        ("DnsOverTls", "dot", True),
+        ("Warp", "warp", False),
+        ("WarpWithDnsOverHttps", "warp+dns", False),
+        ("TunnelOnly", "tunnel_only", False),
+        ("SesuatuBaru", "unknown", False),
+    ],
+)
+def test_parse_mode_and_safety(raw, mode, safe):
+    m, r = W.parse_mode(f"(x)\tMode: {raw}\n")
+    assert (m, W.mode_is_safe(m)) == (mode, safe) and r == raw
+
+
+def test_unknown_or_missing_mode_is_never_considered_safe():
+    assert W.parse_mode("") == ("unknown", "") and not W.mode_is_safe("unknown")
+
+
+def test_parse_state():
+    assert W.parse_state("Status update: Connected\nNetwork: healthy\n")[0] == "connected"
+    assert W.parse_state("Status update: Disconnected\nReason: Settings Changed\n") == ("disconnected", "Settings Changed")
+    assert W.parse_state("Status update: Connecting\n")[0] == "connecting"
+    assert W.parse_state("Unable to connect to the CloudflareWARP daemon")[0] == "unavailable"
+    assert W.parse_state("")[0] == "unavailable"
+
+
+def test_mask_ip_never_returns_a_full_address():
+    assert W.mask_ip("109.123.232.156") == "109.123.*.*"
+    assert W.mask_ip("2606:4700:4700::1111") == "2606:4700::*"
+    for junk in ("", None, "abc", "1.2.3", "999"):
+        assert "." not in W.mask_ip(junk) or W.mask_ip(junk).endswith("*.*")
+    assert "232" not in W.mask_ip("109.123.232.156") and "156" not in W.mask_ip("109.123.232.156")
+
+
+def test_bypass_covers_everything_that_must_not_go_through_warp():
+    for must in ("*.lab", "100.64.0.0/10", "192.168.0.0/16", "localhost", "127.0.0.1", "*.local", "10.0.0.0/8"):
+        assert must in W.BYPASS
+    assert W.merge_bypass(["korp.example", "*.lab"])[0] == "korp.example"
+    assert len(set(W.merge_bypass(["*.lab"]))) == len(W.merge_bypass(["*.lab"]))
+
+
+def test_parse_services_skips_header_and_disabled():
+    assert W.parse_services("An asterisk (*) denotes ...\nWi-Fi\n*Thunderbolt\nEthernet\n") == ["Wi-Fi", "Ethernet"]
+
+
+# ----------------------------------------------------------------- mode aman
+
+
+@pytest.mark.parametrize("bad", ["warp", "warp+doh", "warp+dot", "tunnel_only", "", "PROXY", "proxy; rm -rf /", "../x"])
+def test_unsafe_modes_are_refused_without_touching_warp(env, bad):
+    f, _, _ = env
+    with pytest.raises(W.WarpError, match="Tailscale"):
+        W.warp_set_mode(bad, run=f)
+    assert not [c for c in f.calls if c[1:2] == ["mode"]], "mode berbahaya tidak boleh sampai ke warp-cli"
+
+
+def test_set_mode_proxy_reconnects_when_it_was_connected(env):
+    f, _, _ = env
+    f.mode = "DnsOverHttps"
+    W.warp_set_mode("proxy", run=f)
+    assert "Proxy" in f.mode and f.state == "Connected"
+
+
+def test_set_mode_away_from_proxy_turns_system_proxy_off_first(env):
+    f, st, _ = env
+    W.sysproxy_on(run=f, state_path=st)
+    assert W.sysproxy_info(f)["enabled"]
+    W.warp_set_mode("doh", run=f)
+    assert not W.sysproxy_info(f)["enabled"], "proxy sistem tidak boleh menunjuk ke proxy yang hilang"
+
+
+def test_connect_refuses_unsafe_mode_and_unregistered(env):
+    f, _, _ = env
+    f.mode, f.state = "Warp", "Disconnected"
+    with pytest.raises(W.WarpError, match="tidak aman"):
+        W.warp_connect(run=f)
+    assert not [c for c in f.calls if c[1:2] == ["connect"]]
+    f.mode, f.registered = "WarpProxy on port 40000", False
+    with pytest.raises(W.WarpError, match="terdaftar"):
+        W.warp_connect(run=f)
+
+
+# ----------------------------------------------------------------- proxy sistem
+
+
+def test_sysproxy_on_requires_connected_proxy_mode_and_live_proxy(env, monkeypatch):
+    f, st, _ = env
+    f.state = "Disconnected"
+    with pytest.raises(W.WarpError, match="tersambung"):
+        W.sysproxy_on(run=f, state_path=st)
+    f.state, f.mode = "Connected", "DnsOverHttps"
+    with pytest.raises(W.WarpError, match="mode 'proxy'"):
+        W.sysproxy_on(run=f, state_path=st)
+    f.mode = "WarpProxy on port 40000"
+    monkeypatch.setattr(W, "proxy_alive", lambda *a, **k: False)
+    with pytest.raises(W.WarpError, match="belum menjawab"):
+        W.sysproxy_on(run=f, state_path=st)
+    assert all(not s["on"] for s in f.svc.values()), "tidak ada proxy yang menyala bila syarat tidak terpenuhi"
+
+
+def test_sysproxy_on_sets_proxy_and_bypass_on_every_enabled_service(env):
+    f, st, g = env
+    done = W.sysproxy_on(run=f, state_path=st)
+    assert sorted(done) == ["Ethernet", "Wi-Fi"] and g["installed"] == 1
+    for s in f.svc.values():
+        assert s["on"] and (s["server"], s["port"]) == ("127.0.0.1", 40000)
+        assert {"*.lab", "100.64.0.0/10", "*.local", "169.254/16"} <= set(s["bypass"]), "bypass lama dipertahankan dan bypass wajib ditambah"
+
+
+def test_sysproxy_off_restores_exactly_what_was_there_before(env):
+    f, st, g = env
+    f.svc["Wi-Fi"].update(on=True, server="proxy.kantor", port=8080, bypass=["*.kantor", "10.1.0.0/16"])
+    W.sysproxy_on(run=f, state_path=st)
+    assert f.svc["Wi-Fi"]["server"] == "127.0.0.1"
+    W.sysproxy_off(run=f, state_path=st)
+    assert f.svc["Wi-Fi"] == {"on": True, "server": "proxy.kantor", "port": 8080, "bypass": ["*.kantor", "10.1.0.0/16"]}, "proxy milik user sendiri harus kembali utuh"
+    assert f.svc["Ethernet"] == {"on": False, "server": "", "port": 0, "bypass": ["*.local", "169.254/16"]}, (
+        "layanan yang semula kosong harus kembali kosong dan mati, bukan menyisakan 127.0.0.1:40000"
+    )
+    assert g["removed"] >= 1 and W.load_state(st)["services"] == {}
+
+
+def test_sysproxy_on_twice_does_not_overwrite_the_saved_originals(env):
+    f, st, _ = env
+    f.svc["Wi-Fi"].update(on=True, server="proxy.kantor", port=8080)
+    W.sysproxy_on(run=f, state_path=st)
+    W.sysproxy_on(run=f, state_path=st)
+    assert W.load_state(st)["services"]["Wi-Fi"]["prev_server"] == "proxy.kantor", "nyalakan dua kali tidak boleh menyimpan proxy kita sebagai 'semula'"
+    W.sysproxy_off(run=f, state_path=st)
+    assert f.svc["Wi-Fi"]["server"] == "proxy.kantor"
+
+
+def test_sysproxy_off_is_idempotent_and_safe_without_state(env):
+    f, st, _ = env
+    assert W.sysproxy_off(run=f, state_path=st) == []
+    f.svc["Wi-Fi"].update(on=True, server="127.0.0.1", port=40000)  # catatan hilang, tetapi proxy itu milik kita
+    assert W.sysproxy_off(run=f, state_path=st) == ["Wi-Fi"] and not f.svc["Wi-Fi"]["on"]
+    assert (f.svc["Wi-Fi"]["server"], f.svc["Wi-Fi"]["port"]) == ("", 0)
+    f.svc["Ethernet"].update(on=True, server="proxy.lain", port=3128)  # bukan milik kita: jangan disentuh
+    W.sysproxy_off(run=f, state_path=st)
+    assert f.svc["Ethernet"]["on"] is True
+
+
+def test_failure_midway_rolls_back_the_services_already_changed(env):
+    f, st, _ = env
+    f.svc["Wi-Fi"].update(on=True, server="proxy.kantor", port=8080, bypass=["*.kantor"])
+    f.fail_set_on = "Ethernet"  # layanan KEDUA gagal: Wi-Fi sudah sempat diubah dan harus kembali persis
+    with pytest.raises(W.WarpError, match="gagal mengatur"):
+        W.sysproxy_on(run=f, state_path=st)
+    assert f.svc["Wi-Fi"] == {"on": True, "server": "proxy.kantor", "port": 8080, "bypass": ["*.kantor"]}
+    assert not f.svc["Ethernet"]["on"]
+
+
+def test_second_on_after_a_foreign_change_keeps_the_very_first_originals(env):
+    f, st, _ = env
+    f.svc["Wi-Fi"].update(on=True, server="proxy.kantor", port=8080)
+    W.sysproxy_on(run=f, state_path=st)
+    f.svc["Wi-Fi"].update(server="proxy.lain", port=3128)  # pihak lain menimpa proxy kita
+    W.sysproxy_on(run=f, state_path=st)
+    assert W.load_state(st)["services"]["Wi-Fi"]["prev_server"] == "proxy.kantor", "yang tersimpan tetap keadaan SEBELUM kita, bukan proxy sementara"
+    W.sysproxy_off(run=f, state_path=st)
+    assert f.svc["Wi-Fi"]["server"] == "proxy.kantor"
+
+
+def test_disconnect_turns_system_proxy_off_before_dropping_warp(env):
+    f, st, _ = env
+    W.sysproxy_on(run=f, state_path=st)
+    W.warp_disconnect(run=f)
+    order = [c[1] if c[0].endswith("warp-cli") else "ns" for c in f.calls]
+    assert f.state == "Disconnected" and not W.sysproxy_info(f)["enabled"]
+    assert order.index("disconnect") > max(i for i, c in enumerate(f.calls) if c[0].endswith("networksetup") and c[1] == "-setsocksfirewallproxystate"), (
+        "proxy sistem harus dimatikan SEBELUM WARP diputus"
+    )
+
+
+# ----------------------------------------------------------------- penjaga
+
+
+def test_guard_disables_system_proxy_when_warp_stops_serving(env):
+    f, st, g = env
+    W.sysproxy_on(run=f, state_path=st)
+    assert W.guard_once(run=f, state_path=st) == "ok"
+    f.state = "Disconnected"
+    assert W.guard_once(run=f, state_path=st) == "disabled"
+    assert all(not s["on"] for s in f.svc.values())
+
+
+def test_guard_is_idle_and_removes_itself_when_nothing_to_guard(env):
+    f, st, g = env
+    assert W.guard_once(run=f, state_path=st) == "idle" and g["removed"] == 1
+
+
+def test_guard_survives_a_brief_reconnect_without_acting(env, monkeypatch):
+    f, st, _ = env
+    W.sysproxy_on(run=f, state_path=st)
+    seq = iter([False, True])
+    monkeypatch.setattr(W, "proxy_alive", lambda *a, **k: next(seq))
+    assert W.guard_once(run=f, state_path=st) == "ok", "WARP yang sempat menyambung ulang tidak boleh langsung memutus proxy sistem"
+
+
+# ----------------------------------------------------------------- uji IP
+
+
+def test_ip_check_hidden_only_when_ips_differ_and_warp_is_on():
+    def run(argv, timeout=16):
+        proxied = "--socks5-hostname" in argv
+        t = "ip=104.28.1.2\ncolo=SIN\nwarp=on\n" if proxied else "ip=109.123.232.156\ncolo=SIN\nwarp=off\n"
+        return subprocess.CompletedProcess(argv, 0, t, "")
+
+    r = W.ip_check(run)
+    assert r["hidden"] is True and r["direct"]["ip"] == "109.123.*.*" and r["proxy"]["ip"] == "104.28.*.*"
+    shown = str(r["direct"]) + str(r["proxy"])  # hanya kolom IP; cap waktu `at` bisa kebetulan memuat angka itu
+    assert "232" not in shown and "156" not in shown and "1.2" not in shown, "alamat penuh tidak boleh keluar"
+
+    same = lambda argv, timeout=16: subprocess.CompletedProcess(argv, 0, "ip=109.123.232.156\nwarp=off\n", "")  # noqa: E731
+    assert W.ip_check(same)["hidden"] is False, "IP sama = tidak tersembunyi"
+
+    fail = lambda argv, timeout=16: subprocess.CompletedProcess(argv, 28, "", "timeout")  # noqa: E731
+    r = W.ip_check(fail)
+    assert r["hidden"] is False and r["proxy"]["error"] and r["direct"]["error"]
+
+
+def test_ip_check_hidden_requires_both_different_ips_and_warp_on():
+    def mk(direct_ip, proxy_ip, proxy_warp):
+        def run(argv, timeout=16):
+            proxied = "--socks5-hostname" in argv
+            t = f"ip={proxy_ip}\nwarp={proxy_warp}\n" if proxied else f"ip={direct_ip}\nwarp=off\n"
+            return subprocess.CompletedProcess(argv, 0, t, "")
+
+        return run
+
+    assert W.ip_check(mk("1.2.3.4", "5.6.7.8", "on"))["hidden"] is True
+    assert W.ip_check(mk("1.2.3.4", "1.2.3.4", "on"))["hidden"] is False, "IP sama = tidak tersembunyi walau flag warp=on"
+    assert W.ip_check(mk("1.2.3.4", "5.6.7.8", "off"))["hidden"] is False, "IP beda tetapi bukan lewat WARP = jangan dilaporkan tersembunyi"
+
+
+def test_status_shape(env):
+    f, _, _ = env
+    s = W.status(f)
+    assert s["state"] == "connected" and s["mode"] == "proxy" and s["mode_safe"] and s["registered"]
+    assert s["docker_proxy_url"] == "socks5://host.docker.internal:40000" and s["proxy_url"] == "socks5://127.0.0.1:40000"
+    assert s["safe_modes"] == ["proxy", "doh", "dot"]
+
+
+# ----------------------------------------------------------------- pasang dan hapus
+
+
+class FakeRunner:
+    """Pengganti firewall.Runner: mencatat langkah sudo dan menjalankan efek sampingnya (mis. aplikasi muncul/hilang)."""
+
+    def __init__(self, dry=False, effects=None):
+        self.dry, self.password, self.said, self.sudo_calls = dry, "x", [], []
+        self.effects = effects or {}
+
+    def say(self, *a):
+        self.said.append(" ".join(map(str, a)))
+
+    def sudo(self, desc, argv, tolerate=False, capture=False):
+        self.sudo_calls.append(argv)
+        self.effects.get(argv[0], lambda: None)()
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    def cleanup(self):
+        pass
+
+
+@pytest.fixture()
+def inst(tmp_path, monkeypatch):
+    """Dunia tiruan: WARP belum terpasang; installer membuatnya ada."""
+    world = {"pkg": None, "installed": False, "registered": False, "daemon": True, "calls": [], "mode": "Warp", "pkg_ok": True, "sig_ok": True, "fetch_rc": 0}
+    pkg = tmp_path / "Cloudflare_WARP_1.pkg"
+    pkg.write_bytes(b"x" * 2_000_000)
+    world["pkg"] = pkg
+    monkeypatch.setattr(W, "is_installed", lambda: world["installed"])
+    monkeypatch.setattr(W, "cli_path", lambda: "/fake/warp-cli" if world["installed"] else None)
+    monkeypatch.setattr(W, "remove_guard", lambda: None)
+
+    def run(argv, timeout=20):
+        world["calls"].append(argv)
+        exe, a = argv[0], argv[1:]
+        ok = lambda out="", rc=0: subprocess.CompletedProcess(argv, rc, out, "")  # noqa: E731
+        if exe == W.BREW_BIN and a[:1] == ["fetch"]:
+            return ok("", world["fetch_rc"])
+        if exe == W.BREW_BIN and a[:1] == ["--cache"]:
+            return ok(str(pkg) if world["pkg_ok"] else "/tidak/ada.pkg")
+        if exe == W.PKGUTIL:
+            return ok('Package "x"\n   Status: signed by a developer certificate issued by Apple (Cloudflare, Inc.)\n' if world["sig_ok"] else "Status: no signature", 0 if world["sig_ok"] else 1)
+        if exe.endswith("warp-cli"):
+            if a[:1] == ["status"]:
+                return ok("Status update: Disconnected\n") if world["daemon"] else ok("Unable to connect to the CloudflareWARP daemon", 1)
+            if a[:2] == ["registration", "show"]:
+                return ok("Account type: Free\n") if world["registered"] else ok("", 1)
+            if a[:3] == ["--accept-tos", "registration", "new"]:
+                world["registered"] = True
+                return ok("Success")
+            if a[:1] == ["settings"]:
+                return ok(f"Mode: {world['mode']}\n")
+            if a[:1] == ["mode"]:
+                world["mode"] = "WarpProxy on port 40000"
+                return ok("Success")
+            if a[:1] in (["disconnect"], ["connect"]):
+                return ok("Success")
+            if a[:2] == ["registration", "delete"]:
+                world["registered"] = False
+                return ok("Success")
+        raise AssertionError(f"perintah tak terduga: {argv}")
+
+    def installer():
+        world["installed"] = True
+
+    return world, run, FakeRunner(effects={W.INSTALLER: installer}), monkeypatch
+
+
+def test_install_refuses_when_already_installed_and_runs_nothing(inst):
+    world, run, runner, _ = inst
+    world["installed"] = True
+    with pytest.raises(W.WarpError, match="sudah terpasang"):
+        W.warp_install(runner, run=run)
+    assert world["calls"] == [] and runner.sudo_calls == []
+
+
+def test_install_happy_path_order_and_never_connects(inst):
+    world, run, runner, _ = inst
+    steps = W.warp_install(runner, run=run, sleep=lambda s: None)
+    kinds = [(c[0].rsplit("/", 1)[-1], c[1] if len(c) > 1 else "") for c in world["calls"]]
+    order = [k for k in kinds if k[0] in ("brew", "pkgutil") or k[1] in ("--accept-tos", "mode", "disconnect")]
+    assert order[0] == ("brew", "fetch") and ("pkgutil", "--check-signature") in order
+    assert order.index(("pkgutil", "--check-signature")) < len(order) and runner.sudo_calls[0][0] == W.INSTALLER and runner.sudo_calls[0][1] == "-pkg"
+    assert runner.sudo_calls[0][-2:] == ["-target", "/"] and len(runner.sudo_calls) == 1, "satu-satunya langkah sudo adalah installer"
+    assert world["registered"] and "Proxy" in world["mode"] and steps[-1] == "mode proxy"
+    assert not [c for c in world["calls"] if c[1:2] == ["connect"]], "pemasangan tidak boleh menyambung WARP (mode bawaan memutus Tailscale)"
+    mode_i = next(i for i, c in enumerate(world["calls"]) if c[1:2] == ["mode"])
+    assert all(c[1:2] != ["connect"] for c in world["calls"][: mode_i + 1])
+
+
+def test_install_signature_is_checked_before_any_sudo(inst):
+    world, run, runner, _ = inst
+    world["sig_ok"] = False
+    with pytest.raises(W.WarpError, match="Cloudflare"):
+        W.warp_install(runner, run=run, sleep=lambda s: None)
+    assert runner.sudo_calls == [], "tanda tangan tidak sah: installer tidak boleh dijalankan"
+
+
+def test_install_rejects_missing_or_tiny_package_and_failed_download(inst):
+    world, run, runner, _ = inst
+    world["pkg_ok"] = False
+    with pytest.raises(W.WarpError, match="paket"):
+        W.warp_install(runner, run=run, sleep=lambda s: None)
+    world["pkg_ok"], world["fetch_rc"] = True, 1
+    with pytest.raises(W.WarpError, match="unduhan gagal"):
+        W.warp_install(runner, run=run, sleep=lambda s: None)
+    assert runner.sudo_calls == []
+
+
+def test_install_reports_daemon_that_never_answers(inst):
+    world, run, runner, _ = inst
+    world["daemon"] = False
+    with pytest.raises(W.WarpError, match="daemon belum menjawab"):
+        W.warp_install(runner, run=run, sleep=lambda s: None, tries=3)
+    assert not world["registered"]
+
+
+def test_install_dry_run_touches_nothing(inst):
+    world, run, _, _ = inst
+    runner = FakeRunner(dry=True)
+    assert W.warp_install(runner, run=run) == ["dry-run"] and world["calls"] == []
+    assert runner.sudo_calls and runner.sudo_calls[0][0] == W.INSTALLER
+
+
+def test_uninstall_order_system_proxy_then_disconnect_then_official_teardown(inst, tmp_path):
+    world, run, _, mp = inst
+    world["installed"], world["registered"] = True, True
+    seq = []
+    mp.setattr(W, "sysproxy_info", lambda r=None: {"enabled": True})
+    mp.setattr(W, "sysproxy_off", lambda r=None, *a, **k: seq.append("sysproxy_off"))
+    mp.setattr(W, "UPDATER", str(tmp_path / "warp-updater"))
+    (tmp_path / "warp-updater").write_text("x")
+    mp.setattr(W, "APP", str(tmp_path / "app-yang-tidak-ada"))
+    runner = FakeRunner(effects={W.UPDATER: lambda: seq.append("teardown")})
+
+    def run2(argv, timeout=20):
+        if argv[1:2] in (["disconnect"], ["registration"]):
+            seq.append(argv[1] if argv[1] == "disconnect" else "registration " + argv[2])
+        return run(argv, timeout)
+
+    steps = W.warp_uninstall(runner, run=run2)
+    assert seq == ["sysproxy_off", "disconnect", "registration delete", "teardown"], "proxy sistem dikembalikan SEBELUM WARP dicopot"
+    assert runner.sudo_calls == [[W.UPDATER, "--uninstall-teardown"]] and steps[-1] == "copot"
+    assert not world["registered"]
+
+
+def test_uninstall_refuses_when_not_installed_or_updater_missing(inst, tmp_path):
+    world, run, runner, mp = inst
+    with pytest.raises(W.WarpError, match="tidak terpasang"):
+        W.warp_uninstall(runner, run=run)
+    world["installed"] = True
+    mp.setattr(W, "sysproxy_info", lambda r=None: {"enabled": False})
+    mp.setattr(W, "UPDATER", str(tmp_path / "tidak-ada"))
+    with pytest.raises(W.WarpError, match="penghapus resmi tidak ditemukan"):
+        W.warp_uninstall(runner, run=run)
+    assert runner.sudo_calls == []
+
+
+def test_uninstall_reports_app_left_behind(inst, tmp_path):
+    world, run, _, mp = inst
+    world["installed"] = True
+    app = tmp_path / "Cloudflare WARP.app"
+    app.mkdir()
+    (tmp_path / "u").write_text("x")
+    mp.setattr(W, "APP", str(app))
+    mp.setattr(W, "UPDATER", str(tmp_path / "u"))
+    mp.setattr(W, "sysproxy_info", lambda r=None: {"enabled": False})
+    mp.setattr(W.time, "sleep", lambda s: None)
+    with pytest.raises(W.WarpError, match="masih ada"):
+        W.warp_uninstall(FakeRunner(), run=run)
+
+
+def test_install_cmd_wrong_password_exits_3_and_runs_nothing(monkeypatch, capsys):
+    import io
+
+    import labcli.firewall as F
+
+    class A:
+        act, password_stdin, dry_run = "install", True, False
+
+    monkeypatch.setattr(F, "read_password_stdin", lambda stream=None: "salah")
+    monkeypatch.setattr(F, "check_sudo_password", lambda pw, runner=None: False)
+    monkeypatch.setattr(W, "warp_install", lambda *a, **k: (_ for _ in ()).throw(AssertionError("tidak boleh memasang")))
+    assert W._install_cmd(A()) == 3 and "salah" in capsys.readouterr().err
+    _ = io
+
+
+def test_install_rejects_an_existing_but_tiny_package(inst):
+    world, run, runner, _ = inst
+    world["pkg"].write_bytes(b"x" * 10)  # berkas ada tetapi jelas bukan paket WARP
+    with pytest.raises(W.WarpError, match="tidak masuk akal"):
+        W.warp_install(runner, run=run, sleep=lambda s: None)
+    assert runner.sudo_calls == []

@@ -1,0 +1,638 @@
+"""Cloudflare WARP di Mac mini: status, hidup/mati, mode aman, uji IP keluar, dan proxy sistem macOS.
+
+Aturan inti (terbukti 2026-12-04): mode `warp` (terowongan penuh) memutus Tailscale (UDP mati, node offline) sehingga akses jarak jauh
+hilang. Mode `proxy` (SOCKS5 127.0.0.1:40000) hanya dipakai aplikasi yang diarahkan ke proxy dan tidak menyentuh rute atau DNS sistem.
+Karena itu modul ini MENOLAK mode yang membuat terowongan penuh.
+
+Tanpa sudo: `warp-cli` dan `networksetup` berjalan sebagai user ini (anggota grup admin). Tanpa shell dari string.
+"""
+
+import json
+import os
+import plistlib
+import re
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+from labcli.core import ENV, HOME, ROOT
+
+APP = "/Applications/Cloudflare WARP.app"
+CLI_CANDIDATES = ("/usr/local/bin/warp-cli", "/opt/homebrew/bin/warp-cli", APP + "/Contents/Resources/warp-cli")
+PROXY_HOST = "127.0.0.1"
+PROXY_PORT = 40000
+TRACE_URL = "https://www.cloudflare.com/cdn-cgi/trace"
+
+SAFE_MODES = ("proxy", "doh", "dot")
+UNSAFE_REASON = "mode itu membuat terowongan penuh dan memutus Tailscale (akses jarak jauh) di Mac mini ini; pakai 'proxy'"
+
+# Alamat yang tidak boleh lewat proxy sistem: lokal, LAN, tailnet, dan domain .lab. Tanpa ini Chrome/Safari tidak bisa membuka panel.lab.
+BYPASS = ("*.local", "169.254/16", "*.lab", "localhost", "127.0.0.1", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "*.ts.net")
+
+STATE_DIR = HOME / ".config" / "macminiops"
+STATE = STATE_DIR / "warp-sysproxy.json"
+LABEL = "com.macminiops.warp-guard"
+PLIST = HOME / "Library" / "LaunchAgents" / f"{LABEL}.plist"
+LOG = HOME / "Library" / "Logs" / "macminiops-warp-guard.log"
+GUARD_INTERVAL = 15
+
+
+class WarpError(Exception):
+    pass
+
+
+def _run(argv, timeout=20) -> "subprocess.CompletedProcess[str]":
+    """Satu pintu menjalankan program (list argumen, tanpa shell). Diganti pada tes."""
+    try:
+        return subprocess.run(argv, env=ENV, text=True, capture_output=True, timeout=timeout)
+    except subprocess.TimeoutExpired as e:
+        return subprocess.CompletedProcess(argv, 124, e.stdout or "", "timeout")
+    except OSError as e:
+        return subprocess.CompletedProcess(argv, 127, "", str(e))
+
+
+def cli_path():
+    for p in CLI_CANDIDATES:
+        if os.path.isfile(p) and os.access(p, os.X_OK):
+            return p
+    return None
+
+
+# ----------------------------------------------------------------- parsing (murni, diuji)
+
+
+def parse_mode(settings_text):
+    """Mode dari keluaran `warp-cli settings`. Kembalikan (mode, mentah). Mode tak dikenal dianggap tidak aman."""
+    raw = ""
+    for ln in settings_text.splitlines():
+        m = re.search(r"\bMode:\s*(.+?)\s*$", ln)
+        if m:
+            raw = m.group(1)
+            break
+    if not raw:
+        return "unknown", ""
+    low = raw.lower()
+    if "proxy" in low:
+        return "proxy", raw
+    if low.startswith("dnsoverhttps"):
+        return "doh", raw
+    if low.startswith("dnsovertls"):
+        return "dot", raw
+    if low.startswith("warp") and "dns" in low:
+        return "warp+dns", raw
+    if low.startswith("warp"):
+        return "warp", raw
+    if "tunnel" in low:
+        return "tunnel_only", raw
+    return "unknown", raw
+
+
+def parse_state(status_text):
+    """(state, reason). state: connected | connecting | disconnected | unavailable."""
+    t = status_text or ""
+    low = t.lower()
+    if "unable to connect" in low or ("daemon" in low and "not" in low and "running" in low):
+        return "unavailable", ""
+    state = "unavailable"
+    reason = ""
+    for ln in t.splitlines():
+        m = re.search(r"Status update:\s*(\w+)", ln)
+        if m:
+            w = m.group(1).lower()
+            state = w if w in ("connected", "connecting", "disconnected") else "unavailable"
+        m = re.match(r"\s*Reason:\s*(.+)", ln)
+        if m:
+            reason = m.group(1).strip()
+    return state, reason
+
+
+def mode_is_safe(mode):
+    return mode in SAFE_MODES
+
+
+def parse_trace(text):
+    out = {}
+    for ln in (text or "").splitlines():
+        if "=" in ln:
+            k, v = ln.split("=", 1)
+            out[k.strip()] = v.strip()
+    return out
+
+
+def mask_ip(ip):
+    """Samarkan alamat untuk ditampilkan: IPv4 a.b.*.*, IPv6 dua grup pertama. Alamat penuh tidak pernah keluar dari modul ini."""
+    ip = (ip or "").strip()
+    if re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}", ip):
+        a, b = ip.split(".")[:2]
+        return f"{a}.{b}.*.*"
+    if ":" in ip:
+        g = [x for x in ip.split(":") if x != ""][:2]
+        return ":".join(g) + "::*"
+    return ""
+
+
+def parse_socks(text):
+    d = {}
+    for ln in (text or "").splitlines():
+        if ":" in ln:
+            k, v = ln.split(":", 1)
+            d[k.strip().lower()] = v.strip()
+    port = d.get("port", "0")
+    return {"enabled": d.get("enabled", "No").lower().startswith("y"), "server": d.get("server", ""), "port": int(port) if port.isdigit() else 0}
+
+
+def is_ours(socks):
+    return socks["enabled"] and socks["server"] == PROXY_HOST and socks["port"] == PROXY_PORT
+
+
+def parse_services(text):
+    """Layanan jaringan yang aktif (baris berbintang = dimatikan, baris pertama = keterangan)."""
+    out = []
+    for ln in (text or "").splitlines()[1:]:
+        ln = ln.strip()
+        if ln and not ln.startswith("*"):
+            out.append(ln)
+    return out
+
+
+def merge_bypass(existing):
+    seen, out = set(), []
+    for x in list(existing) + list(BYPASS):
+        if x and x not in seen:
+            seen.add(x)
+            out.append(x)
+    return out
+
+
+# ----------------------------------------------------------------- WARP
+
+
+def _warp(args, timeout=20, run=None):
+    run = run or _run
+    p = cli_path()
+    if not p:
+        raise WarpError("warp-cli tidak ditemukan; WARP belum terpasang")
+    return run([p, *args], timeout=timeout)
+
+
+def proxy_alive(host=PROXY_HOST, port=PROXY_PORT, timeout=2.0):
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def warp_info(run=None):
+    run = run or _run
+    p = cli_path()
+    info: dict[str, Any] = {
+        "installed": os.path.isdir(APP) or bool(p),
+        "cli": bool(p),
+        "registered": False,
+        "state": "unavailable",
+        "reason": "",
+        "mode": "unknown",
+        "mode_raw": "",
+        "mode_safe": False,
+        "proxy_port": PROXY_PORT,
+        "proxy_alive": False,
+    }
+    if not p:
+        return info
+    st = run([p, "status"], timeout=10)
+    info["state"], info["reason"] = parse_state(st.stdout + st.stderr)
+    se = run([p, "settings"], timeout=10)
+    info["mode"], info["mode_raw"] = parse_mode(se.stdout)
+    info["mode_safe"] = mode_is_safe(info["mode"])
+    m = re.search(r"port\s+(\d{2,5})", info["mode_raw"])
+    if m:
+        info["proxy_port"] = int(m.group(1))
+    rg = run([p, "registration", "show"], timeout=10)
+    info["registered"] = rg.returncode == 0 and "account type" in rg.stdout.lower()
+    info["proxy_alive"] = info["state"] == "connected" and info["mode"] == "proxy" and proxy_alive(port=info["proxy_port"])
+    return info
+
+
+def warp_connect(run=None):
+    run = run or _run
+    info = warp_info(run)
+    if not info["cli"]:
+        raise WarpError("WARP belum terpasang")
+    if not info["registered"]:
+        raise WarpError("WARP belum terdaftar (buka aplikasi WARP sekali untuk mendaftar)")
+    if not info["mode_safe"]:
+        raise WarpError(f"mode saat ini '{info['mode_raw'] or info['mode']}' tidak aman: {UNSAFE_REASON}. Jalankan: lab warp mode proxy")
+    r = _warp(["connect"], run=run)
+    if r.returncode:
+        raise WarpError("warp-cli connect gagal: " + (r.stderr or r.stdout).strip()[-200:])
+
+
+def warp_disconnect(run=None):
+    run = run or _run
+    if sysproxy_info(run)["enabled"]:
+        sysproxy_off(run)  # lebih dulu: proxy sistem yang menunjuk ke WARP mati memutus internet
+    r = _warp(["disconnect"], run=run)
+    if r.returncode:
+        raise WarpError("warp-cli disconnect gagal: " + (r.stderr or r.stdout).strip()[-200:])
+
+
+def warp_set_mode(mode, run=None):
+    run = run or _run
+    if mode not in SAFE_MODES:
+        raise WarpError(f"mode '{mode}' ditolak: {UNSAFE_REASON}. Mode yang diizinkan: {', '.join(SAFE_MODES)}")
+    before = warp_info(run)
+    if not before["cli"]:
+        raise WarpError("WARP belum terpasang")
+    if before["mode"] == "proxy" and mode != "proxy" and sysproxy_info(run)["enabled"]:
+        sysproxy_off(run)  # proxy sistem tidak boleh menunjuk ke proxy yang akan hilang
+    r = _warp(["mode", mode], run=run)
+    if r.returncode:
+        raise WarpError("warp-cli mode gagal: " + (r.stderr or r.stdout).strip()[-200:])
+    after = warp_info(run)
+    if after["mode"] != mode:
+        raise WarpError(f"mode tidak berubah (sekarang '{after['mode']}')")
+    if before["state"] == "connected" and after["state"] != "connected":
+        _warp(["connect"], run=run)  # mengganti mode memutus; sambungkan lagi seperti semula
+
+
+# ----------------------------------------------------------------- uji IP keluar
+
+
+def _trace(via_proxy, run=None):
+    run = run or _run
+    argv = ["/usr/bin/curl", "-s", "-m", "12"]
+    if via_proxy:
+        argv += ["--socks5-hostname", f"{PROXY_HOST}:{PROXY_PORT}"]
+    r = run([*argv, TRACE_URL], timeout=16)
+    d = parse_trace(r.stdout)
+    return d, ("" if d.get("ip") else (r.stderr.strip()[-120:] or f"tidak ada jawaban (kode {r.returncode})"))
+
+
+def ip_check(run=None):
+    """IP yang terlihat dunia luar: langsung vs lewat proxy WARP. Alamat penuh tidak dikembalikan, hanya yang disamarkan."""
+    direct, derr = _trace(False, run)
+    via, verr = _trace(True, run)
+    out = {
+        "direct": {"ip": mask_ip(direct.get("ip")), "colo": direct.get("colo", ""), "warp": direct.get("warp", ""), "error": derr},
+        "proxy": {"ip": mask_ip(via.get("ip")), "colo": via.get("colo", ""), "warp": via.get("warp", ""), "error": verr},
+    }
+    out["hidden"] = bool(direct.get("ip") and via.get("ip") and direct["ip"] != via["ip"] and via.get("warp") in ("on", "plus"))
+    out["at"] = int(time.time())
+    return out
+
+
+# ----------------------------------------------------------------- proxy sistem macOS
+
+
+def _ns(args, run=None, timeout=15):
+    run = run or _run
+    return run(["/usr/sbin/networksetup", *args], timeout=timeout)
+
+
+def enabled_services(run=None):
+    return parse_services(_ns(["-listallnetworkservices"], run).stdout)
+
+
+def service_socks(svc, run=None):
+    return parse_socks(_ns(["-getsocksfirewallproxy", svc], run).stdout)
+
+
+def service_bypass(svc, run=None):
+    out = _ns(["-getproxybypassdomains", svc], run).stdout.strip()
+    if not out or "aren't any" in out.lower() or out.lower().startswith("there"):
+        return []
+    return [x.strip() for x in out.splitlines() if x.strip()]
+
+
+def load_state(path=None):
+    p = path or STATE
+    try:
+        d = json.loads(Path(p).read_text())
+        return d if isinstance(d, dict) and isinstance(d.get("services"), dict) else {"services": {}}
+    except (OSError, ValueError):
+        return {"services": {}}
+
+
+def save_state(d, path=None):
+    p = Path(path or STATE)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".new")
+    tmp.write_text(json.dumps(d))
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, p)
+
+
+def sysproxy_info(run=None):
+    svcs = enabled_services(run)
+    rows = []
+    for s in svcs:
+        sk = service_socks(s, run)
+        rows.append({"service": s, "enabled": is_ours(sk), "server": sk["server"], "port": sk["port"], "foreign": sk["enabled"] and not is_ours(sk)})
+    return {"enabled": any(r["enabled"] for r in rows), "services": rows, "guard": PLIST.exists(), "bypass": list(BYPASS)}
+
+
+def _set_bypass(svc, items, run):
+    if items:
+        return _ns(["-setproxybypassdomains", svc, *items], run)
+    return _ns(["-setproxybypassdomains", svc, "Empty"], run)
+
+
+def _restore_socks(svc, server, port, enabled, run):
+    """Tulis ulang alamat dan port lama (kosong pun), BARU atur menyala/mati. Urutan ini wajib: macOS menyalakan proxy setiap kali
+    alamatnya diatur, jadi tanpa langkah terakhir proxy 'kosong' malah menyala."""
+    _ns(["-setsocksfirewallproxy", svc, server, str(port)], run)
+    _ns(["-setsocksfirewallproxystate", svc, "on" if enabled else "off"], run)
+
+
+def sysproxy_on(run=None, state_path=None, wait=True):
+    run = run or _run
+    info = warp_info(run)
+    if info["state"] != "connected":
+        raise WarpError("WARP belum tersambung; sambungkan dulu (lab warp connect)")
+    if info["mode"] != "proxy":
+        raise WarpError(f"proxy sistem hanya untuk mode 'proxy' (sekarang '{info['mode']}')")
+    if not info["proxy_alive"]:
+        raise WarpError(f"proxy WARP belum menjawab di {PROXY_HOST}:{info['proxy_port']}")
+    state = load_state(state_path)
+    done = []
+    try:
+        for svc in enabled_services(run):
+            cur = service_socks(svc, run)
+            if is_ours(cur) and svc in state["services"]:
+                continue
+            if svc not in state["services"]:
+                state["services"][svc] = {"prev_enabled": cur["enabled"], "prev_server": cur["server"], "prev_port": cur["port"], "prev_bypass": service_bypass(svc, run)}
+                save_state(state, state_path)
+            r = _ns(["-setsocksfirewallproxy", svc, PROXY_HOST, str(PROXY_PORT)], run)
+            if r.returncode:
+                raise WarpError(f"gagal mengatur proxy untuk {svc}: {(r.stderr or r.stdout).strip()[-120:]}")
+            _ns(["-setsocksfirewallproxystate", svc, "on"], run)
+            _set_bypass(svc, merge_bypass(state["services"][svc]["prev_bypass"]), run)
+            if not is_ours(service_socks(svc, run)):
+                raise WarpError(f"proxy untuk {svc} tidak tercatat setelah diatur")
+            done.append(svc)
+    except WarpError:
+        sysproxy_off(run, state_path, only=done)
+        raise
+    install_guard()
+    return done
+
+
+def sysproxy_off(run=None, state_path=None, only=None):
+    """Kembalikan proxy sistem persis seperti sebelum dinyalakan (termasuk daftar bypass lama). Idempoten."""
+    run = run or _run
+    state = load_state(state_path)
+    restored = []
+    for svc in enabled_services(run):
+        prev = state["services"].get(svc)
+        cur = service_socks(svc, run)
+        if prev is None:
+            if is_ours(cur):  # catatan hilang, tetapi proxy itu milik kita: kosongkan dan matikan, jangan menebak nilai lama
+                _restore_socks(svc, "", 0, False, run)
+                restored.append(svc)
+            continue
+        if only is not None and svc not in only:
+            continue
+        _restore_socks(svc, prev["prev_server"], prev["prev_port"], prev["prev_enabled"] and bool(prev["prev_server"]), run)
+        _set_bypass(svc, prev["prev_bypass"], run)
+        state["services"].pop(svc, None)
+        restored.append(svc)
+    save_state(state, state_path)
+    if not state["services"]:
+        remove_guard()
+    return restored
+
+
+# ----------------------------------------------------------------- penjaga (LaunchAgent)
+
+
+def guard_plist():
+    return {
+        "Label": LABEL,
+        "ProgramArguments": [sys.executable, str(ROOT / "server/scripts/lab"), "warp", "guard"],
+        "RunAtLoad": True,
+        "StartInterval": GUARD_INTERVAL,
+        "EnvironmentVariables": {"PATH": ENV["PATH"], "HOME": str(HOME)},
+        "StandardOutPath": str(LOG),
+        "StandardErrorPath": str(LOG),
+    }
+
+
+def _launchctl(*a):
+    return subprocess.run(["/bin/launchctl", *a], capture_output=True, text=True, timeout=30)
+
+
+def install_guard():
+    PLIST.parent.mkdir(parents=True, exist_ok=True)
+    LOG.parent.mkdir(parents=True, exist_ok=True)
+    PLIST.write_bytes(plistlib.dumps(guard_plist()))
+    uid = os.getuid()
+    _launchctl("bootout", f"gui/{uid}/{LABEL}")
+    r = _launchctl("bootstrap", f"gui/{uid}", str(PLIST))
+    if r.returncode:
+        raise WarpError("penjaga proxy gagal dipasang: " + (r.stderr or r.stdout).strip()[-160:])
+
+
+def remove_guard():
+    _launchctl("bootout", f"gui/{os.getuid()}/{LABEL}")
+    try:
+        PLIST.unlink()
+    except OSError:
+        pass
+
+
+def guard_once(run=None, state_path=None):
+    """Dipanggil tiap beberapa detik oleh LaunchAgent: bila proxy sistem menyala tetapi WARP tidak lagi melayani, matikan proxy sistem
+    (internet di Chrome/Safari tidak boleh mati hanya karena WARP putus)."""
+    run = run or _run
+    if not sysproxy_info(run)["enabled"]:
+        if not load_state(state_path)["services"]:
+            remove_guard()
+        return "idle"
+    info = warp_info(run)
+    if info["proxy_alive"]:
+        return "ok"
+    # coba lagi sekali sebelum bertindak: WARP kadang sempat menyambung ulang
+    time.sleep(3)
+    info = warp_info(run)
+    if info["proxy_alive"]:
+        return "ok"
+    sysproxy_off(run, state_path)
+    print(time.strftime("%F %T"), "WARP tidak melayani proxy: proxy sistem dimatikan otomatis", flush=True)
+    return "disabled"
+
+
+# ----------------------------------------------------------------- pasang dan hapus (terpandu, password sudo lewat stdin)
+
+BREW_BIN = "/opt/homebrew/bin/brew"
+CASK = "cloudflare-warp"
+INSTALLER = "/usr/sbin/installer"
+PKGUTIL = "/usr/sbin/pkgutil"
+UPDATER = APP + "/Contents/Resources/warp-updater"  # jalur resmi Cloudflare: sama dengan uninstall.sh -f
+
+
+def is_installed():
+    return os.path.isdir(APP) or cli_path() is not None
+
+
+def warp_install(runner, run=None, sleep=time.sleep, tries=30):
+    """Pasang WARP. Urutan: unduh paket (Homebrew memeriksa checksum, tanpa sudo) -> periksa tanda tangan -> satu langkah `installer`
+    (sudo, password lewat stdin) -> daftar -> mode proxy. TIDAK menyambung: instalasi baru bawaannya terowongan penuh yang memutus Tailscale,
+    jadi mode proxy dipasang lebih dulu dan menyambung adalah langkah terpisah."""
+    run = run or _run
+    if is_installed():
+        raise WarpError("WARP sudah terpasang; hapus dulu bila ingin memasang ulang")
+    steps = []
+    if runner.dry:
+        runner.say("Rencana: unduh paket resmi lewat Homebrew (checksum), periksa tanda tangan, pasang dengan installer, daftar, atur mode proxy.")
+        runner.sudo("pasang paket Cloudflare WARP", [INSTALLER, "-pkg", "<paket hasil unduhan>", "-target", "/"])
+        return ["dry-run"]
+    runner.say("Mengunduh paket resmi (Homebrew memeriksa checksum):")
+    r = run([BREW_BIN, "fetch", "--cask", CASK], timeout=900)
+    if r.returncode:
+        raise WarpError("unduhan gagal: " + (r.stderr or r.stdout).strip()[-200:])
+    steps.append("unduh")
+    pkg = run([BREW_BIN, "--cache", "--cask", CASK], timeout=30).stdout.strip()
+    if not pkg.endswith(".pkg") or not os.path.isfile(pkg) or os.path.getsize(pkg) < 1_000_000:
+        raise WarpError("paket hasil unduhan tidak ditemukan atau tidak masuk akal")
+    sig = run([PKGUTIL, "--check-signature", pkg], timeout=60)
+    if sig.returncode or "Cloudflare" not in sig.stdout:
+        raise WarpError("tanda tangan paket bukan dari Cloudflare; pemasangan dibatalkan")
+    steps.append("tanda tangan")
+    runner.sudo("pasang paket Cloudflare WARP", [INSTALLER, "-pkg", pkg, "-target", "/"])
+    steps.append("pasang")
+    for _ in range(tries):
+        p = cli_path()
+        if p and parse_state(run([p, "status"], timeout=10).stdout)[0] != "unavailable":
+            break
+        sleep(2)
+    else:
+        raise WarpError("WARP terpasang tetapi daemon belum menjawab; coba lagi beberapa saat atau mulai ulang Mac")
+    p = cli_path()
+    if not warp_info(run)["registered"]:
+        r = run([p, "--accept-tos", "registration", "new"], timeout=60)
+        if r.returncode:
+            raise WarpError("pendaftaran gagal: " + (r.stderr or r.stdout).strip()[-200:])
+        steps.append("daftar")
+    run([p, "disconnect"], timeout=15)  # jaga-jaga: pastikan tidak ada sambungan penuh sebelum mode diatur
+    r = run([p, "mode", "proxy"], timeout=15)
+    if r.returncode:
+        raise WarpError("gagal mengatur mode proxy: " + (r.stderr or r.stdout).strip()[-200:])
+    steps.append("mode proxy")
+    return steps
+
+
+def warp_uninstall(runner, run=None):
+    """Hapus WARP lewat jalur resmi Cloudflare. Proxy sistem dikembalikan dulu supaya internet tidak mati."""
+    run = run or _run
+    if not is_installed():
+        raise WarpError("WARP tidak terpasang")
+    if runner.dry:
+        runner.say("Rencana: matikan proxy sistem, putuskan WARP, hapus registrasi, lalu jalankan penghapus resmi Cloudflare.")
+        runner.sudo("copot WARP (penghapus resmi Cloudflare)", [UPDATER, "--uninstall-teardown"])
+        return ["dry-run"]
+    steps = []
+    if sysproxy_info(run)["enabled"]:
+        sysproxy_off(run)
+        steps.append("proxy sistem")
+    p = cli_path()
+    if p:
+        run([p, "disconnect"], timeout=15)
+        run([p, "registration", "delete"], timeout=30)
+        steps.append("registrasi")
+    if not os.path.isfile(UPDATER):
+        raise WarpError("penghapus resmi tidak ditemukan; hapus aplikasi WARP manual dari Applications")
+    runner.sudo("copot WARP (penghapus resmi Cloudflare)", [UPDATER, "--uninstall-teardown"])
+    steps.append("copot")
+    for _ in range(10):
+        if not os.path.isdir(APP):
+            break
+        time.sleep(1)
+    if os.path.isdir(APP):
+        raise WarpError("penghapus selesai tetapi aplikasi masih ada di Applications; pindahkan manual ke Sampah")
+    remove_guard()
+    return steps
+
+
+# ----------------------------------------------------------------- status gabungan dan perintah
+
+
+def status(run=None):
+    info = warp_info(run)
+    info["sysproxy"] = sysproxy_info(run) if info["cli"] else {"enabled": False, "services": [], "guard": False, "bypass": list(BYPASS)}
+    info["safe_modes"] = list(SAFE_MODES)
+    info["proxy_url"] = f"socks5://{PROXY_HOST}:{info['proxy_port']}"
+    info["docker_proxy_url"] = f"socks5://host.docker.internal:{info['proxy_port']}"
+    return info
+
+
+def warp_cmd(a):
+    try:
+        if a.act == "status":
+            print(json.dumps(status(), ensure_ascii=False))
+        elif a.act == "connect":
+            warp_connect()
+            print("OK: WARP tersambung")
+        elif a.act == "disconnect":
+            warp_disconnect()
+            print("OK: WARP diputus (proxy sistem ikut dimatikan bila menyala)")
+        elif a.act == "mode":
+            warp_set_mode(a.value)
+            print(f"OK: mode WARP = {a.value}")
+        elif a.act == "ip":
+            print(json.dumps(ip_check(), ensure_ascii=False))
+        elif a.act == "sysproxy":
+            if a.value == "on":
+                print("OK: proxy sistem menyala untuk:", ", ".join(sysproxy_on()))
+            elif a.value == "off":
+                r = sysproxy_off()
+                print("OK: proxy sistem dikembalikan ke semula" + (": " + ", ".join(r) if r else " (tidak ada yang perlu dikembalikan)"))
+            else:
+                print(json.dumps(sysproxy_info(), ensure_ascii=False))
+        elif a.act == "guard":
+            print(guard_once())
+        elif a.act == "app":
+            from labcli import appproxy
+
+            if a.aact == "status":
+                print(json.dumps(appproxy.apps_status(), ensure_ascii=False))
+            else:
+                print("OK:", appproxy.app_set(a.app, a.aact == "on"))
+        elif a.act in ("install", "uninstall"):
+            return _install_cmd(a)
+        return 0
+    except WarpError as e:
+        print("lab:", e, file=sys.stderr)
+        return 1
+
+
+def _install_cmd(a):
+    from labcli.firewall import EXIT_BAD_PASSWORD, Runner, check_sudo_password, read_password_stdin
+
+    pw = None
+    if getattr(a, "password_stdin", False):
+        pw = read_password_stdin()
+        if not check_sudo_password(pw):
+            print("lab: password sudo salah", file=sys.stderr)
+            return EXIT_BAD_PASSWORD
+    runner = Runner(dry=getattr(a, "dry_run", False), password=pw)
+    try:
+        if not runner.dry and pw is None:
+            r = subprocess.run(["sudo", "-v"])
+            if r.returncode:
+                raise WarpError("sudo gagal; jalankan dari terminal Anda sendiri (password diminta SEKALI di sini)")
+        steps = warp_install(runner) if a.act == "install" else warp_uninstall(runner)
+        if runner.dry:
+            print("DRY-RUN: tidak ada yang dijalankan atau diubah.")
+        elif a.act == "install":
+            print("OK: WARP terpasang dan terdaftar, mode proxy. Belum tersambung. Langkah berikutnya: sambungkan dari panel atau `lab warp connect`;")
+            print("    bila macOS meminta persetujuan (Pengaturan Sistem > Umum > Item Login & Ekstensi), setujui di layar Mac mini. Langkah:", ", ".join(steps))
+        else:
+            print("OK: WARP dicopot. Langkah:", ", ".join(steps))
+        return 0
+    finally:
+        runner.cleanup()

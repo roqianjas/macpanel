@@ -455,7 +455,7 @@ func TestFuzzPostRoutesRejectHostileInput(t *testing.T) {
 
 // stdinOnlySecrets: pasangan rute|kunci yang nilainya sengaja dikirim lewat stdin ke lab (password sudo untuk pemasangan helper).
 // Password asli boleh berisi karakter apa pun, jadi tidak ditolak oleh validasi isi; yang diuji adalah ia tidak pernah ada di argv.
-var stdinOnlySecrets = map[string]bool{"/api/firewall/install|password": true}
+var stdinOnlySecrets = map[string]bool{"/api/firewall/install|password": true, "/api/warp/install|password": true, "/api/warp/uninstall|password": true}
 
 // argvOnly membuang bagian " STDIN=[...]" dari tiap baris catatan panggilan lab tiruan.
 func argvOnly(calls string) string {

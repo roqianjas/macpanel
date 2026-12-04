@@ -1,0 +1,226 @@
+"""Proxy WARP untuk aplikasi Docker di katalog (mulai dari ScopeWeaver).
+
+ScopeWeaver SENGAJA mengabaikan HTTP_PROXY dari lingkungan; ia punya pengaturan sendiri, "global egress proxy" untuk semua lalu lintas ke target
+("so no host leaks the real source IP"), disimpan di tabel `settings` PostgreSQL-nya dan dibaca saat start. Karena itu proxy diatur dengan
+menulis satu baris itu lalu merestart container aplikasi, bukan lewat variabel lingkungan.
+
+Keamanan: nilai yang boleh ditulis hanya `socks5://host.docker.internal:<port>` atau kosong (regex ketat), dan SQL-nya tetap, jadi tidak ada
+ruang injeksi. Tanpa shell dari string. Proxy hanya dinyalakan bila WARP tersambung dalam mode proxy.
+"""
+
+import json
+import os
+import re
+import subprocess
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from labcli import docker as dkr
+from labcli import dockerapps as da
+from labcli.core import HOME
+from labcli.warp import PROXY_PORT, WarpError, warp_info
+
+STATE = HOME / ".config" / "macminiops" / "warp-apps.json"
+VAL_RE = re.compile(r"socks5://host\.docker\.internal:[0-9]{2,5}")  # selalu dipakai dengan fullmatch: `$` juga cocok sebelum newline akhir
+IDENT_RE = re.compile(r"[a-z][a-z0-9_]{0,31}")
+ENV_RE = re.compile(r"^([A-Z_]+)=(.*)$")
+
+
+def our_value(port=PROXY_PORT):
+    return f"socks5://host.docker.internal:{int(port)}"
+
+
+def spec(m):
+    """Konfigurasi proxy di manifest aplikasi, atau None bila aplikasi tidak mendukungnya."""
+    p = m.get("proxy")
+    if not isinstance(p, dict) or p.get("kind") != "pg_setting":
+        return None
+    for k in ("service", "app_service", "key"):
+        if not isinstance(p.get(k), str) or not IDENT_RE.fullmatch(p[k].replace("-", "_")):
+            return None
+    return p
+
+
+def need_spec(m):
+    sp = spec(m)
+    if sp is None:
+        raise WarpError(f"aplikasi '{m.get('id')}' tidak mendukung proxy dari panel")
+    return sp
+
+
+def mask(value):
+    """Nilai untuk ditampilkan: tanpa user:password. Bendera `login` bila ada kredensial."""
+    if not value:
+        return {"shown": "", "login": False}
+    try:
+        u = urlsplit(value)
+        host = u.hostname or ""
+        shown = f"{u.scheme}://{host}" + (f":{u.port}" if u.port else "")
+        return {"shown": shown, "login": bool(u.username or u.password)}
+    except ValueError:
+        return {"shown": "(tidak terbaca)", "login": False}
+
+
+def _dk(args, input=None, timeout=30):
+    return subprocess.run([dkr.DOCKER, *args], env=dkr.DOCKER_ENV, text=True, input=input, capture_output=True, timeout=timeout)
+
+
+def find_container(m, service):
+    r = _dk(["ps", "-a", "--filter", f"label=com.docker.compose.project={m['dir']}", "--filter", f"label=com.docker.compose.service={service}", "--format", "{{.Names}}|{{.State}}"])
+    for ln in r.stdout.splitlines():
+        name, _, state = ln.partition("|")
+        if name:
+            return name, state
+    return None, ""
+
+
+def env_vals(d):
+    out = {}
+    try:
+        for ln in (Path(d) / ".env").read_text().splitlines():
+            mt = ENV_RE.match(ln.strip())
+            if mt:
+                out[mt.group(1)] = mt.group(2)
+    except OSError:
+        pass
+    return out
+
+
+def _db_ident(m):
+    ev = env_vals(da.app_dir(m))
+    u, db = ev.get("POSTGRES_USER", ""), ev.get("POSTGRES_DB", "")
+    if not (IDENT_RE.fullmatch(u) and IDENT_RE.fullmatch(db)):
+        raise WarpError("nama pengguna/database aplikasi tidak terbaca dari .env")
+    return u, db
+
+
+def _psql(m, pg, sql):
+    u, db = _db_ident(m)
+    r = _dk(["exec", "-i", pg, "psql", "-U", u, "-d", db, "-v", "ON_ERROR_STOP=1", "-tA", "-f", "-"], input=sql)
+    if r.returncode:
+        raise WarpError("database aplikasi menolak: " + (r.stderr or r.stdout).strip()[-160:])
+    return r.stdout.strip()
+
+
+def read_value(m):
+    sp = need_spec(m)
+    pg, state = find_container(m, sp["service"])
+    if not pg or state != "running":
+        raise WarpError("database aplikasi belum berjalan")
+    return _psql(m, pg, f"SELECT value FROM settings WHERE key = '{sp['key']}';"), pg
+
+
+PREV_RE = re.compile(r"(https?|socks5)://[A-Za-z0-9._~:@%+=-]{1,250}")
+
+
+def restore_value(rec):
+    """Nilai yang dikembalikan saat dimatikan: proxy lama milik pengguna bila ada DAN aman disisipkan ke SQL literal, selain itu kosong."""
+    prev = (rec or {}).get("prev", "")
+    return prev if isinstance(prev, str) and PREV_RE.fullmatch(prev) else ""
+
+
+def write_value(m, pg, value, restoring=False):
+    """Satu-satunya jalan menulis ke database aplikasi. Menyalakan hanya boleh menulis nilai kita (pola tepat); hanya jalur pengembalian
+    (`restoring=True`, nilai sudah lolos restore_value) yang boleh menulis proxy lama milik pengguna."""
+    ok = value == "" or VAL_RE.fullmatch(value) or (restoring and PREV_RE.fullmatch(value))
+    if not ok:
+        raise WarpError("nilai proxy ditolak")
+    sp = need_spec(m)
+    _psql(m, pg, f"INSERT INTO settings(key, value) VALUES ('{sp['key']}', '{value}') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now();")
+
+
+def reachable(pg, port=PROXY_PORT):
+    """Dari jaringan container: apakah proxy WARP di Mac terjangkau lewat host.docker.internal."""
+    img = _dk(["inspect", pg, "--format", "{{.Config.Image}}"]).stdout.strip()
+    if not img:
+        return False
+    cmd = f"exec 3<>/dev/tcp/host.docker.internal/{int(port)}"
+    r = _dk(["run", "--rm", "--add-host", "host.docker.internal:host-gateway", "--entrypoint", "bash", img, "-c", cmd], timeout=40)
+    return r.returncode == 0
+
+
+def load_state():
+    try:
+        d = json.loads(STATE.read_text())
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(d):
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = STATE.with_suffix(".new")
+    tmp.write_text(json.dumps(d))
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, STATE)
+
+
+def app_status(m, probe=True):
+    sp = spec(m)
+    st = da.status(m)
+    base = {"id": m["id"], "name": m["name"], "state": st["state"], "supported": sp is not None}
+    if sp is None:
+        return base
+    base.update(available=False, reason="", uses_warp=False, other=False, value="", login=False, reachable=None)
+    if st["state"] not in ("running", "stopped"):
+        base["reason"] = "aplikasi belum terpasang"
+        return base
+    if not dkr.running():
+        base["reason"] = "Docker belum berjalan"
+        return base
+    try:
+        value, pg = read_value(m)
+    except WarpError as e:
+        base["reason"] = str(e)
+        return base
+    mk = mask(value)
+    info = warp_info()
+    base.update(available=True, value=mk["shown"], login=mk["login"], uses_warp=value == our_value(info["proxy_port"]), other=bool(value) and value != our_value(info["proxy_port"]))
+    if probe and info["proxy_alive"]:
+        base["reachable"] = reachable(pg, info["proxy_port"])
+    return base
+
+
+def apps_status(probe=True):
+    return {"apps": [app_status(m, probe) for m in da.manifests().values() if spec(m)]}
+
+
+def _restart(m):
+    sp = need_spec(m)
+    name, state = find_container(m, sp["app_service"])
+    if not name:
+        raise WarpError("container aplikasi tidak ditemukan")
+    r = _dk(["restart", name], timeout=90)
+    if r.returncode:
+        raise WarpError("restart container gagal: " + (r.stderr or r.stdout).strip()[-160:])
+
+
+def app_set(app_id, on):
+    m = da.manifest(app_id)
+    if not spec(m):
+        raise WarpError(f"aplikasi '{app_id}' tidak mendukung proxy dari panel")
+    if not dkr.running():
+        raise WarpError("Docker belum berjalan")
+    value, pg = read_value(m)
+    info = warp_info()
+    ours = our_value(info["proxy_port"])
+    state = load_state()
+    if on:
+        if not info["proxy_alive"]:
+            raise WarpError("proxy WARP belum melayani (sambungkan WARP dalam mode proxy dulu)")
+        if not reachable(pg, info["proxy_port"]):
+            raise WarpError("proxy WARP tidak terjangkau dari dalam container (host.docker.internal)")
+        if value == ours:
+            return "sudah menyala"
+        if value:
+            state[app_id] = {"prev": value}  # proxy milik pengguna sendiri: simpan, kembalikan saat dimatikan
+            save_state(state)
+        write_value(m, pg, ours)
+    else:
+        if value != ours:
+            return "tidak ada yang perlu dikembalikan"  # bukan proxy kita: jangan disentuh
+        write_value(m, pg, restore_value(state.get(app_id)), restoring=True)
+        state.pop(app_id, None)
+        save_state(state)
+    _restart(m)
+    return "menyala" if on else "dimatikan"

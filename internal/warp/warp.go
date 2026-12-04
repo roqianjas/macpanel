@@ -1,0 +1,166 @@
+// Package warp: kartu Cloudflare WARP di panel. Semua tindakan lewat `lab warp` (tanpa sudo, tanpa shell dari string).
+//
+// Aturan yang ditegakkan di sini DAN di lab (dua lapis): hanya mode `proxy`, `doh`, `dot`. Mode terowongan penuh (`warp`, `warp+doh`,
+// `warp+dot`, `tunnel_only`) memutus Tailscale di Mac mini ini (terbukti), jadi ditolak sebelum sampai ke lab.
+package warp
+
+import (
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/roqianjas/macpanel/internal/core"
+	"github.com/roqianjas/macpanel/internal/store"
+)
+
+// SafeModes dijaga tes agar sama dengan cli/labcli/warp.py SAFE_MODES.
+var SafeModes = []string{"proxy", "doh", "dot"}
+
+func safeMode(m string) bool {
+	for _, s := range SafeModes {
+		if m == s {
+			return true
+		}
+	}
+	return false
+}
+
+func Status(a *core.App, w http.ResponseWriter, r *http.Request, _ *store.Session) {
+	core.LabJSON(a, w, []string{"warp", "status"}, 30*time.Second, "gagal membaca status WARP")
+}
+
+func Connect(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Session) {
+	var in struct{}
+	if !core.DecodeJSON(w, r, &in) {
+		return
+	}
+	a.Record(w, ss, a.ClientIP(r), "warp_connect", "-", a.Mutate([]string{"warp", "connect"}, ""))
+}
+
+func Disconnect(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Session) {
+	var in struct{}
+	if !core.DecodeJSON(w, r, &in) {
+		return
+	}
+	a.Record(w, ss, a.ClientIP(r), "warp_disconnect", "-", a.Mutate([]string{"warp", "disconnect"}, ""))
+}
+
+func SetMode(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Session) {
+	var in struct {
+		Mode string `json:"mode"`
+	}
+	if !core.DecodeJSON(w, r, &in) {
+		return
+	}
+	if !safeMode(in.Mode) {
+		core.WriteError(w, 400, "mode ditolak: hanya proxy, doh, atau dot. Mode terowongan penuh memutus Tailscale (akses jarak jauh) di mesin ini")
+		return
+	}
+	if !a.RequireStepUp(w, ss) {
+		return
+	}
+	a.Record(w, ss, a.ClientIP(r), "warp_mode", in.Mode, a.Mutate([]string{"warp", "mode", in.Mode}, ""))
+}
+
+// SetSysProxy menyalakan/mematikan proxy sistem macOS (berlaku untuk Chrome, Safari, dan aplikasi yang mengikuti pengaturan sistem).
+func SetSysProxy(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Session) {
+	var in struct {
+		Enabled bool `json:"enabled"`
+	}
+	if !core.DecodeJSON(w, r, &in) {
+		return
+	}
+	if !a.RequireStepUp(w, ss) {
+		return
+	}
+	v := "off"
+	if in.Enabled {
+		v = "on"
+	}
+	a.Record(w, ss, a.ClientIP(r), "warp_sysproxy", v, a.Mutate([]string{"warp", "sysproxy", v}, ""))
+}
+
+// IPCheck membandingkan IP yang terlihat dunia luar: langsung vs lewat proxy WARP. Alamat dikembalikan sudah disamarkan oleh lab.
+func IPCheck(a *core.App, w http.ResponseWriter, r *http.Request, _ *store.Session) {
+	var in struct{}
+	if !core.DecodeJSON(w, r, &in) {
+		return
+	}
+	core.LabJSON(a, w, []string{"warp", "ip"}, 45*time.Second, "gagal memeriksa IP keluar")
+}
+
+// sudoAction menjalankan `lab warp <act> --password-stdin`. Password sudo dikirim lewat stdin, tidak pernah lewat argumen atau env,
+// tidak disimpan, dan disamarkan dari keluaran sebelum dicatat. Percobaan salah dibatasi (pembatas bersama dengan helper firewall).
+func sudoAction(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Session, act string, timeout time.Duration) {
+	var in struct {
+		Password string `json:"password"`
+	}
+	if !core.DecodeJSON(w, r, &in) {
+		return
+	}
+	if !core.ValidPassword(in.Password) {
+		core.WriteError(w, 400, "password tidak valid")
+		return
+	}
+	if !a.RequireStepUp(w, ss) {
+		return
+	}
+	now := a.Now()
+	if core.SudoPass.Locked(ss.User, now) {
+		a.Store.Audit(ss.User, "warp_"+act, "diblokir sementara: terlalu banyak password salah", a.ClientIP(r), now)
+		core.WriteError(w, 429, "terlalu banyak password salah; coba lagi dalam 10 menit")
+		return
+	}
+	res := a.RunLabTimeout([]string{"warp", act, "--password-stdin"}, in.Password+"\n", timeout)
+	res.Out = strings.ReplaceAll(res.Out, in.Password, "[disembunyikan]")
+	in.Password = ""
+	if res.Code == core.ExitBadPassword {
+		core.SudoPass.Fail(ss.User, now)
+		a.Store.Audit(ss.User, "warp_"+act, "password salah", a.ClientIP(r), now)
+		core.WriteError(w, 403, "password salah")
+		return
+	}
+	core.SudoPass.Reset(ss.User)
+	a.Record(w, ss, a.ClientIP(r), "warp_"+act, "-", res)
+}
+
+// Install memasang WARP (unduh resmi, installer, daftar, mode proxy). Tidak menyambung.
+func Install(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Session) {
+	sudoAction(a, w, r, ss, "install", 900*time.Second)
+}
+
+// Uninstall menghapus WARP lewat penghapus resmi Cloudflare. Proxy sistem dikembalikan lebih dulu.
+func Uninstall(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Session) {
+	sudoAction(a, w, r, ss, "uninstall", 180*time.Second)
+}
+
+// Apps: aplikasi Docker di katalog yang mendukung proxy WARP, dengan status per aplikasi (proxy sekarang, terjangkau dari container).
+func Apps(a *core.App, w http.ResponseWriter, r *http.Request, _ *store.Session) {
+	core.LabJSON(a, w, []string{"warp", "app", "status"}, 90*time.Second, "gagal membaca status proxy aplikasi")
+}
+
+// SetApp menyalakan/mematikan proxy WARP untuk satu aplikasi (menulis setting proxy-nya lalu merestart container aplikasi).
+func SetApp(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Session) {
+	var in struct {
+		ID      string `json:"id"`
+		Enabled bool   `json:"enabled"`
+	}
+	if !core.DecodeJSON(w, r, &in) {
+		return
+	}
+	if !core.SiteRE.MatchString(in.ID) {
+		core.WriteError(w, 400, "id aplikasi tidak valid")
+		return
+	}
+	if !a.RequireStepUp(w, ss) {
+		return
+	}
+	v := "off"
+	if in.Enabled {
+		v = "on"
+	}
+	a.Mu.Lock() // satu aksi mutasi pada satu waktu
+	res := a.RunLabTimeout([]string{"warp", "app", v, in.ID}, "", 150*time.Second)
+	a.Mu.Unlock()
+	a.Record(w, ss, a.ClientIP(r), "warp_app", in.ID+" "+v, res)
+}

@@ -77,6 +77,8 @@ export type GetPath =
   | `/api/tasks/${string}/${string}/logs`
   | "/api/updates"
   | "/api/users"
+  | "/api/warp"
+  | "/api/warp/apps"
   | "/healthz";
 
 export type PostPath =
@@ -177,7 +179,15 @@ export type PostPath =
   | `/api/tasks/${string}/${string}/remove`
   | `/api/tasks/${string}/${string}/restart`
   | "/api/updates/apply"
-  | "/api/updates/pin";
+  | "/api/updates/pin"
+  | "/api/warp/apps"
+  | "/api/warp/connect"
+  | "/api/warp/disconnect"
+  | "/api/warp/install"
+  | "/api/warp/ip"
+  | "/api/warp/mode"
+  | "/api/warp/sysproxy"
+  | "/api/warp/uninstall";
 
 /** Path GET dengan query string opsional (mis. ?limit=25). */
 export type GetUrl = GetPath | `${GetPath}?${string}`;

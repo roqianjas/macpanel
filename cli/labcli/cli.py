@@ -61,6 +61,7 @@ from labcli.sysinfo import sysx
 from labcli.tailscale import tailscale_cmd
 from labcli.uninstall import uninstall_cmd
 from labcli.update import apply, apply_pin, check
+from labcli.warp import warp_cmd
 from labcli.worker import TYPES, run
 
 # ---------- pendaftaran parser, satu fungsi per kelompok perintah ----------
@@ -302,6 +303,25 @@ def reg_dev(top):
     un.add_argument("--with-docker-tools", action="store_true", help="tingkat 3: hapus juga colima, docker, docker-compose, lima")
     un.add_argument("--allow-remote-cut", action="store_true", help="tingkat 4: izinkan walau sesi SSH ini lewat tailnet (sesi akan putus)")
     un.add_argument("--confirm-host", default="", help="tingkat 3 non-interaktif: nama mesin")
+    wp = top.add_parser("warp", help="Cloudflare WARP: status, hidup/mati, mode aman (proxy), uji IP keluar, proxy sistem macOS").add_subparsers(dest="act", required=True)
+    wp.add_parser("status")
+    wp.add_parser("connect")
+    wp.add_parser("disconnect")
+    wm = wp.add_parser("mode", help="proxy | doh | dot (mode terowongan penuh ditolak: memutus Tailscale)")
+    wm.add_argument("value")
+    wp.add_parser("ip", help="IP yang terlihat dunia luar: langsung vs lewat proxy WARP (disamarkan)")
+    wsx = wp.add_parser("sysproxy", help="proxy sistem macOS (Chrome/Safari) lewat WARP; mati otomatis bila WARP putus")
+    wsx.add_argument("value", choices=["status", "on", "off"])
+    wp.add_parser("guard", help="dipanggil LaunchAgent: matikan proxy sistem bila WARP tidak melayani")
+    wa = wp.add_parser("app", help="proxy WARP untuk aplikasi Docker di katalog (mulai dari ScopeWeaver)").add_subparsers(dest="aact", required=True)
+    wa.add_parser("status")
+    for nm in ("on", "off"):
+        wap = wa.add_parser(nm)
+        wap.add_argument("app")
+    for nm, hp in (("install", "pasang WARP (unduh resmi, installer, daftar, mode proxy); butuh sudo"), ("uninstall", "hapus WARP lewat penghapus resmi Cloudflare; butuh sudo")):
+        wi = wp.add_parser(nm, help=hp)
+        wi.add_argument("--password-stdin", dest="password_stdin", action="store_true", help="baca password sudo dari baris pertama stdin (dipakai panel; jangan lewat argumen)")
+        wi.add_argument("--dry-run", dest="dry_run", action="store_true", help="tampilkan rencana tanpa mengubah apa pun")
     ts = top.add_parser("tailscale", help="status dan pemasangan Tailscale (tanpa --apply hanya rencana)").add_subparsers(dest="tact", required=True)
     ts.add_parser("status", help="terpasang, daemon, dan status tailnet")
     ti = ts.add_parser("install", help="rencana pemasangan (Homebrew + daemon sistem)")
@@ -479,6 +499,7 @@ HANDLERS = {
     "firewall": firewall_cmd,
     "clean": clean_cmd,
     "tailscale": tailscale_cmd,
+    "warp": warp_cmd,
     "mem": mem_cmd,
     "uninstall": uninstall_cmd,
     "appinstall": app_install,
