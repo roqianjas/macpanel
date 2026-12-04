@@ -23,6 +23,7 @@ var layer = map[string]int{
 	"internal/server":   5, // akar komposisi: merangkai semua domain
 	"cmd/panel":         6,
 	"cmd/genapi":        6, // generator spesifikasi API dari tabel rute
+	"cmd/fwhelper":      6, // helper root firewall (proses terpisah, bukan bagian panel)
 	"internal/testenv":  6, // utilitas tes
 }
 

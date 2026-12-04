@@ -42,6 +42,22 @@ const fakeApps = `case "$1 $2" in
 *) echo "ok $1 $2";;
 esac`
 
+const fakeFirewall = `case "$1 $2" in
+"firewall status") printf '{"helper":{"installed":true,"reachable":true,"version":1,"outdated":false,"pf_enabled":true,"active":[8080],"pending":null,"error":""},"rustdesk_legacy":false,"ports":[{"port":8080,"mode":"tailnet"}],"port_tertulis_diblokir":[8080]}';;
+"firewall block") echo "OK: port diblokir";;
+"firewall unblock") echo "OK: port dibuka";;
+"firewall confirm") echo "OK: dikonfirmasi";;
+"firewall install") if [ "$line" = "salah" ]; then echo "lab: password sudo salah" >&2; exit 3; fi; echo "OK terpasang, pw=$line";;
+"firewall uninstall") echo "OK: dihapus";;
+*) echo "ok $1 $2";;
+esac`
+
+func NewFirewallEnv(t *testing.T) *opsEnv {
+	o := NewOpsEnv(t, fakeFirewall)
+	o.App.LongTimeout = 20 * time.Second
+	return o
+}
+
 func NewAppsEnv(t *testing.T) *opsEnv {
 	o := NewOpsEnv(t, fakeApps)
 	o.App.LongTimeout = 20 * time.Second

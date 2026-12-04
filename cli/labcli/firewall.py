@@ -31,6 +31,15 @@ RUSTDESK_ANCHOR = "macminiops-rustdesk"
 MODES = ("tailnet", "none")
 PROTECTED = {22: "SSH: memblokirnya dari LAN bisa mengunci Anda dari mesin ini; atur lewat konfigurasi SSH"}
 MAX_PORTS = 50
+HELPER_SOCK = "/var/run/macminiops-fw.sock"
+HELPER_BIN = "/usr/local/libexec/macminiops-fwhelper"
+HELPER_CONF = "/etc/macminiops-fw.conf"
+HELPER_LABEL = "com.macminiops.fw-helper"
+HELPER_PLIST = f"/Library/LaunchDaemons/{HELPER_LABEL}.plist"
+HELPER_VERSION = 1  # harus sama dengan fwhelper.Version di Go
+LEGACY_RUSTDESK = {"anchor_file": f"/etc/pf.anchors/{RUSTDESK_ANCHOR}", "plist": "/Library/LaunchDaemons/com.macminiops.pf-rustdesk.plist", "loader": "/usr/local/libexec/macminiops-pf-rustdesk"}
+RUSTDESK_PORTS = (21118, 21119)
+PROTECTED_NONE = {53: "DNS situs .lab", 80: "nginx (situs dan panel)", 443: "nginx (situs dan panel)", 9100: "panel", 9101: "webhook panel", 41641: "Tailscale"}
 
 
 class FirewallError(Exception):
@@ -75,12 +84,16 @@ def render_anchor(ports, tsif):
 
 
 LOADER_TEMPLATE = """#!/bin/sh
-# Dibuat oleh `lab firewall`. Milik root; jangan ubah dengan tangan, jalankan ulang `lab firewall block|unblock`.
+# Dibuat oleh `lab firewall`. Milik root; jangan ubah dengan tangan, jalankan ulang `lab firewall install`.
+#   tanpa argumen : daemon boot. Blokir DULU (tanpa izin tailnet), lalu menunggu Tailscale TANPA BATAS WAKTU dan
+#                   memuat ulang bila antarmuka Tailscale berubah atau daftar port berubah.
+#   --once        : terapkan sekali dengan keadaan sekarang lalu keluar (dipakai helper setelah mengubah daftar port).
 PORTS=@PORTS@
 ANCHOR=@ANCHOR@
 CONF=@CONF@
 PFCTL=@PFCTL@
 IFCONFIG=@IFCONFIG@
+MAXLOOPS=@MAXLOOPS@
 
 render() {
   echo "pass in quick on lo0 all"
@@ -101,30 +114,49 @@ apply() {
   render "$1" > "$ANCHOR.new" && mv "$ANCHOR.new" "$ANCHOR" && $PFCTL -f "$CONF"
 }
 
-# 1) blokir dulu (tanpa izin tailnet), supaya tidak ada celah selama menunggu Tailscale
-apply ""
-# 2) tunggu antarmuka Tailscale, lalu tambahkan izin tailnet
-TSIF=""
-i=0
-while [ "$i" -lt 30 ]; do
+detect() {
+  TSIF=""
   for u in $($IFCONFIG -l); do
     case "$u" in utun*) $IFCONFIG "$u" | grep -q 'inet 100\\.' && TSIF="$u";; esac
   done
-  [ -n "$TSIF" ] && break
-  i=$((i + 1)); sleep @WAIT@
-done
-[ -n "$TSIF" ] && apply "$TSIF"
+}
+
+mtime() { /usr/bin/stat -f %m "$PORTS" 2>/dev/null || echo 0; }
+
+if [ "$1" = "--once" ]; then
+  detect
+  apply "$TSIF"
+  $PFCTL -e 2>/dev/null || true
+  echo "tailscale iface: ${TSIF:-TIDAK TERDETEKSI (port mode tailnet ikut tertutup)}"
+  exit 0
+fi
+
+# 1) blokir dulu (tanpa izin tailnet), supaya tidak ada celah selama menunggu Tailscale
+apply ""
 $PFCTL -e 2>/dev/null || true
-echo "tailscale iface: ${TSIF:-TIDAK TERDETEKSI (port mode tailnet ikut tertutup)}"
+LAST_IF=""; LAST_M=$(mtime); n=0
+detect
+[ -n "$TSIF" ] || echo "tailscale iface: TIDAK TERDETEKSI (menunggu; port mode tailnet tertutup sementara)"
+# 2) tunggu tanpa batas; terapkan ulang saat antarmuka Tailscale muncul/berganti atau daftar port berubah
+while :; do
+  detect; M=$(mtime)
+  if [ "$TSIF" != "$LAST_IF" ] || [ "$M" != "$LAST_M" ]; then
+    apply "$TSIF"; LAST_IF="$TSIF"; LAST_M="$M"
+    echo "$(date '+%F %T') tailscale iface: ${TSIF:-TIDAK TERDETEKSI (port mode tailnet ikut tertutup)}"
+  fi
+  n=$((n + 1))
+  [ "$MAXLOOPS" -gt 0 ] && [ "$n" -ge "$MAXLOOPS" ] && break
+  sleep @WAIT@
+done
 """
 
 
-def render_loader(ports_file=PORTS_FILE, anchor=ANCHOR_FILE, conf=CONF, pfctl="/sbin/pfctl", ifconfig="/sbin/ifconfig", wait=3):
+def render_loader(ports_file=PORTS_FILE, anchor=ANCHOR_FILE, conf=CONF, pfctl="/sbin/pfctl", ifconfig="/sbin/ifconfig", wait=5, max_loops=0):
     for v in (ports_file, anchor, conf, pfctl, ifconfig):
         if not re.fullmatch(r"/[A-Za-z0-9._/-]+", v):
             raise FirewallError(f"path tidak aman untuk loader: {v!r}")
     s = LOADER_TEMPLATE
-    for k, v in (("@PORTS@", ports_file), ("@ANCHOR@", anchor), ("@CONF@", conf), ("@PFCTL@", pfctl), ("@IFCONFIG@", ifconfig), ("@WAIT@", str(int(wait)))):
+    for k, v in (("@PORTS@", ports_file), ("@ANCHOR@", anchor), ("@CONF@", conf), ("@PFCTL@", pfctl), ("@IFCONFIG@", ifconfig), ("@WAIT@", str(int(wait))), ("@MAXLOOPS@", str(int(max_loops)))):
         s = s.replace(k, v)
     return s
 
@@ -137,6 +169,7 @@ def render_plist():
         f"  <key>Label</key><string>{LABEL}</string>\n"
         f"  <key>ProgramArguments</key><array><string>{LOADER}</string></array>\n"
         "  <key>RunAtLoad</key><true/>\n"
+        "  <key>KeepAlive</key><true/>\n"
         f"  <key>StandardOutPath</key><string>{LOG}</string>\n"
         f"  <key>StandardErrorPath</key><string>{LOG}</string>\n"
         "</dict></plist>\n"
@@ -161,6 +194,8 @@ def check_port_args(port, mode):
         raise FirewallError(f"mode harus salah satu dari {', '.join(MODES)}")
     if port in PROTECTED:
         raise FirewallError(f"port {port} dilindungi: {PROTECTED[port]}")
+    if mode == "none" and port in PROTECTED_NONE:
+        raise FirewallError(f"port {port} tidak boleh diblokir total: {PROTECTED_NONE[port]} (boleh diblokir hanya dari LAN: --allow tailnet)")
 
 
 def pf_syntax_ok(anchor_text):
@@ -191,24 +226,77 @@ def guarded_listing():
     return sorted(pf_guarded_ports())
 
 
+class HelperUnavailable(FirewallError):
+    pass
+
+
+def helper_call(req, sock=HELPER_SOCK, timeout=8):
+    """Satu permintaan JSON ke helper root lewat socket Unix (tanpa sudo). HelperUnavailable bila helper belum terpasang/jalan."""
+    import json
+    import socket
+
+    if not os.path.exists(sock):
+        raise HelperUnavailable("helper firewall belum terpasang (jalankan sekali: lab firewall install)")
+    c = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    c.settimeout(timeout)
+    try:
+        c.connect(sock)
+        c.sendall(json.dumps(req).encode() + b"\n")
+        buf = b""
+        while not buf.endswith(b"\n"):
+            chunk = c.recv(65536)
+            if not chunk:
+                break
+            buf += chunk
+    except OSError as e:
+        raise HelperUnavailable(f"helper firewall tidak menjawab ({e.strerror or e})") from e
+    finally:
+        c.close()
+    try:
+        return json.loads(buf.decode())
+    except ValueError as e:
+        raise FirewallError("jawaban helper tidak terbaca") from e
+
+
+def helper_info(call=None):
+    """Keadaan helper untuk `status`: terpasang, terjangkau, versi, port AKTIF di kernel (hanya helper root yang bisa membuktikannya)."""
+    call = call or helper_call  # dicari saat dijalankan (bukan saat definisi) agar bisa diganti pada tes
+    info = {"installed": os.path.exists(HELPER_BIN), "reachable": False, "version": None, "outdated": False, "pf_enabled": None, "active": [], "pending": None, "error": ""}
+    try:
+        r = call({"op": "status"})
+    except FirewallError as e:
+        info["error"] = str(e)
+        return info
+    info.update(reachable=True, version=r.get("version"), pf_enabled=r.get("pf_enabled"), active=r.get("active") or [], pending=r.get("pending"))
+    info["outdated"] = r.get("version") != HELPER_VERSION
+    return info
+
+
+def legacy_rustdesk():
+    return os.path.exists(LEGACY_RUSTDESK["anchor_file"])
+
+
 def status():
     ports = read_ports_file()
     return {
+        "helper": helper_info(),
+        "rustdesk_legacy": legacy_rustdesk(),
         "ports": [{"port": p, "mode": ports[p]} for p in sorted(ports)],
         "anchor_file": os.path.exists(ANCHOR_FILE),
         "loader": os.path.exists(LOADER),
         "daemon_plist": os.path.exists(PLIST),
         "port_tertulis_diblokir": guarded_listing(),
-        "aktif": "tidak diketahui tanpa sudo; jalankan: lab firewall verify",
+        "aktif": "lihat helper.active (dibuktikan helper root); tanpa helper: lab firewall verify (sudo)",
     }
 
 
 class Runner:
     """Menjalankan langkah sudo. Dipisah supaya perencanaan bisa diuji dan --dry-run tidak menyentuh apa pun."""
 
-    def __init__(self, dry=False, out=sys.stdout):
+    def __init__(self, dry=False, out=sys.stdout, password=None):
         self.dry, self.out = dry, out
         self.tmp = []
+        self.password = password  # hanya di memori; tidak pernah dicetak, disimpan, atau dimasukkan ke argumen proses
 
     def say(self, *a):
         print(*a, file=self.out)
@@ -225,7 +313,11 @@ class Runner:
         self.say(f"  - {desc}: {' '.join(full)}")
         if self.dry:
             return subprocess.CompletedProcess(full, 0, "", "")
-        r = subprocess.run(full, text=True, capture_output=capture)
+        if self.password is not None:
+            # password lewat stdin (sudo -S), BUKAN argumen/env; keluaran ditangkap supaya prompt tidak bocor ke log
+            r = subprocess.run(["sudo", "-S", "-p", "", *argv], text=True, input=self.password + "\n", capture_output=True)
+        else:
+            r = subprocess.run(full, text=True, capture_output=capture)
         if r.returncode and not tolerate:
             raise FirewallError(f"langkah gagal ({desc}), kode {r.returncode}")
         return r
@@ -238,7 +330,7 @@ class Runner:
                 pass
 
 
-def install_plan(ports, run, base_conf_text=None):
+def install_plan(ports, run, base_conf_text=None, migrate_rustdesk=False):
     """Urutan aman: pasang loader+daftar port, tulis anchor, validasi konfigurasi baru SEBELUM mengganti yang lama (dengan cadangan),
     muat, lalu daftarkan daemon boot. Gagal di tengah tidak meninggalkan konfigurasi pf rusak."""
     ts = time.strftime("%Y%m%d-%H%M%S")
@@ -255,6 +347,8 @@ def install_plan(ports, run, base_conf_text=None):
     if os.path.exists(CONF) or run.dry:
         r = run.sudo("baca konfigurasi pf kita", ["/bin/cat", CONF], tolerate=True, capture=True)
         existing = r.stdout if (r.returncode == 0 and r.stdout) else None
+    if migrate_rustdesk and existing is not None:
+        existing = strip_rustdesk(existing)
     new_conf = build_conf(existing, base_conf_text if base_conf_text is not None else open(BASE_CONF).read())
     tmpconf = run.tmpfile(new_conf)
     if existing is not None:
@@ -264,6 +358,55 @@ def install_plan(ports, run, base_conf_text=None):
     run.sudo("muat aturan dan nyalakan pf", [LOADER])
     run.sudo("lepas daemon lama (boleh belum ada)", ["/bin/launchctl", "bootout", f"system/{LABEL}"], tolerate=True)
     run.sudo("daftarkan daemon boot", ["/bin/launchctl", "bootstrap", "system", PLIST])
+    if migrate_rustdesk:
+        run.say("Migrasi kunci RustDesk lama ke aturan biasa (21118 dan 21119 mode tailnet):")
+        run.sudo("lepas daemon kunci RustDesk lama", ["/bin/launchctl", "bootout", "system/com.macminiops.pf-rustdesk"], tolerate=True)
+        run.sudo("hapus berkas kunci RustDesk lama", ["/bin/rm", "-f", *LEGACY_RUSTDESK.values()])
+
+
+def render_helper_conf(uid):
+    if not (isinstance(uid, int) and not isinstance(uid, bool) and uid >= 1):
+        raise FirewallError("uid tidak valid")
+    return f"# Dibuat `lab firewall install`. Hanya user ini yang boleh memberi perintah ke helper firewall.\nuid={uid}\n"
+
+
+def render_helper_plist():
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
+        '<plist version="1.0"><dict>\n'
+        f"  <key>Label</key><string>{HELPER_LABEL}</string>\n"
+        f"  <key>ProgramArguments</key><array><string>{HELPER_BIN}</string></array>\n"
+        "  <key>RunAtLoad</key><true/>\n"
+        "  <key>KeepAlive</key><true/>\n"
+        "  <key>StandardOutPath</key><string>/var/log/macminiops-fw-helper.log</string>\n"
+        "  <key>StandardErrorPath</key><string>/var/log/macminiops-fw-helper.log</string>\n"
+        "</dict></plist>\n"
+    )
+
+
+def strip_rustdesk(conf_text):
+    """Buang baris anchor kunci RustDesk lama dari konfigurasi pf (sekarang dikelola sebagai aturan biasa di daftar port)."""
+    return "".join(ln for ln in conf_text.splitlines(keepends=True) if RUSTDESK_ANCHOR not in ln)
+
+
+def install_helper_plan(ports, run, helper_src, uid, migrate_rustdesk=False):
+    """Pasang SEMUANYA sekali (butuh sudo, password diketik di terminal): loader baru, daftar port, daemon boot, helper root.
+    Setelah ini blokir/izinkan port dari panel atau `lab firewall block` tidak lagi butuh sudo."""
+    if not os.path.isfile(helper_src):
+        raise FirewallError(f"biner helper tidak ada: {helper_src} (jalankan: make build)")
+    ports = dict(ports)
+    if migrate_rustdesk:
+        for p in RUSTDESK_PORTS:
+            ports.setdefault(p, "tailnet")
+    install_plan(ports, run, migrate_rustdesk=migrate_rustdesk)
+    run.say("Helper firewall:")
+    run.sudo("pasang biner helper (milik root)", ["/usr/bin/install", "-o", "root", "-g", "wheel", "-m", "755", helper_src, HELPER_BIN])
+    run.sudo("tulis konfigurasi helper (user yang diizinkan)", ["/usr/bin/install", "-o", "root", "-g", "wheel", "-m", "644", run.tmpfile(render_helper_conf(uid)), HELPER_CONF])
+    run.sudo("pasang daemon helper", ["/usr/bin/install", "-o", "root", "-g", "wheel", "-m", "644", run.tmpfile(render_helper_plist()), HELPER_PLIST])
+    run.sudo("lepas helper lama (boleh belum ada)", ["/bin/launchctl", "bootout", f"system/{HELPER_LABEL}"], tolerate=True)
+    run.sudo("jalankan helper", ["/bin/launchctl", "bootstrap", "system", HELPER_PLIST])
+    return ports
 
 
 def verify(ports, run, rustdesk=True):
@@ -290,33 +433,172 @@ def verify(ports, run, rustdesk=True):
     return problems
 
 
-def firewall_cmd(a):
-    if a.mode == "status":
-        import json
+def helper_set(port, mode, revert=0, call=None):
+    """Ubah satu aturan lewat helper (tanpa sudo). Mengembalikan jawaban helper; FirewallError bila ditolak."""
+    call = call or helper_call
+    req = {"op": "set", "port": port, "mode": mode}
+    if revert:
+        req["revert_after"] = revert
+    r = call(req)
+    if r.get("version") != HELPER_VERSION:
+        raise FirewallError("versi helper berbeda dari lab; jalankan ulang: lab firewall install")
+    if not r.get("ok"):
+        raise FirewallError(r.get("error") or "helper menolak permintaan")
+    return r
 
+
+EXIT_BAD_PASSWORD = 3
+
+
+def check_sudo_password(pw, runner=subprocess.run):
+    """Uji password tanpa menjalankan apa pun yang berubah. `sudo -k` dulu agar kredensial tersimpan tidak meloloskan password salah."""
+    if not pw or "\n" in pw or "\x00" in pw or len(pw) > 256:
+        return False
+    runner(["sudo", "-k"], capture_output=True)
+    r = runner(["sudo", "-S", "-p", "", "-v"], text=True, input=pw + "\n", capture_output=True)
+    runner(["sudo", "-k"], capture_output=True)
+    return r.returncode == 0
+
+
+def read_password_stdin(stream=None):
+    stream = stream or sys.stdin
+    line = stream.readline()
+    return line[:-1] if line.endswith("\n") else line
+
+
+def cmd_uninstall(a, run):
+    """Hapus helper dan SEMUA aturan. Lewat helper (tanpa sudo); bila helper tidak ada, jalur sudo manual."""
+    if not run.dry:
+        try:
+            r = helper_call({"op": "uninstall"})
+        except HelperUnavailable:
+            r = None
+        if r is not None:
+            if not r.get("ok"):
+                raise FirewallError(r.get("error") or "helper menolak")
+            print("OK: helper dan semua aturan firewall dihapus. Port yang tadi diblokir kini terbuka lagi dari LAN.")
+            return None
+        print("(helper tidak terpasang/tidak menjawab: memakai sudo)")
+    run.say("Langkah penghapusan:")
+    run.sudo("kosongkan aturan blokir", ["/sbin/pfctl", "-a", ANCHOR, "-F", "rules"], tolerate=True)
+    run.sudo("lepas daemon blokir", ["/bin/launchctl", "bootout", f"system/{LABEL}"], tolerate=True)
+    run.sudo("lepas daemon helper", ["/bin/launchctl", "bootout", f"system/{HELPER_LABEL}"], tolerate=True)
+    run.sudo("muat ulang konfigurasi pf bawaan", ["/sbin/pfctl", "-f", BASE_CONF], tolerate=True)
+    run.sudo("hapus berkas", ["/bin/rm", "-f", PLIST, HELPER_PLIST, LOADER, HELPER_BIN, HELPER_CONF, PORTS_FILE, ANCHOR_FILE, CONF, HELPER_SOCK])
+    if not run.dry:
+        print("OK: firewall MacPanel dihapus. Port yang tadi diblokir kini terbuka lagi dari LAN.")
+    return None
+
+
+def cmd_install(a, run):
+    import pathlib
+
+    helper_src = str(pathlib.Path(__file__).resolve().parents[2] / "fwhelper")
+    ports = read_ports_file()
+    if not run.dry and run.password is None:
+        r = subprocess.run(["sudo", "-v"])
+        if r.returncode:
+            raise FirewallError("sudo gagal; jalankan dari terminal Anda sendiri (password diminta SEKALI di sini)")
+    ports = install_helper_plan(ports, run, helper_src, os.getuid(), migrate_rustdesk=legacy_rustdesk())
+    if run.dry:
+        print("DRY-RUN: tidak ada yang dijalankan atau diubah.")
+        return None
+    for _ in range(20):
+        if os.path.exists(HELPER_SOCK):
+            break
+        time.sleep(0.5)
+    info = helper_info()
+    if not info["reachable"]:
+        print("PERINGATAN: helper belum menjawab:", info["error"], "(lihat /var/log/macminiops-fw-helper.log)", file=sys.stderr)
+        return 1
+    missing = [p for p in sorted(ports) if p not in info["active"]]
+    print(f"OK: helper terpasang (versi {info['version']}). Mulai sekarang blokir/izinkan port dari panel atau `lab firewall block` TANPA sudo.")
+    print("Port aktif di kernel:", ", ".join(map(str, info["active"])) or "(belum ada)")
+    if missing:
+        print("PERINGATAN: tertulis tetapi belum aktif:", ", ".join(map(str, missing)), file=sys.stderr)
+        return 1
+    return None
+
+
+def firewall_cmd(a):
+    import json
+
+    if a.mode == "status":
         print(json.dumps(status(), indent=2, ensure_ascii=False))
         return None
-    run = Runner(dry=getattr(a, "dry_run", False))
+    pw = None
+    if a.mode == "install" and getattr(a, "password_stdin", False):
+        pw = read_password_stdin()
+        if not check_sudo_password(pw):
+            print("lab: password sudo salah", file=sys.stderr)
+            return EXIT_BAD_PASSWORD
+    run = Runner(dry=getattr(a, "dry_run", False), password=pw)
     try:
+        if a.mode == "uninstall":
+            return cmd_uninstall(a, run)
+        if a.mode == "install":
+            return cmd_install(a, run)
+        if a.mode == "confirm":
+            r = helper_call({"op": "confirm"})
+            if not r.get("ok"):
+                raise FirewallError(r.get("error") or "konfirmasi ditolak")
+            print("OK: perubahan dikonfirmasi; aturan tetap berlaku.")
+            return None
         if a.mode == "verify":
+            info = helper_info()
+            if info["reachable"]:
+                ports = read_ports_file()
+                miss = [p for p in sorted(ports) if p not in info["active"]]
+                if not info["pf_enabled"]:
+                    print("GAGAL: pf TIDAK menyala", file=sys.stderr)
+                    return 1
+                if miss:
+                    print("GAGAL: tertulis tetapi tidak aktif di kernel:", ", ".join(map(str, miss)), file=sys.stderr)
+                    return 1
+                print("OK: aturan aktif di kernel (dibaca helper root). Uji dari perangkat LAN lain untuk bukti akhir (uji dari mesin ini lewat loopback tidak valid).")
+                return None
             probs = verify(read_ports_file(), run)
             if probs:
                 print("GAGAL:", "; ".join(probs), file=sys.stderr)
                 return 1
             print("OK: aturan aktif di kernel. Uji dari perangkat LAN lain untuk bukti akhir (uji dari mesin ini lewat loopback tidak valid).")
             return None
+        if a.port is None:
+            raise FirewallError("beri nomor port")
         port = int(a.port)
         ports = read_ports_file()
+        mode = a.allow if a.mode == "block" else "remove"
         if a.mode == "block":
             check_port_args(port, a.allow)
+        elif port not in ports:
+            raise FirewallError(f"port {port} tidak ada di daftar blokir (lab firewall status)")
+        if not run.dry:
+            try:  # jalur utama: helper root (tanpa sudo, tanpa password)
+                r = helper_set(port, mode, getattr(a, "revert_after", 0) or 0)
+            except HelperUnavailable:
+                pass
+            else:
+                active = r.get("active") or []
+                if (a.mode == "block") != (port in active):
+                    raise FirewallError(f"aturan tertulis tetapi {'belum aktif' if a.mode == 'block' else 'masih aktif'} di kernel; lihat /var/log/macminiops-pf-block.log")
+                if a.mode == "block":
+                    print(
+                        f"OK: port {port} diblokir dari LAN" + (" (tailnet tetap boleh)" if a.allow == "tailnet" else " (total, hanya loopback)") + ". AKTIF terbukti di kernel (dibaca helper root)."
+                    )
+                else:
+                    print(f"OK: port {port} dibuka kembali. Tidak ada aturan aktif untuk port ini di kernel.")
+                if r.get("pending"):
+                    print(f"PERHATIAN: dikembalikan otomatis kecuali dikonfirmasi: lab firewall confirm (batas {max(int(r['pending']['until'] - time.time()), 0)} detik).")
+                print("Belum terbukti dari luar: uji dari perangkat lain di LAN yang sama.")
+                return None
+            print("(helper belum terpasang: memakai sudo di terminal ini; pasang sekali dengan `lab firewall install` agar tanpa sudo)")
+        if a.mode == "block":
             if ports.get(port) == a.allow:
                 print(f"port {port} sudah diblokir (mode {a.allow}); memasang ulang agar pasti termuat")
             elif len(ports) >= MAX_PORTS:
                 raise FirewallError(f"maksimal {MAX_PORTS} port")
             ports[port] = a.allow
         else:
-            if port not in ports:
-                raise FirewallError(f"port {port} tidak ada di daftar blokir (lab firewall status)")
             del ports[port]
         if not run.dry:
             r = subprocess.run(["sudo", "-v"])

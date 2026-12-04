@@ -419,7 +419,11 @@ func TestFuzzPostRoutesRejectHostileInput(t *testing.T) {
 				if w.Code >= 500 && w.Code != 502 {
 					fivexx = append(fivexx, rt.Path+" kunci "+k+" "+h.tag+" -> "+strconv.Itoa(w.Code))
 				}
-				if strings.Contains(o.Calls()[before:], h.tag) {
+				seen := o.Calls()[before:]
+				if stdinOnlySecrets[rt.Path+"|"+k] {
+					seen = argvOnly(seen) // rahasia yang memang lewat stdin: yang dijaga adalah TIDAK masuk argumen proses
+				}
+				if strings.Contains(seen, h.tag) {
 					findings[rt.Path+" kunci="+k] = appendUniq(findings[rt.Path+" kunci="+k], h.tag)
 				}
 			}
@@ -447,6 +451,21 @@ func TestFuzzPostRoutesRejectHostileInput(t *testing.T) {
 			t.Errorf("nilai buruk sampai ke lab (%d rute dari %d):\n%s", len(lines), len(routes), strings.Join(lines, "\n"))
 		}
 	}
+}
+
+// stdinOnlySecrets: pasangan rute|kunci yang nilainya sengaja dikirim lewat stdin ke lab (password sudo untuk pemasangan helper).
+// Password asli boleh berisi karakter apa pun, jadi tidak ditolak oleh validasi isi; yang diuji adalah ia tidak pernah ada di argv.
+var stdinOnlySecrets = map[string]bool{"/api/firewall/install|password": true}
+
+// argvOnly membuang bagian " STDIN=[...]" dari tiap baris catatan panggilan lab tiruan.
+func argvOnly(calls string) string {
+	lines := strings.Split(calls, "\n")
+	for i, l := range lines {
+		if j := strings.Index(l, " STDIN=["); j >= 0 {
+			lines[i] = l[:j]
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 func appendUniq(s []string, v string) []string {

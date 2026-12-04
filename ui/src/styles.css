@@ -643,7 +643,7 @@ textarea.mono { width: 100%; }
 .up-main { display: flex; flex-direction: column; gap: var(--s1); min-width: 0; }
 .up-name { font-weight: 600; overflow-wrap: anywhere; }
 .up-ver { white-space: nowrap; }
-.up-act { display: flex; justify-content: flex-end; }
+.up-act { display: flex; justify-content: flex-end; align-items: center; gap: var(--s2); }
 @media (max-width: 640px) { .uprow { grid-template-columns: minmax(0, 1fr) auto; } .up-act { grid-column: 1 / -1; } .up-act .btn { width: 100%; } .up-act:empty { display: none; } }
 
 /* Pilihan versi (radio + teks sebaris, status di kanan) */
@@ -662,3 +662,10 @@ textarea.mono { width: 100%; }
 .docker-table td.cell-end { white-space: normal; min-width: 232px; width: auto; }
 @media (max-width: 760px) { .docker-actions { grid-template-columns: repeat(2, minmax(0, max-content)); } }
 .ver-list { max-height: 300px; overflow-y: auto; border: 1px solid var(--line-soft); border-radius: var(--r-ctl); padding: 0 var(--s3); }
+
+.vol { padding: 0; list-style: none; }
+.vol-list { padding: 0; margin: 0; }
+.vol-head { flex-wrap: wrap; }
+.vol-meter { height: 10px; border-radius: 999px; background: var(--raised); overflow: hidden; margin: 8px 0 4px; }
+.vol-fill { display: block; height: 100%; border-radius: 999px; background: var(--ok); }
+.vol-warn { background: var(--warn); } .vol-bad { background: var(--bad); }

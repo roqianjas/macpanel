@@ -265,6 +265,10 @@ def sysx(a):
         from labcli.exposure import sys_exposure
 
         return sys_exposure()
+    if a.act == "volumes":
+        from labcli.volumes import sys_volumes
+
+        return sys_volumes()
     if a.act == "hw":
         from labcli.hardware import sys_hw
 

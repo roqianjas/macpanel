@@ -18,6 +18,7 @@ import (
 	"github.com/roqianjas/macpanel/internal/docker"
 	"github.com/roqianjas/macpanel/internal/docs"
 	"github.com/roqianjas/macpanel/internal/exposure"
+	"github.com/roqianjas/macpanel/internal/firewall"
 	"github.com/roqianjas/macpanel/internal/hardware"
 	"github.com/roqianjas/macpanel/internal/jobs"
 	"github.com/roqianjas/macpanel/internal/netmon"
@@ -146,6 +147,7 @@ func Routes() []core.Route {
 		{Method: "GET", Path: "/api/sys/procs", Level: core.Full, H: system.SysProcs},
 		{Method: "POST", Path: "/api/sys/kill", Level: core.Full, H: system.SysKill},
 		{Method: "GET", Path: "/api/sys/disk", Level: core.Full, H: system.SysDisk},
+		{Method: "GET", Path: "/api/sys/volumes", Level: core.Full, H: system.SysVolumes},
 		{Method: "GET", Path: "/api/sys/security", Level: core.Full, H: system.SysSecurity},
 		{Method: "GET", Path: "/api/sys/docker", Level: core.Full, H: docker.SysDocker},
 		{Method: "GET", Path: "/api/docker", Level: core.Full, H: docker.DockerOverview},
@@ -196,6 +198,11 @@ func Routes() []core.Route {
 		{Method: "POST", Path: "/api/dbroot/{engine}/passwd", Level: core.Full, H: databases.DBRootPasswd},
 		{Method: "POST", Path: "/api/db/{engine}/{name}/upload", Level: core.Full, H: databases.DBUpload},
 		{Method: "POST", Path: "/api/backups/run", Level: core.Full, H: backup.BackupRun},
+		{Method: "GET", Path: "/api/firewall", Level: core.Full, H: firewall.Status},
+		{Method: "POST", Path: "/api/firewall/rules", Level: core.Full, H: firewall.SetRule},
+		{Method: "POST", Path: "/api/firewall/confirm", Level: core.Full, H: firewall.Confirm},
+		{Method: "POST", Path: "/api/firewall/install", Level: core.Full, H: firewall.Install},
+		{Method: "POST", Path: "/api/firewall/uninstall", Level: core.Full, H: firewall.Uninstall},
 		{Method: "GET", Path: "/api/services", Level: core.Full, H: services.ServicesList},
 		{Method: "POST", Path: "/api/services/{id}/autostart", Level: core.Full, H: services.ServiceAutostart},
 		{Method: "POST", Path: "/api/services/{id}/{action}", Level: core.Full, H: services.ServiceAction},

@@ -29,13 +29,18 @@ lab uninstall --level 1 --apply              # jalankan
 lab firewall block 8080 --dry-run   # lihat langkahnya, tanpa mengubah apa pun
 lab firewall block 8080             # tutup (loopback dan tailnet tetap boleh)
 lab firewall block 8080 --allow none  # tutup, hanya loopback yang boleh
-lab firewall status                 # daftar port yang diblokir (tanpa sudo)
-lab firewall verify                 # bukti aturan benar-benar aktif di kernel (sudo)
+lab firewall status                 # daftar port yang diblokir dan mana yang aktif di kernel
+lab firewall verify                 # bukti aturan benar-benar aktif di kernel
 lab firewall unblock 8080           # buka kembali
+lab firewall install                # pasang helper SEKALI (sudo); sesudahnya tanpa sudo
+lab firewall block 3000 --allow none --revert-after 60   # batalkan otomatis dalam 60 detik kecuali dikonfirmasi
+lab firewall confirm                # tahan perubahan yang menunggu pengembalian otomatis
 ```
 
-- Jalankan sebagai pengguna biasa di terminal; `sudo` dipanggil per langkah dan meminta password Anda. Panel tidak pernah menjalankannya.
-- Aturan dimuat ulang otomatis saat boot oleh LaunchDaemon. Saat boot, port ditutup lebih dulu baru menunggu Tailscale, jadi tidak ada celah terbuka.
+- **Pemasangan sekali**: `lab firewall install` meminta password `sudo` satu kali di terminal Anda, lalu memasang helper kecil milik root. Dari panel, isi password login Mac di kartu firewall: panel meneruskannya lewat stdin ke perintah yang sama (hanya perintah itu), tanpa menyimpan atau mencatatnya; percobaan salah dibatasi 5 kali per 10 menit. `lab firewall uninstall` (atau tombol Hapus) menghapus helper dan semua aturan tanpa `sudo`. Sesudahnya `block`, `unblock`, dan tombol di panel tidak lagi butuh `sudo`. Tanpa helper, perintah tetap jalan dengan `sudo` per langkah seperti sebelumnya.
+- **Batas helper**: hanya mengubah daftar port (blokir dari LAN atau blokir total), tidak menerima perintah lain, dan hanya menjawab pengguna yang memasangnya. Panel sendiri tidak memegang hak root.
+- **Perlindungan**: port 22 (SSH) tidak bisa diblokir. Port penting (53, 80, 443, 9100, 9101, 41641) hanya boleh diblokir dari LAN, bukan total. Blokir total lewat panel otomatis dibatalkan setelah 60 detik kecuali dikonfirmasi, supaya Anda tidak terkunci.
+- Aturan dimuat ulang otomatis saat boot oleh LaunchDaemon. Saat boot, port ditutup lebih dulu lalu **menunggu Tailscale tanpa batas waktu**; begitu Tailscale siap, izin tailnet dipasang otomatis. Perubahan daftar port juga dimuat ulang tanpa restart.
 - Konfigurasi pf yang ada dicadangkan (`.bak.<waktu>`) dan sintaks aturan diuji sebelum diganti.
 - Port 22 (SSH) ditolak karena memblokirnya bisa mengunci Anda dari mesin sendiri.
 - Menguji dari mesin ini lewat IP LAN tidak membuktikan port tertutup (sambungan lokal lewat loopback). Ujilah dari perangkat lain di jaringan yang sama.

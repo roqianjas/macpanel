@@ -4,6 +4,9 @@ import { get, post } from "../api";
 import { fmtBytes, fmtMem } from "../lib";
 import CleanSection from "../features/clean/CleanSection";
 import MemSection from "../features/clean/MemSection";
+import VolumesCard from "../features/volumes/VolumesCard";
+import FirewallSection from "../features/firewall/FirewallSection";
+import { protectedReason, type FwStatus } from "../features/firewall/model";
 import TailscaleSection from "../features/tailscale/TailscaleSection";
 import UninstallGuide from "../features/uninstall/UninstallGuide";
 import { Alert, Card, Chip, ConfirmDialog, PageHead, State, Tabs, useLoad } from "../ui";
@@ -46,6 +49,11 @@ function Security() {
   const t = useT();
   const q = useLoad(() => get<{ firewall: string; stealth: string; ssh: { password_auth: string; root_login: string; kbd_interactive: string }; ports: Port[] }>("/api/sys/security"));
   const d = q.data;
+  const [prefill, setPrefill] = useState<number | null>(null);
+  const fwq = useLoad(() => get<FwStatus>("/api/firewall"));
+  const fwst = fwq.data;
+  const ruled = new Set((fwst?.ports ?? []).map((r) => r.port));
+  const canBlock = (port: number) => !!fwst && fwst.helper.reachable && !ruled.has(port) && protectedReason(port, "tailnet", fwst) === "";
   const fwOn = !!d && /enabled/i.test(d.firewall);
   const sshOk = !!d && d.ssh.password_auth === "no" && !["yes"].includes(d.ssh.root_login);
   return (
@@ -61,12 +69,13 @@ function Security() {
             </ul>
             <p className="small muted">{t("system.sec.note1")} <span className="mono">sudo</span>{t("system.sec.note2")} {sshOk ? "" : t("system.sec.check")}</p>
           </Card>
+          <FirewallSection prefill={prefill} onPrefillUsed={() => setPrefill(null)} onChanged={() => void fwq.reload()} />
           <Card title={t("system.sec.ports")}>
             <p className="small muted">{t("system.sec.portsHint")}</p>
             <div className="tbl-wrap">
               <table className="tbl">
                 <caption className="sr">{t("system.sec.caption")}</caption>
-                <thead><tr><th scope="col">{t("apps.col.port")}</th><th scope="col">{t("system.address")}</th><th scope="col">{t("system.tab.proc")}</th><th scope="col">{t("apps.col.status")}</th></tr></thead>
+                <thead><tr><th scope="col">{t("apps.col.port")}</th><th scope="col">{t("system.address")}</th><th scope="col">{t("system.tab.proc")}</th><th scope="col">{t("apps.col.status")}</th><th scope="col"><span className="sr">{t("system.action")}</span></th></tr></thead>
                 <tbody>
                   {d.ports.map((p, i) => (
                     <tr key={i}>
@@ -74,6 +83,13 @@ function Security() {
                       <td className="mono">{p.addr}</td>
                       <td>{p.proc}</td>
                       <td><Chip tone={p.exposed ? "warn" : "ok"}>{p.exposed ? t("system.sec.open") : t("system.sec.local")}</Chip></td>
+                      <td className="cell-end">
+                        {p.exposed && canBlock(p.port) && (
+                          <button type="button" className="btn" aria-label={t("fw.rowBlockAria", { port: p.port })} onClick={() => setPrefill(p.port)}>
+                            {t("fw.rowBlock")}
+                          </button>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -156,6 +172,7 @@ function SpaceMemory() {
     <div className="stack">
       <CleanSection />
       <MemSection />
+      <VolumesCard />
       <Disk />
     </div>
   );

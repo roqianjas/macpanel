@@ -17,6 +17,11 @@ func SysDisk(a *core.App, w http.ResponseWriter, r *http.Request, _ *store.Sessi
 	core.LabJSON(a, w, []string{"sys", "disk"}, 120e9, "gagal menghitung pemakaian disk")
 }
 
+// SysVolumes: semua disk/volume yang terpasang (internal, eksternal, jaringan).
+func SysVolumes(a *core.App, w http.ResponseWriter, r *http.Request, _ *store.Session) {
+	core.LabJSON(a, w, []string{"sys", "volumes"}, 30e9, "gagal membaca daftar disk")
+}
+
 func SysSecurity(a *core.App, w http.ResponseWriter, r *http.Request, _ *store.Session) {
 	core.LabJSON(a, w, []string{"sys", "security"}, 30e9, "gagal membaca status keamanan")
 }

@@ -1,0 +1,50 @@
+import { HardDrive, Usb } from "lucide-react";
+import { get } from "../../api";
+import { useT } from "../../i18n";
+import { fmtBytes } from "../../lib";
+import { Card, Chip, State, useLoad } from "../../ui";
+import { KIND_KEY, fullness, usedPct, type Volume } from "./model";
+
+/** Semua disk yang terpasang (internal dan eksternal), dibaca dari mount; hanya baca. */
+export default function VolumesCard() {
+  const t = useT();
+  const q = useLoad(() => get<{ volumes: Volume[] }>("/api/sys/volumes"));
+  const vols = q.data?.volumes ?? [];
+  return (
+    <Card title={t("vol.title")} action={<button className="btn" onClick={q.reload}>{t("vol.refresh")}</button>}>
+      <State loading={q.loading && !q.data} error={q.error} onRetry={q.reload}>
+        {q.data && (
+          <div className="stack">
+            <p className="small muted">{t("vol.intro", { n: vols.length })}</p>
+            <ul className="stack vol-list">
+              {vols.map((v) => {
+                const pct = usedPct(v);
+                const tone = fullness(pct);
+                const Icon = v.kind === "external" ? Usb : HardDrive;
+                return (
+                  <li key={v.mount} className="vol">
+                    <div className="row vol-head">
+                      <Icon size={18} className="icon" aria-hidden="true" />
+                      <strong>{v.name}</strong>
+                      <Chip tone="mute">{t(KIND_KEY[v.kind])}</Chip>
+                      {v.ssd !== null && <Chip tone="mute">{v.ssd ? "SSD" : "HDD"}</Chip>}
+                      {v.readonly && <Chip tone="warn">{t("vol.readonly")}</Chip>}
+                      <Chip tone={tone}>{tone === "ok" ? t("vol.ok") : tone === "warn" ? t("vol.nearFull") : t("vol.full")}</Chip>
+                    </div>
+                    <div className="vol-meter" role="img" aria-label={t("vol.aria", { name: v.name, pct, free: fmtBytes(v.free) })}>
+                      <span className={`vol-fill vol-${tone}`} style={{ width: `${Math.max(pct, 1)}%` }} />
+                    </div>
+                    <p className="small muted">
+                      {t("vol.detail", { used: fmtBytes(v.used), total: fmtBytes(v.total), free: fmtBytes(v.free), pct })}
+                    </p>
+                    <p className="small muted mono">{v.mount} · {v.fs}{v.bus ? ` · ${v.bus}` : ""}</p>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
+      </State>
+    </Card>
+  );
+}

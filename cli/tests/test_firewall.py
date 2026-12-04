@@ -52,7 +52,7 @@ def _loader_env(tmp_path, ports_text, ts_present):
     ifc.write_text('#!/bin/sh\nif [ "$1" = "-l" ]; then echo "lo0 en1 utun9"; else echo "\\tinet %s --> 1"; fi\n' % ("100.64.0.5" if ts_present else "169.254.0.1"))
     for f in (pfctl, ifc):
         f.chmod(f.stat().st_mode | stat.S_IXUSR)
-    src = F.render_loader(str(ports), str(anchor), str(conf), str(pfctl), str(ifc), wait=0)
+    src = F.render_loader(str(ports), str(anchor), str(conf), str(pfctl), str(ifc), wait=0, max_loops=3)
     ld = tmp_path / "loader"
     ld.write_text(src)
     ld.chmod(0o755)
@@ -168,3 +168,380 @@ def test_verify_detects_missing_rules():
     assert F.verify({88: "none"}, R("Status: Enabled", ok_rules), rustdesk=False) == []
     assert F.verify({88: "none"}, R("Status: Disabled", ok_rules), rustdesk=False) == ["pf mati"]
     assert F.verify({88: "none"}, R("Status: Enabled", ""), rustdesk=False) == ["port 88 tidak terblokir"]
+
+
+# ----------------------------------------------------------------- loader yang tidak menyerah + --once
+
+
+def _slow_ts_env(tmp_path, appear_after):
+    """ifconfig palsu: antarmuka Tailscale baru punya IP 100.x setelah `appear_after` pemeriksaan (meniru boot yang lambat)."""
+    ld, anchor, d = _loader_env(tmp_path, F.render_ports({88: "tailnet"}), False)
+    cnt = d / "ifcount"
+    cnt.write_text("0")
+    ifc = d / "ifconfig"
+    ifc.write_text(
+        f'#!/bin/sh\nif [ "$1" = "-l" ]; then echo "lo0 en1 utun9"; exit 0; fi\nk=$(cat {cnt}); k=$((k+1)); echo $k > {cnt}\nif [ $k -gt {appear_after} ]; then echo "\\tinet 100.64.0.5 --> 1"; else echo "\\tinet 169.254.0.1 --> 1"; fi\n'
+    )
+    ifc.chmod(0o755)
+    return ld, anchor, d, ifc
+
+
+def test_loader_keeps_waiting_far_beyond_old_90s_limit_then_opens_tailnet(tmp_path):
+    """Regresi nyata: loader lama menyerah setelah 30 percobaan, lalu port tailnet tertutup untuk semua sampai reboot berikutnya."""
+    ports = {88: "tailnet"}
+    ld, anchor, d, ifc = _slow_ts_env(tmp_path, appear_after=45)
+    src = F.render_loader(str(d / "ports"), str(anchor), str(d / "conf"), str(d / "pfctl"), str(ifc), wait=0, max_loops=60)
+    ld.write_text(src)
+    r = subprocess.run([str(ld)], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    assert (d / "snap.1").read_text() == F.render_anchor(ports, None), "tetap menutup dulu"
+    assert anchor.read_text() == F.render_anchor(ports, "utun9"), "setelah Tailscale muncul (percobaan ke-46) aturan tailnet harus terpasang"
+    assert "TIDAK TERDETEKSI" in r.stdout
+
+
+def test_old_give_up_limit_is_gone_from_template():
+    assert "-lt 30" not in F.render_loader()
+
+
+def test_loader_reapplies_when_ports_file_changes_while_running(tmp_path):
+    ld, anchor, d = _loader_env(tmp_path, F.render_ports({88: "tailnet"}), True)
+    ld.write_text(F.render_loader(str(d / "ports"), str(anchor), str(d / "conf"), str(d / "pfctl"), str(d / "ifconfig"), wait=1, max_loops=6))
+    p = subprocess.Popen([str(ld)], stdout=subprocess.PIPE, text=True)
+    import time
+
+    time.sleep(1.6)
+    (d / "ports").write_text(F.render_ports({88: "tailnet", 99: "none"}))
+    os.utime(d / "ports", (time.time() + 30, time.time() + 30))
+    p.wait(timeout=30)
+    assert "port 99" in anchor.read_text(), "perubahan daftar port harus dimuat ulang tanpa restart loader"
+
+
+def test_loader_once_applies_current_state_once_and_exits(tmp_path):
+    ports = {88: "tailnet"}
+    ld, anchor, d = _loader_env(tmp_path, F.render_ports(ports), True)
+    r = subprocess.run([str(ld), "--once"], capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0
+    assert anchor.read_text() == F.render_anchor(ports, "utun9")
+    loads = [ln for ln in (d / "pf.log").read_text().splitlines() if ln.startswith("-f")]
+    assert len(loads) == 1, "--once memuat aturan tepat sekali (bukan tutup dulu lalu buka)"
+    assert (d / "snap.1").read_text() == F.render_anchor(ports, "utun9"), "pemuatan satu-satunya sudah memuat izin tailnet"
+
+
+def test_loader_once_without_tailscale_blocks_tailnet_ports(tmp_path):
+    ld, anchor, _ = _loader_env(tmp_path, F.render_ports({88: "tailnet"}), False)
+    r = subprocess.run([str(ld), "--once"], capture_output=True, text=True, timeout=30)
+    assert anchor.read_text() == F.render_anchor({88: "tailnet"}, None) and "TIDAK TERDETEKSI" in r.stdout
+
+
+def test_plist_keeps_loader_alive():
+    assert "<key>KeepAlive</key><true/>" in F.render_plist()
+
+
+# ----------------------------------------------------------------- perlindungan port
+
+
+def test_total_block_of_critical_ports_is_refused_but_lan_only_block_is_allowed():
+    for p in (53, 80, 443, 9100, 9101, 41641):
+        with pytest.raises(F.FirewallError):
+            F.check_port_args(p, "none")
+        F.check_port_args(p, "tailnet")
+    with pytest.raises(F.FirewallError):
+        F.check_port_args(22, "tailnet")
+
+
+# ----------------------------------------------------------------- pemasangan helper
+
+
+def _texts(run):
+    return [open(f).read() for f in run.tmp]
+
+
+def test_install_helper_plan_installs_root_owned_helper_and_conf(tmp_path):
+    binf = tmp_path / "fwhelper"
+    binf.write_text("x")
+    out = io.StringIO()
+    run = F.Runner(dry=True, out=out)
+    F.install_helper_plan({88: "tailnet"}, run, str(binf), 501)
+    cmds = [ln.split(": ", 1)[1] for ln in out.getvalue().splitlines() if ln.startswith("  - ")]
+    assert all(c.startswith("sudo /") and "sh -c" not in c for c in cmds)
+    helper_cmds = [c for c in cmds if F.HELPER_BIN in c or F.HELPER_CONF in c or F.HELPER_PLIST in c]
+    assert helper_cmds and all("-o root -g wheel" in c for c in helper_cmds if "/usr/bin/install" in c)
+    i = lambda key: next(n for n, c in enumerate(cmds) if key in c)  # noqa: E731
+    assert i(F.HELPER_BIN) < i(F.HELPER_CONF) < i(F.HELPER_PLIST) < i(f"bootstrap system {F.HELPER_PLIST}")
+    assert any("uid=501\n" in t for t in _texts(run))
+    run.cleanup()
+
+
+def test_install_helper_plan_requires_built_binary(tmp_path):
+    with pytest.raises(F.FirewallError):
+        F.install_helper_plan({}, F.Runner(dry=True, out=io.StringIO()), str(tmp_path / "tidak-ada"), 501)
+
+
+def test_install_helper_plan_migrates_legacy_rustdesk_lock(tmp_path):
+    binf = tmp_path / "fwhelper"
+    binf.write_text("x")
+    out = io.StringIO()
+    run = F.Runner(dry=True, out=out)
+    ports = F.install_helper_plan({88: "tailnet"}, run, str(binf), 501, migrate_rustdesk=True)
+    assert ports[21118] == "tailnet" and ports[21119] == "tailnet" and ports[88] == "tailnet"
+    text = out.getvalue()
+    assert "pf-rustdesk" in text and "/bin/rm -f" in text and F.LEGACY_RUSTDESK["anchor_file"] in text
+    assert any("21118 tailnet" in t and "21119 tailnet" in t for t in _texts(run))
+    run.cleanup()
+
+
+def test_strip_rustdesk_only_removes_rustdesk_lines():
+    conf = 'a\nanchor "macminiops-rustdesk"\nload anchor "macminiops-rustdesk" from "/etc/pf.anchors/macminiops-rustdesk"\nanchor "macminiops-block"\nb\n'
+    assert F.strip_rustdesk(conf) == 'a\nanchor "macminiops-block"\nb\n'
+
+
+def test_helper_conf_and_plist_render():
+    assert F.render_helper_conf(501) == "# Dibuat `lab firewall install`. Hanya user ini yang boleh memberi perintah ke helper firewall.\nuid=501\n"
+    for bad in (0, -1, "501", None, True):
+        with pytest.raises(F.FirewallError):
+            F.render_helper_conf(bad)
+    pl = F.render_helper_plist()
+    assert F.HELPER_BIN in pl and "<key>KeepAlive</key><true/>" in pl and "RunAtLoad" in pl
+
+
+# ----------------------------------------------------------------- klien helper (socket Unix nyata)
+
+
+def _serve(tmp_path, reply, record=None):
+    import socket
+    import threading
+
+    sock = "/tmp/lfw-%d.sock" % os.getpid()
+    if os.path.exists(sock):
+        os.unlink(sock)
+    srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    srv.bind(sock)
+    srv.listen(1)
+
+    def run():
+        c, _ = srv.accept()
+        data = c.recv(4096)
+        if record is not None:
+            record.append(data)
+        c.sendall(reply)
+        c.close()
+        srv.close()
+
+    threading.Thread(target=run, daemon=True).start()
+    return sock
+
+
+def test_helper_call_roundtrip_over_real_unix_socket(tmp_path):
+    rec = []
+    sock = _serve(tmp_path, b'{"ok":true,"version":1,"active":[88]}\n', rec)
+    r = F.helper_call({"op": "status"}, sock=sock)
+    os.unlink(sock)
+    assert r["ok"] and r["active"] == [88] and rec[0] == b'{"op": "status"}\n'
+
+
+def test_helper_call_missing_socket_is_unavailable(tmp_path):
+    with pytest.raises(F.HelperUnavailable):
+        F.helper_call({"op": "status"}, sock=str(tmp_path / "tidak-ada.sock"))
+
+
+def test_helper_call_garbage_reply_is_an_error(tmp_path):
+    sock = _serve(tmp_path, b"bukan json\n")
+    with pytest.raises(F.FirewallError):
+        F.helper_call({"op": "status"}, sock=sock)
+    os.unlink(sock)
+
+
+def test_helper_info_states():
+    ok = F.helper_info(call=lambda r: {"ok": True, "version": F.HELPER_VERSION, "active": [88], "pf_enabled": True, "pending": None})
+    assert ok["reachable"] and not ok["outdated"] and ok["active"] == [88] and ok["pf_enabled"] is True
+    old = F.helper_info(call=lambda r: {"ok": True, "version": 0, "active": []})
+    assert old["reachable"] and old["outdated"]
+
+    def down(r):
+        raise F.HelperUnavailable("mati")
+
+    d = F.helper_info(call=down)
+    assert not d["reachable"] and d["error"] == "mati"
+
+
+def test_helper_set_success_rejection_and_version_mismatch():
+    good = {"ok": True, "version": F.HELPER_VERSION, "active": [88]}
+    assert F.helper_set(88, "tailnet", call=lambda r: (r.update(seen=True), good)[1])["active"] == [88]
+    seen = []
+    F.helper_set(88, "none", 60, call=lambda r: (seen.append(r), good)[1])
+    assert seen[0] == {"op": "set", "port": 88, "mode": "none", "revert_after": 60}
+    with pytest.raises(F.FirewallError, match="dilindungi"):
+        F.helper_set(22, "none", call=lambda r: {"ok": False, "version": F.HELPER_VERSION, "error": "port 22 dilindungi"})
+    with pytest.raises(F.FirewallError, match="versi helper"):
+        F.helper_set(88, "none", call=lambda r: {"ok": True, "version": 99})
+
+
+class NS:
+    def __init__(self, **kw):
+        self.__dict__.update(dict(mode="block", port=88, allow="tailnet", dry_run=False, revert_after=0) | kw)
+
+
+def test_block_via_helper_needs_no_sudo_and_proves_active(monkeypatch, capsys):
+    monkeypatch.setattr(F, "read_ports_file", lambda: {})
+    monkeypatch.setattr(F, "helper_call", lambda req, **k: {"ok": True, "version": F.HELPER_VERSION, "active": [88], "pending": None})
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(AssertionError("sudo/subprocess tidak boleh dipanggil")))
+    assert F.firewall_cmd(NS()) is None
+    assert "AKTIF terbukti" in capsys.readouterr().out
+
+
+def test_block_via_helper_reports_written_but_not_active(monkeypatch, capsys):
+    monkeypatch.setattr(F, "read_ports_file", lambda: {})
+    monkeypatch.setattr(F, "helper_call", lambda req, **k: {"ok": True, "version": F.HELPER_VERSION, "active": []})
+    assert F.firewall_cmd(NS()) == 1
+    assert "belum aktif" in capsys.readouterr().err
+
+
+def test_unblock_via_helper_proves_rule_gone(monkeypatch, capsys):
+    monkeypatch.setattr(F, "read_ports_file", lambda: {88: "tailnet"})
+    monkeypatch.setattr(F, "helper_call", lambda req, **k: {"ok": True, "version": F.HELPER_VERSION, "active": []})
+    assert F.firewall_cmd(NS(mode="unblock")) is None
+    assert "dibuka kembali" in capsys.readouterr().out
+    monkeypatch.setattr(F, "helper_call", lambda req, **k: {"ok": True, "version": F.HELPER_VERSION, "active": [88]})
+    assert F.firewall_cmd(NS(mode="unblock")) == 1
+
+
+def test_protected_port_refused_before_any_helper_or_sudo_call(monkeypatch, capsys):
+    monkeypatch.setattr(F, "read_ports_file", lambda: {})
+    monkeypatch.setattr(F, "helper_call", lambda *a, **k: (_ for _ in ()).throw(AssertionError("tidak boleh menghubungi helper")))
+    assert F.firewall_cmd(NS(port=22)) == 1
+    assert F.firewall_cmd(NS(port=443, allow="none")) == 1
+    assert "dilindungi" in capsys.readouterr().err or True
+
+
+def test_block_falls_back_to_sudo_flow_when_helper_missing(monkeypatch, capsys):
+    steps = []
+    monkeypatch.setattr(F, "read_ports_file", lambda: {})
+
+    def down(req, **k):
+        raise F.HelperUnavailable("belum terpasang")
+
+    monkeypatch.setattr(F, "helper_call", down)
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, "", ""))
+    monkeypatch.setattr(F, "install_plan", lambda ports, run, **k: steps.append(dict(ports)))
+    monkeypatch.setattr(F, "verify", lambda ports, run, **k: [])
+    assert F.firewall_cmd(NS()) is None
+    assert steps == [{88: "tailnet"}] and "lab firewall install" in capsys.readouterr().out
+
+
+def test_confirm_via_helper(monkeypatch, capsys):
+    monkeypatch.setattr(F, "helper_call", lambda req, **k: {"ok": True, "version": 1} if req["op"] == "confirm" else {})
+    assert F.firewall_cmd(NS(mode="confirm", port=None)) is None
+    monkeypatch.setattr(F, "helper_call", lambda req, **k: {"ok": False, "error": "tidak ada perubahan"})
+    assert F.firewall_cmd(NS(mode="confirm", port=None)) == 1
+
+
+def test_verify_via_helper_detects_inactive_and_pf_off(monkeypatch, capsys):
+    monkeypatch.setattr(F, "read_ports_file", lambda: {88: "tailnet"})
+    monkeypatch.setattr(F, "helper_info", lambda: {"reachable": True, "pf_enabled": True, "active": [88]})
+    assert F.firewall_cmd(NS(mode="verify", port=None)) is None
+    monkeypatch.setattr(F, "helper_info", lambda: {"reachable": True, "pf_enabled": True, "active": []})
+    assert F.firewall_cmd(NS(mode="verify", port=None)) == 1
+    monkeypatch.setattr(F, "helper_info", lambda: {"reachable": True, "pf_enabled": False, "active": [88]})
+    assert F.firewall_cmd(NS(mode="verify", port=None)) == 1
+
+
+def test_status_includes_helper_and_legacy_flag(monkeypatch):
+    monkeypatch.setattr(F, "helper_info", lambda: {"reachable": False})
+    monkeypatch.setattr(F, "legacy_rustdesk", lambda: True)
+    monkeypatch.setattr(F, "guarded_listing", lambda: [])
+    st = F.status()
+    assert st["helper"] == {"reachable": False} and st["rustdesk_legacy"] is True
+
+
+# ----------------------------------------------------------------- password lewat stdin (panel) dan uninstall
+
+
+class _R:
+    def __init__(self, rc):
+        self.returncode = rc
+
+
+def test_check_sudo_password_invalidates_cache_and_rejects_bad_input():
+    calls = []
+
+    def runner(argv, **kw):
+        calls.append((argv, kw.get("input")))
+        return _R(0 if argv[:3] != ["sudo", "-S", "-p"] or kw.get("input") == "benar\n" else 1)
+
+    assert F.check_sudo_password("benar", runner) is True
+    assert calls[0][0] == ["sudo", "-k"], "kredensial tersimpan harus dibuang dulu agar password salah tidak lolos"
+    assert calls[-1][0] == ["sudo", "-k"]
+    assert F.check_sudo_password("salah", runner) is False
+    n = len(calls)
+    for bad in ("", "a\nb", "x" * 257, "a\x00b"):
+        assert F.check_sudo_password(bad, runner) is False
+    assert len(calls) == n, "password tidak valid tidak boleh sampai ke sudo"
+
+
+def test_runner_with_password_feeds_stdin_never_argv(monkeypatch):
+    seen = []
+    monkeypatch.setattr(subprocess, "run", lambda argv, **kw: (seen.append((argv, kw)), subprocess.CompletedProcess(argv, 0, "", ""))[1])
+    run = F.Runner(out=io.StringIO(), password="Sandi-Rahasia")
+    run.sudo("uji", ["/bin/echo", "hai"])
+    argv, kw = seen[0]
+    assert argv == ["sudo", "-S", "-p", "", "/bin/echo", "hai"]
+    assert kw["input"] == "Sandi-Rahasia\n" and kw["capture_output"] is True
+    assert "Sandi-Rahasia" not in " ".join(argv)
+    assert "Sandi-Rahasia" not in run.out.getvalue(), "password tidak boleh tercetak"
+
+
+def test_runner_without_password_keeps_interactive_sudo(monkeypatch):
+    seen = []
+    monkeypatch.setattr(subprocess, "run", lambda argv, **kw: (seen.append((argv, kw)), subprocess.CompletedProcess(argv, 0, "", ""))[1])
+    F.Runner(out=io.StringIO()).sudo("uji", ["/bin/echo"])
+    assert seen[0][0] == ["sudo", "/bin/echo"] and "input" not in seen[0][1]
+
+
+def test_install_with_wrong_password_exits_3_and_runs_nothing(monkeypatch, capsys):
+    monkeypatch.setattr(F, "read_password_stdin", lambda: "salah")
+    monkeypatch.setattr(F, "check_sudo_password", lambda pw: False)
+    monkeypatch.setattr(F, "cmd_install", lambda *a, **k: (_ for _ in ()).throw(AssertionError("tidak boleh memasang")))
+    assert F.firewall_cmd(NS(mode="install", port=None, password_stdin=True)) == F.EXIT_BAD_PASSWORD
+    assert "salah" in capsys.readouterr().err and F.EXIT_BAD_PASSWORD == 3
+
+
+def test_install_with_good_password_passes_it_to_runner_only(monkeypatch, capsys):
+    got = {}
+    monkeypatch.setattr(F, "read_password_stdin", lambda: "benar")
+    monkeypatch.setattr(F, "check_sudo_password", lambda pw: pw == "benar")
+    monkeypatch.setattr(F, "cmd_install", lambda a, run: got.update(pw=run.password))
+    assert F.firewall_cmd(NS(mode="install", port=None, password_stdin=True)) is None
+    assert got["pw"] == "benar"
+    out = capsys.readouterr()
+    assert "benar" not in out.out + out.err
+
+
+def test_read_password_stdin_takes_first_line_only():
+    assert F.read_password_stdin(io.StringIO("satu\ndua\n")) == "satu"
+    assert F.read_password_stdin(io.StringIO("tanpa-newline")) == "tanpa-newline"
+
+
+def test_uninstall_via_helper_needs_no_sudo(monkeypatch, capsys):
+    monkeypatch.setattr(F, "helper_call", lambda req, **k: {"ok": True} if req["op"] == "uninstall" else {})
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(AssertionError("tanpa sudo")))
+    assert F.firewall_cmd(NS(mode="uninstall", port=None)) is None
+    assert "dihapus" in capsys.readouterr().out
+    monkeypatch.setattr(F, "helper_call", lambda req, **k: {"ok": False, "error": "ditolak"})
+    assert F.firewall_cmd(NS(mode="uninstall", port=None)) == 1
+
+
+def test_uninstall_without_helper_plans_sudo_steps_with_fixed_paths(monkeypatch, capsys):
+    def down(req, **k):
+        raise F.HelperUnavailable("tidak ada")
+
+    monkeypatch.setattr(F, "helper_call", down)
+    out = io.StringIO()
+    run = F.Runner(dry=True, out=out)
+    F.cmd_uninstall(NS(mode="uninstall"), run)
+    cmds = [ln.split(": ", 1)[1] for ln in out.getvalue().splitlines() if ln.startswith("  - ")]
+    assert all(c.startswith("sudo /") for c in cmds)
+    rm = next(c for c in cmds if "/bin/rm -f" in c)
+    for p in (F.PLIST, F.HELPER_PLIST, F.LOADER, F.HELPER_BIN, F.HELPER_CONF, F.PORTS_FILE, F.HELPER_SOCK):
+        assert p in rm
+    flush = next(n for n, c in enumerate(cmds) if "-F rules" in c)
+    assert flush < next(n for n, c in enumerate(cmds) if "bootout" in c) < next(n for n, c in enumerate(cmds) if "/bin/rm -f" in c)

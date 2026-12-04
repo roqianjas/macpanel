@@ -61,7 +61,9 @@ Kartu **Paparan layanan** di Pantau menjawab satu pertanyaan: adakah layanan di 
 - **Daftar izin**: layanan yang memang sengaja terbuka (misalnya nginx, yang menjawab tetapi menolak perangkat di luar tailnet) dicatat sebagai `proses:port`. Tombol "Tandai disengaja" menambahkan, "Cabut" menghapus. Ini hanya mengubah peringatan, tidak menutup port; untuk menutup, ikat layanannya ke 127.0.0.1. Hanya admin yang dapat mengubah, dan setiap perubahan tercatat di Aktivitas.
 - **Batas yang perlu diketahui**: nama proses hanya terlihat untuk layanan milik pengguna ini. Layanan milik sistem (misalnya SSH dan Screen Sharing) ditemukan dari sambungan ke port 1 sampai 1024 serta beberapa port penting, dan ditampilkan sebagai "Proses tidak terlihat" dengan tebakan nama dari nomor port. Port di atas 1024 milik sistem tidak ditemukan. Pemeriksaan ini mengirim sambungan singkat ke port-port itu setiap 5 menit, yang dapat tercatat di log layanan terkait.
 - Dari terminal: `lab sys exposure` menampilkan hasil mentah (JSON).
-- **Menutup port dari LAN**: tombol "Cara menutup" pada baris yang perlu perhatian menampilkan perintah `lab firewall block <port>` yang siap disalin. Panel sengaja tidak menjalankannya, karena mengubah firewall butuh hak root; Anda menjalankannya di terminal (perintahnya meminta password `sudo`).
+- **Menutup port dari LAN**: kartu "Aturan firewall (pf)" di tab Keamanan memblokir atau mengizinkan port langsung dari panel (perlu verifikasi ulang kata sandi). Tombol "Blokir dari LAN" pada baris port mengisi formulirnya. Panel tidak memegang hak root: ia memakai helper kecil yang dipasang sekali, dari kartu itu (isi password login Mac; dipakai sekali untuk pemasangan, tidak disimpan atau dicatat) atau lewat `lab firewall install` di terminal. Tombol "Hapus helper dan semua aturan" melepasnya kembali tanpa password.
+- **Status aturan**: "Aktif" berarti helper root membuktikan aturan itu termuat di kernel; "Tertulis, belum aktif" berarti ada di daftar tetapi belum berlaku. Bukti akhir tetap uji dari perangkat lain di LAN yang sama.
+- **Disk terpasang**: tab Ruang dan memori menampilkan semua disk yang terpasang (internal, eksternal, jaringan) dengan pemakaian, SSD/HDD, dan status hampir penuh. Volume sistem macOS disembunyikan. Dari terminal: `lab sys volumes`.
 - **"Dijaga pf"**: port yang dicakup aturan blokir di anchor `macminiops-*` ditandai ini. Itu bukti aturan *tertulis*, bukan *aktif*; uji sambung dari mesin sendiri lewat loopback dan tidak bisa membuktikannya. Pastikan dengan `lab firewall verify`.
 
 Panel menandai disk hampir penuh, memori tinggi, layanan mati, situs yang menjawab error, sertifikat yang akan kedaluwarsa, dan backup yang sudah lama. Dari perangkat keras: suhu CPU atau GPU 85 (perhatian) dan 95 (penting), suhu SSD 70 dan 80, macOS membatasi kecepatan CPU, tekanan memori 80 dan 90 persen, swap di atas 2 GB, SMART bermasalah, disk diperkirakan penuh dalam 14 hari (perhatian) atau 3 hari (penting), serta pemantauan perangkat keras yang berhenti. Dari konektivitas: Tailscale berhenti atau tidak online selama 2 menit (penting), internet terputus 3 menit, internet lambat (rata-rata di atas 300 ms), DNS lokal gagal 2 menit, dan pemantauan konektivitas yang berhenti.
@@ -75,7 +77,7 @@ Panel menandai disk hampir penuh, memori tinggi, layanan mati, situs yang menjaw
 | DNS | Status dnsmasq dan resolusi tiap situs (hanya baca) |
 | Docker | Status Docker bila terpasang (hanya baca) |
 
-Perubahan yang membutuhkan `sudo` (firewall, DNS sistem, sharing) tidak dilakukan panel. Panel hanya menampilkan perintahnya.
+Perubahan firewall dilakukan lewat helper yang dipasang sekali (lihat di atas). DNS sistem dan sharing tetap membutuhkan `sudo` dan tidak dilakukan panel; panel hanya menampilkan perintahnya.
 
 ## Pembaruan
 Menu **Pembaruan** menampilkan semua yang bisa diperbarui, dipisah menjadi tab menurut jenisnya:

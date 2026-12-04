@@ -78,6 +78,7 @@ secrets:
 
 build: ui-build
 	$(GO) build -o panel $(PKG)
+	$(GO) build -o fwhelper ./cmd/fwhelper
 
 deploy: build
 	@bash scripts/guide.sh install
