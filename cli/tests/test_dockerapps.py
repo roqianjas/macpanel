@@ -395,3 +395,9 @@ def test_delete_re_checks_folder_even_if_app_dir_is_fooled(w, tmp_path, monkeypa
     with pytest.raises(SystemExit):
         da.remove(args(delete_data=True, yes=True), log=lambda m: None)
     assert (outside / "penting").exists()
+
+
+def test_install_always_rebuilds_the_image_so_recorded_version_matches_what_runs(w):
+    da.install(args(), log=lambda m: None)
+    ups = [x for x in w.log if x[0] == "dk" and "up" in x]
+    assert ups and all("--build" in x for x in ups), "tanpa --build image lama dipakai ulang walau versi kode berganti"

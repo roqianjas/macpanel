@@ -176,7 +176,9 @@ def compose_up(d, log=print):
     if errs:
         die("ditolak oleh kebijakan keamanan: " + "; ".join(errs))
     for i in range(1, RETRIES + 1):
-        if dkr.dk(*compose_base(d, f), "up", "-d", "--remove-orphans", stream=True) == 0:
+        # --build wajib: tanpa ini compose memakai ulang image lama walau kode sudah berganti versi, sehingga versi yang
+        # tercatat tidak sama dengan yang berjalan. Bila kode tidak berubah, lapisan cache membuatnya cepat.
+        if dkr.dk(*compose_base(d, f), "up", "-d", "--build", "--remove-orphans", stream=True) == 0:
             return
         log(f"percobaan {i}/{RETRIES} gagal (biasanya jaringan memutus unduhan); lapisan yang sudah jadi tersimpan")
         time.sleep(5)
