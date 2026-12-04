@@ -151,3 +151,15 @@ def test_scan_rows_report_running_processes(monkeypatch, tmp_path):
     assert rows["chrome-cache"]["busy"] == ["Google Chrome"]
     assert rows["go"]["busy"] == []
     assert "busy" not in rows["v"]
+
+
+def test_installed_apps_skips_malformed_info_plist(tmp_path):
+    """Info.plist rusak melempar ExpatError (bukan ValueError); sebelumnya itu menggagalkan seluruh pemindaian pembersih disk."""
+    import plistlib
+
+    apps = tmp_path / "Applications"
+    for name, data in (("Rusak.app", b"<?xml version='1.0'?><plist><dict><key>CFBundleIdentifier</key>\n\n<<<tidak valid"), ("Baik.app", plistlib.dumps({"CFBundleIdentifier": "com.contoh.Baik"}))):
+        (apps / name / "Contents").mkdir(parents=True)
+        (apps / name / "Contents/Info.plist").write_bytes(data)
+    out = cleandetect.installed_apps(tmp_path, dirs=[str(apps)])
+    assert "com.contoh.baik" in out and len(out) == 1

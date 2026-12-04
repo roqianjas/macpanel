@@ -16,6 +16,7 @@ import re
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from xml.parsers.expat import ExpatError
 
 NAME_OK = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,89}$")
 ROOTS = {"lc": "Library/Caches", "xc": ".cache"}
@@ -36,8 +37,8 @@ def installed_apps(home, dirs=None):
         for app in apps:
             try:
                 info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
-            except (OSError, ValueError, plistlib.InvalidFileException):
-                continue
+            except (OSError, ValueError, plistlib.InvalidFileException, ExpatError):
+                continue  # Info.plist rusak (mis. app game port iOS): lewati, jangan menggagalkan seluruh pemindaian
             bid = str(info.get("CFBundleIdentifier") or "").lower()
             if bid:
                 out[bid] = str(info.get("CFBundleName") or app.stem)
