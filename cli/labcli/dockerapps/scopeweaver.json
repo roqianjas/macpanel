@@ -1,0 +1,28 @@
+{
+  "id": "scopeweaver",
+  "name": "ScopeWeaver",
+  "desc": "Konsol eksplorasi keamanan multi-agen (Go, Next.js, PostgreSQL). Hanya untuk menguji sistem milik sendiri atau yang Anda punya izin tertulis.",
+  "repo": "https://github.com/cskwork/scopeweaver.git",
+  "branch": "main",
+  "tag_re": "^v[0-9]+\\.[0-9]+\\.[0-9]+$",
+  "dir": "scopeweaver",
+  "site": "scopeweaver",
+  "port": 8787,
+  "min_free_gb": 8,
+  "patches": [
+    {"file": "docker-compose.yml", "from": "- \"8787:8787\"", "to": "- \"127.0.0.1:8787:8787\"", "why": "upstream membuka port ke semua antarmuka; kebijakan panel menolaknya"},
+    {"file": "Dockerfile", "from": "RUN npm ci\n", "to": "RUN npm ci --maxsockets=2 --fetch-retries=6 --fetch-retry-mintimeout=3000 --fetch-retry-maxtimeout=60000\n", "why": "jaringan sering memutus unduhan npm"}
+  ],
+  "env": [
+    "POSTGRES_USER=scopeweaver",
+    "POSTGRES_DB=scopeweaver",
+    "POSTGRES_PASSWORD={random}",
+    "SCOPEWEAVER_LANGUAGE=en",
+    "# LLM lewat 9Router di Mac ini (host.docker.internal = Mac dari dalam container)",
+    "SCOPEWEAVER_LLM_PROVIDER=openai",
+    "SCOPEWEAVER_LLM_BASE_URL=http://host.docker.internal:20128/v1",
+    "SCOPEWEAVER_LLM_MODEL=ag-gemini-latest",
+    "# Isi sendiri dengan API key dari dashboard 9Router (jangan kirim lewat chat), lalu: lab docker compose up scopeweaver",
+    "OPENAI_API_KEY="
+  ]
+}

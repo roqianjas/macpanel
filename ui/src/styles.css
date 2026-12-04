@@ -648,3 +648,15 @@ textarea.mono { width: 100%; }
 .ver-pick { display: flex; align-items: center; gap: var(--s3); min-width: 0; }
 .ver-pick input { margin: 0; }
 .ver-row { min-height: 44px; }
+
+/* Halaman Docker: tabel container */
+.ctr-name { overflow-wrap: anywhere; }
+.port-line { display: block; overflow-wrap: anywhere; }
+.port-line + .port-line { margin-top: 2px; }
+.ctr-sub { display: block; margin-top: 4px; overflow-wrap: anywhere; }
+.docker-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s2); }
+.docker-actions .btn { justify-content: center; }
+.docker-table thead th:last-child { width: auto; min-width: 232px; }
+.docker-table td.cell-end { white-space: normal; min-width: 232px; width: auto; }
+@media (max-width: 760px) { .docker-actions { grid-template-columns: repeat(2, minmax(0, max-content)); } }
+.ver-list { max-height: 300px; overflow-y: auto; border: 1px solid var(--line-soft); border-radius: var(--r-ctl); padding: 0 var(--s3); }

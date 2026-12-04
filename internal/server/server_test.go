@@ -554,6 +554,107 @@ func TestInstallAppKinds(t *testing.T) {
 	}
 }
 
+const fakeDockerApps = `case "$1 $2 $3" in
+"docker app list") printf '{"apps":[{"id":"scopeweaver","name":"ScopeWeaver","desc":"d","state":"running","ref":"v0.9.6","site":"scopeweaver.lab","containers":2,"running":2,"data_kept":false},{"id":"../x","name":"x","desc":"","state":"running","ref":"","site":"","containers":0,"running":0,"data_kept":false},{"id":"evil","name":"x","desc":"","state":"weird","ref":"","site":"","containers":0,"running":0,"data_kept":false},{"id":"badsite","name":"x","desc":"","state":"stopped","ref":"a b;id","site":"x;id","containers":-3,"running":9,"data_kept":false},{"id":"okapp","name":"ok","desc":"","state":"removed","ref":"","site":"","containers":-1,"running":-1,"data_kept":true}]}';;
+"docker app versions") printf '{"refs":[{"ref":"v0.9.6","kind":"tag"},{"ref":"a b","kind":"tag"},{"ref":"main","kind":"branch"},{"ref":"v1","kind":"evil"},{"ref":"--upload-pack=x y","kind":"tag"}],"current":"x;id"}';;
+*) echo "ok $1 $2";;
+esac`
+
+func TestDockerAppsCatalog(t *testing.T) {
+	o := testenv.NewOpsEnv(t, fakeDockerApps)
+	w := o.Do("GET", "/api/docker/apps", "", o.Cookie, "", nil)
+	if w.Code != 200 {
+		t.Fatalf("list: %d %s", w.Code, w.Body.String())
+	}
+	b := w.Body.String()
+	for _, bad := range []string{"../x", `"evil"`, "weird", "x;id", "a b;id"} {
+		if strings.Contains(b, bad) {
+			t.Errorf("nilai tak sah dari lab lolos ke klien: %q di %s", bad, b)
+		}
+	}
+	for _, good := range []string{`"scopeweaver"`, `"v0.9.6"`, `"okapp"`, `"badsite"`} {
+		if !strings.Contains(b, good) {
+			t.Errorf("seharusnya ada %s: %s", good, b)
+		}
+	}
+	if strings.Contains(b, `"containers":-`) || strings.Contains(b, `"running":9`) {
+		t.Errorf("hitungan negatif harus dinolkan: %s", b)
+	}
+	w = o.Do("GET", "/api/docker/apps/scopeweaver/versions", "", o.Cookie, "", nil)
+	vb := w.Body.String()
+	if w.Code != 200 || !strings.Contains(vb, `"v0.9.6"`) || !strings.Contains(vb, `"main"`) {
+		t.Fatalf("versions: %d %s", w.Code, vb)
+	}
+	for _, bad := range []string{"a b", "evil", "upload-pack", "x;id"} {
+		if strings.Contains(vb, bad) {
+			t.Errorf("ref/kind tak sah lolos: %q di %s", bad, vb)
+		}
+	}
+	before := o.Calls()
+	for _, id := range []string{"Scope", "a;b", "-x", "..%2Fx", "a%20b"} {
+		if c, _ := o.Post("/api/docker/apps/"+id+"/install", `{"ref":"v0.9.6"}`); c != 400 && c != 404 {
+			t.Errorf("id %q harus ditolak: %d", id, c)
+		}
+		if c, _ := o.Post("/api/docker/apps/"+id+"/remove", `{}`); c != 400 && c != 404 {
+			t.Errorf("id %q harus ditolak (hapus): %d", id, c)
+		}
+	}
+	if o.Calls() != before {
+		t.Fatalf("lab terpanggil oleh id buruk: %s", o.Calls())
+	}
+}
+
+func TestDockerAppInstallAndRemoveGuards(t *testing.T) {
+	o := testenv.NewOpsEnv(t, fakeDockerApps)
+	if c, _ := o.Post("/api/docker/apps/scopeweaver/install", `{"ref":"v0.9.6"}`); c != 403 {
+		t.Fatalf("pasang tanpa step-up harus 403: %d", c)
+	}
+	if c, _ := o.Post("/api/docker/apps/scopeweaver/remove", `{}`); c != 403 {
+		t.Fatalf("hapus tanpa step-up harus 403: %d", c)
+	}
+	o.Stepup()
+	before := o.Calls()
+	for _, body := range []string{`{}`, `{"ref":""}`, `{"ref":"a b"}`, `{"ref":"x;rm -rf /"}`, `{"ref":"--upload-pack=x"}`, `{"ref":"$(id)"}`, `{"ref":"v0.9.6","x":1}`, `nope`} {
+		if c, _ := o.Post("/api/docker/apps/scopeweaver/install", body); c != 400 {
+			t.Errorf("pasang %s harus 400: %d", body, c)
+		}
+	}
+	for _, body := range []string{`{"delete_data":true}`, `{"delete_data":true,"confirm":"salah"}`, `{"delete_data":true,"confirm":"ScopeWeaver"}`, `{"delete_data":"yes"}`} {
+		if c, _ := o.Post("/api/docker/apps/scopeweaver/remove", body); c != 400 {
+			t.Errorf("hapus data %s harus 400: %d", body, c)
+		}
+	}
+	if o.Calls() != before {
+		t.Fatalf("lab terpanggil oleh permintaan tak sah: %s", o.Calls())
+	}
+	if c, b := o.Post("/api/docker/apps/scopeweaver/install", `{"ref":"v0.9.6"}`); c != 202 {
+		t.Fatalf("pasang sah: %d %s", c, b)
+	}
+	if c, b := o.Post("/api/docker/apps/scopeweaver/remove", `{}`); c != 202 {
+		t.Fatalf("hapus (data disimpan): %d %s", c, b)
+	}
+	if c, b := o.Post("/api/docker/apps/scopeweaver/remove", `{"delete_data":true,"confirm":"scopeweaver"}`); c != 202 {
+		t.Fatalf("hapus data: %d %s", c, b)
+	}
+	deadline := time.Now().Add(4 * time.Second)
+	for time.Now().Before(deadline) && strings.Count(o.Calls(), "[docker][app]") < 3 {
+		time.Sleep(50 * time.Millisecond)
+	}
+	calls := o.Calls()
+	if !strings.Contains(calls, "[docker][app][install][scopeweaver][--ref][v0.9.6]") {
+		t.Errorf("pemasangan tidak tercatat: %s", calls)
+	}
+	if !strings.Contains(calls, "[docker][app][remove][scopeweaver]\n") && !strings.Contains(calls, "[docker][app][remove][scopeweaver] STDIN") {
+		t.Errorf("hapus tanpa --delete-data tidak tercatat: %s", calls)
+	}
+	if !strings.Contains(calls, "[docker][app][remove][scopeweaver][--delete-data][--yes]") {
+		t.Errorf("hapus data tidak tercatat: %s", calls)
+	}
+	if strings.Count(calls, "--delete-data") != 1 {
+		t.Errorf("--delete-data hanya boleh ada pada permintaan hapus data: %s", calls)
+	}
+}
+
 func TestDockerEndpoints(t *testing.T) {
 	o := testenv.NewOpsEnv(t, "")
 	for _, bad := range []string{"/api/docker/containers/a;b/start", "/api/docker/containers/-x/start", "/api/docker/containers/web/exec", "/api/docker/containers/web/attach"} {

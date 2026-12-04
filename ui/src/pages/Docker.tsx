@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { Play, RotateCw, Square, Trash2, Download } from "lucide-react";
+import { Play, RotateCw, Square, Trash2, Download, ScrollText, ArrowUp, ArrowDown } from "lucide-react";
 import { errText, get, post } from "../api";
 import type { GetUrl } from "../api.gen";
 import { trackJob } from "../jobs";
 import { FacetBar } from "../features/list/ListTools";
 import { applyFacet, countFacets, type Facet } from "../features/list/paging";
 import { Autostart } from "../features/docker/Autostart";
+import { AppCatalog } from "../features/docker/AppCatalog";
 import { Alert, Card, Chip, ConfirmDialog, Field, Modal, PageHead, State, Tabs, usePoll } from "../ui";
 import { t, useT } from "../i18n";
 
@@ -98,38 +99,59 @@ export default function Docker({ goto }: { goto?: (id: string) => void }) {
               <Chip tone="mute">{t("dev.docker.activeCtr", { up: st.running_containers, total: st.containers })}</Chip>
               <Chip tone="mute">{t("dev.docker.imgCount", { n: st.images })}</Chip>
             </div>
-            <Tabs label={t("dev.docker.sections")} value={tab} onChange={setTab} tabs={[{ id: "container", label: t("dev.docker.tab.ctr") }, { id: "compose", label: t("dev.docker.tab.compose") }, { id: "image", label: t("dev.docker.tab.img") }]} />
+            <Tabs label={t("dev.docker.sections")} value={tab} onChange={setTab} tabs={[{ id: "apps", label: t("dev.docker.tab.apps") }, { id: "container", label: t("dev.docker.tab.ctr") }, { id: "compose", label: t("dev.docker.tab.compose") }, { id: "image", label: t("dev.docker.tab.img") }]} />
+            {tab === "apps" && <AppCatalog dockerRunning={!!st?.running} />}
             {tab === "container" && (
               <Card>
                 <FacetBar label={t("dev.docker.filterStatus")} value={cf} onChange={setCf} facets={countFacets(ov.data.containers, ctrFacets())} />
                 {ov.data.containers.length === 0 ? <p className="muted">{t("dev.docker.noCtr")}</p> : (
-                  <div className="tbl-wrap"><table className="tbl">
-                    <thead><tr><th scope="col">{t("dev.col.name")}</th><th scope="col">{t("apps.col.status")}</th><th scope="col">{t("dev.docker.tab.img")}</th><th scope="col">{t("apps.col.port")}</th><th scope="col">CPU / RAM</th><th scope="col"><span className="sr">{t("dev.col.actions")}</span></th></tr></thead>
-                    <tbody>
-                      {applyFacet(ov.data.containers, ctrFacets(), cf).map((c) => {
-                        const s = statMap.get(c.name);
-                        return (
-                          <tr key={c.id}>
-                            <td><span className="mono">{c.name}</span>{c.project && <div className="muted small">{t("dev.docker.project", { name: c.project })}</div>}</td>
-                            <td><Chip tone={stateTone(c.state)}>{c.state}</Chip><div className="muted small">{c.status}</div></td>
-                            <td className="mono small">{c.image}</td>
-                            <td className="mono small">{c.ports || "-"}</td>
-                            <td className="mono small">{s ? `${s.cpu} · ${s.mem.split(" / ")[0]}` : "-"}</td>
-                            <td><div className="row-end" style={{ flexWrap: "wrap" }}>
-                              {c.state === "running" ? (
-                                <button className="btn btn-icon" onClick={() => act(c, "stop")} aria-label={t("dev.docker.stopAria", { name: c.name })}><Square size={16} aria-hidden /></button>
-                              ) : (
-                                <button className="btn btn-icon" onClick={() => act(c, "start")} aria-label={t("dev.docker.runAria", { name: c.name })}><Play size={16} aria-hidden /></button>
-                              )}
-                              <button className="btn btn-icon" onClick={() => act(c, "restart")} aria-label={t("dev.docker.restartAria", { name: c.name })}><RotateCw size={16} aria-hidden /></button>
-                              <button className="btn" onClick={() => setLogOf({ title: t("apps.logTitle", { name: c.name }), url: `/api/docker/containers/${encodeURIComponent(c.name)}/logs?n=200` })}>{t("apps.log")}<span className="sr"> {c.name}</span></button>
-                              <button className="btn btn-danger-ghost btn-icon" onClick={() => setRm({ kind: "ctr", ref: c.name })} aria-label={t("dev.docker.rmAria", { name: c.name })}><Trash2 size={16} aria-hidden /></button>
-                            </div></td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table></div>
+                  <div className="tbl-wrap">
+                    <table className="tbl tbl-fixed svc-table docker-table">
+                      <colgroup><col style={{ width: "30%" }} /><col style={{ width: "176px" }} /><col style={{ width: "26%" }} /><col /></colgroup>
+                      <thead>
+                        <tr>
+                          <th scope="col">{t("dev.docker.col.container")}</th>
+                          <th scope="col">{t("apps.col.status")}</th>
+                          <th scope="col">{t("apps.col.port")}</th>
+                          <th scope="col"><span className="sr">{t("dev.col.actions")}</span></th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {applyFacet(ov.data.containers, ctrFacets(), cf).map((c) => {
+                          const s = statMap.get(c.name);
+                          return (
+                            <tr key={c.id}>
+                              <th scope="row">
+                                <span className="mono ctr-name">{c.name}</span>
+                                <span className="mono small muted ctr-sub">{c.image}</span>
+                                {c.project && <span className="small muted ctr-sub" style={{ fontWeight: 400 }}>{t("dev.docker.project", { name: c.project })}</span>}
+                              </th>
+                              <td>
+                                <Chip tone={stateTone(c.state)}>{c.state}</Chip>
+                                <span className="small muted ctr-sub" style={{ fontWeight: 400 }}>{c.status}</span>
+                                {s && <span className="mono small ctr-sub">{s.cpu} · {s.mem.split(" / ")[0]}</span>}
+                              </td>
+                              <td className="mono small" data-label={t("apps.col.port")}>
+                                {c.ports ? c.ports.split(", ").map((p) => <span key={p} className="port-line">{p}</span>) : "-"}
+                              </td>
+                              <td className="cell-end">
+                                <div className="docker-actions">
+                                  {c.state === "running" ? (
+                                    <button className="btn btn-sm" onClick={() => act(c, "stop")}><Square size={16} aria-hidden="true" /> {t("apps.stop")}<span className="sr"> {c.name}</span></button>
+                                  ) : (
+                                    <button className="btn btn-sm" onClick={() => act(c, "start")}><Play size={16} aria-hidden="true" /> {t("dev.docker.run")}<span className="sr"> {c.name}</span></button>
+                                  )}
+                                  <button className="btn btn-sm" onClick={() => act(c, "restart")}><RotateCw size={16} aria-hidden="true" /> {t("apps.restart")}<span className="sr"> {c.name}</span></button>
+                                  <button className="btn btn-sm" onClick={() => setLogOf({ title: t("apps.logTitle", { name: c.name }), url: `/api/docker/containers/${encodeURIComponent(c.name)}/logs?n=200` })}><ScrollText size={16} aria-hidden="true" /> {t("apps.log")}<span className="sr"> {c.name}</span></button>
+                                  <button className="btn btn-sm btn-danger-ghost" onClick={() => setRm({ kind: "ctr", ref: c.name })}><Trash2 size={16} aria-hidden="true" /> {t("apps.remove")}<span className="sr"> {c.name}</span></button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
                 )}
               </Card>
             )}
@@ -137,44 +159,72 @@ export default function Docker({ goto }: { goto?: (id: string) => void }) {
               <Card>
                 <p className="muted small">{t("dev.docker.composeNote1")} <span className="mono">compose.yaml</span> {t("dev.docker.composeOr")} <span className="mono">docker-compose.yml</span> {t("dev.docker.composeNote2")}</p>
                 {ov.data.projects.length === 0 ? <p className="muted">{t("dev.docker.noProj")}</p> : (
-                  <div className="tbl-wrap"><table className="tbl">
-                    <thead><tr><th scope="col">{t("dev.docker.col.project")}</th><th scope="col">{t("dev.docker.col.file")}</th><th scope="col">{t("dev.docker.tab.ctr")}</th><th scope="col"><span className="sr">{t("dev.col.actions")}</span></th></tr></thead>
-                    <tbody>
-                      {ov.data.projects.map((p) => {
-                        const cs = ov.data!.containers.filter((c) => c.project === p.name);
-                        const up = cs.filter((c) => c.state === "running").length;
-                        return (
-                          <tr key={p.name}>
-                            <td className="mono">{p.name}</td>
-                            <td className="mono small">{p.file}</td>
-                            <td>{cs.length ? <Chip tone={up === cs.length ? "ok" : "warn"}>{t("dev.docker.activeCtr", { up, total: cs.length })}</Chip> : <Chip tone="mute">{t("dev.docker.notStarted")}</Chip>}</td>
-                            <td><div className="row-end" style={{ flexWrap: "wrap" }}>
-                              <button className="btn" onClick={() => compose(p, "up")}>{t("dev.docker.run")}</button>
-                              <button className="btn" onClick={() => compose(p, "down")}>{t("apps.stop")}</button>
-                              <button className="btn" onClick={() => setLogOf({ title: t("dev.docker.projLog", { name: p.name }), url: `/api/docker/compose/${p.name}/logs?n=200` })}>{t("apps.log")}<span className="sr"> {p.name}</span></button>
-                            </div></td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table></div>
+                  <div className="tbl-wrap">
+                    <table className="tbl tbl-fixed svc-table">
+                      <colgroup><col style={{ width: "28%" }} /><col style={{ width: "22%" }} /><col style={{ width: "180px" }} /><col style={{ width: "1%" }} /></colgroup>
+                      <thead>
+                        <tr>
+                          <th scope="col">{t("dev.docker.col.project")}</th>
+                          <th scope="col">{t("dev.docker.col.file")}</th>
+                          <th scope="col">{t("dev.docker.tab.ctr")}</th>
+                          <th scope="col"><span className="sr">{t("dev.col.actions")}</span></th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {ov.data.projects.map((p) => {
+                          const cs = ov.data!.containers.filter((c) => c.project === p.name);
+                          const up = cs.filter((c) => c.state === "running").length;
+                          return (
+                            <tr key={p.name}>
+                              <th scope="row"><span className="mono">{p.name}</span></th>
+                              <td className="mono small" data-label={t("dev.docker.col.file")}>{p.file}</td>
+                              <td>{cs.length ? <Chip tone={up === cs.length ? "ok" : "warn"}>{t("dev.docker.activeCtr", { up, total: cs.length })}</Chip> : <Chip tone="mute">{t("dev.docker.notStarted")}</Chip>}</td>
+                              <td className="cell-end">
+                                <div className="row">
+                                  <button className="btn btn-sm" onClick={() => compose(p, "up")}><ArrowUp size={16} aria-hidden="true" /> {t("dev.docker.run")}<span className="sr"> {p.name}</span></button>
+                                  <button className="btn btn-sm" onClick={() => compose(p, "down")}><ArrowDown size={16} aria-hidden="true" /> {t("apps.stop")}<span className="sr"> {p.name}</span></button>
+                                  <button className="btn btn-sm" onClick={() => setLogOf({ title: t("dev.docker.projLog", { name: p.name }), url: `/api/docker/compose/${p.name}/logs?n=200` })}><ScrollText size={16} aria-hidden="true" /> {t("apps.log")}<span className="sr"> {p.name}</span></button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
                 )}
               </Card>
             )}
             {tab === "image" && (
               <Card title={t("dev.docker.tab.img")} action={<div className="row-end"><button className="btn" onClick={prune}>{t("dev.docker.prune")}</button><button className="btn btn-primary" onClick={() => setPull(true)}><Download size={16} aria-hidden /> {t("dev.docker.pull")}</button></div>}>
                 {ov.data.images.length === 0 ? <p className="muted">{t("dev.docker.noImg")}</p> : (
-                  <div className="tbl-wrap"><table className="tbl">
-                    <thead><tr><th scope="col">{t("dev.docker.tab.img")}</th><th scope="col">Tag</th><th scope="col">{t("dev.docker.col.size")}</th><th scope="col">{t("dev.docker.col.created")}</th><th scope="col"><span className="sr">{t("dev.col.actions")}</span></th></tr></thead>
-                    <tbody>
-                      {ov.data.images.map((i) => (
-                        <tr key={i.id + i.tag}>
-                          <td className="mono">{i.repo}</td><td className="mono small">{i.tag}</td><td>{i.size}</td><td className="muted small">{i.created}</td>
-                          <td><div className="row-end"><button className="btn btn-danger-ghost btn-icon" onClick={() => setRm({ kind: "img", ref: i.tag && i.tag !== "<none>" ? `${i.repo}:${i.tag}` : i.id })} aria-label={t("dev.docker.rmImgAria", { name: i.repo })}><Trash2 size={16} aria-hidden /></button></div></td>
+                  <div className="tbl-wrap">
+                    <table className="tbl tbl-fixed svc-table">
+                      <colgroup><col style={{ width: "32%" }} /><col style={{ width: "18%" }} /><col style={{ width: "110px" }} /><col /><col style={{ width: "1%" }} /></colgroup>
+                      <thead>
+                        <tr>
+                          <th scope="col">{t("dev.docker.tab.img")}</th>
+                          <th scope="col">Tag</th>
+                          <th scope="col">{t("dev.docker.col.size")}</th>
+                          <th scope="col">{t("dev.docker.col.created")}</th>
+                          <th scope="col"><span className="sr">{t("dev.col.actions")}</span></th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table></div>
+                      </thead>
+                      <tbody>
+                        {ov.data.images.map((i) => (
+                          <tr key={i.id + i.tag}>
+                            <th scope="row"><span className="mono">{i.repo}</span></th>
+                            <td className="mono small" data-label="Tag">{i.tag}</td>
+                            <td data-label={t("dev.docker.col.size")}>{i.size}</td>
+                            <td className="muted small" data-label={t("dev.docker.col.created")}>{i.created}</td>
+                            <td className="cell-end">
+                              <button className="btn btn-sm btn-danger-ghost" onClick={() => setRm({ kind: "img", ref: i.tag && i.tag !== "<none>" ? `${i.repo}:${i.tag}` : i.id })}><Trash2 size={16} aria-hidden="true" /> {t("apps.remove")}<span className="sr"> {i.repo}:{i.tag}</span></button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 )}
               </Card>
             )}

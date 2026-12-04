@@ -1074,6 +1074,84 @@
         "x-token": true
       }
     },
+    "/api/docker/apps": {
+      "get": {
+        "operationId": "get_api_docker_apps",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
+    "/api/docker/apps/{id}/install": {
+      "post": {
+        "operationId": "post_api_docker_apps_id_install",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
+    "/api/docker/apps/{id}/remove": {
+      "post": {
+        "operationId": "post_api_docker_apps_id_remove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
+    "/api/docker/apps/{id}/versions": {
+      "get": {
+        "operationId": "get_api_docker_apps_id_versions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
     "/api/docker/compose/{project}/logs": {
       "get": {
         "operationId": "get_api_docker_compose_project_logs",

@@ -390,6 +390,16 @@ def reg_docker(top):
     q = m.add_parser("logs")
     q.add_argument("project")
     q.add_argument("-n", type=int, default=100)
+    ap = d.add_parser("app", help="katalog aplikasi Docker: pasang, hapus, pilih versi").add_subparsers(dest="act", required=True)
+    ap.add_parser("list")
+    ap.add_parser("versions").add_argument("id")
+    q = ap.add_parser("install")
+    q.add_argument("id")
+    q.add_argument("--ref", required=True, help="tag atau cabang dari daftar `versions`")
+    q = ap.add_parser("remove")
+    q.add_argument("id")
+    q.add_argument("--delete-data", action="store_true", help="hapus juga volume, image, folder, dan .env (tidak bisa dibatalkan)")
+    q.add_argument("--yes", action="store_true")
 
 
 def build_parser():
@@ -407,6 +417,10 @@ def build_parser():
 
 
 def run_docker(a):
+    if a.cmd == "app":
+        from labcli.dockerapps import cmd_app
+
+        return cmd_app(a)
     if a.cmd == "status":
         print(json.dumps(status()))
         return
