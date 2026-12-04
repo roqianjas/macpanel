@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fix: Databases page always showed "no project databases". `lab db list` prints versioned section titles ("MariaDB 11.8:") since the dynamic-version change, but the Go parser only matched the bare "MariaDB:", so every database was dropped. Parser now recognises the engine name with or without a version; regression test uses the real format.
+
 - Fix (found by a real remove/reinstall test): app catalog install ran `compose up` without `--build`, so after switching versions compose reused the old image and the recorded version no longer matched what ran. Install now always builds (cached layers keep it fast when nothing changed). Verified: image id changed after reinstalling v0.9.6, data and .env intact.
 
 - ScopeWeaver catalog default model changed from `ag-gemini-latest` to `cbai/glm-5.2`: on 2026-12-04 every antigravity account in 9Router answered 403, so the ag combo returned 503 while the cbai models answered 200. Verified from inside the container with a real chat request.

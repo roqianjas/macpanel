@@ -8,17 +8,31 @@ import (
 	"github.com/roqianjas/macpanel/internal/store"
 )
 
+// headerEngine mengenali judul bagian dari `lab db list`, dengan atau tanpa nomor versi
+// ("MariaDB:", "MariaDB 11.8:", "PostgreSQL 17:"); versi sengaja tidak di-hardcode.
+func headerEngine(t string) string {
+	name := strings.TrimSuffix(t, ":")
+	if i := strings.IndexByte(name, ' '); i > 0 {
+		name = name[:i]
+	}
+	switch name {
+	case "MariaDB":
+		return "mariadb"
+	case "MySQL":
+		return "mysql"
+	case "PostgreSQL":
+		return "pgsql"
+	}
+	return ""
+}
+
 func ParseDBList(out string) map[string][]string {
 	res := map[string][]string{"mariadb": {}, "mysql": {}, "pgsql": {}}
 	cur := ""
 	for _, ln := range strings.Split(out, "\n") {
 		switch t := strings.TrimSpace(ln); {
-		case t == "MariaDB:":
-			cur = "mariadb"
-		case t == "MySQL:":
-			cur = "mysql"
-		case t == "PostgreSQL:":
-			cur = "pgsql"
+		case strings.HasSuffix(t, ":") && headerEngine(t) != "":
+			cur = headerEngine(t)
 		case t != "" && t != "(kosong)" && cur != "" && core.DbRE.MatchString(t):
 			res[cur] = append(res[cur], t)
 		}

@@ -187,3 +187,16 @@ func TestDBUploadTooBig(t *testing.T) {
 		t.Errorf("tidak boleh ada berkas tersisa: %v", files)
 	}
 }
+
+// Format nyata `lab db list` memuat nomor versi di judul; panel pernah menampilkan daftar kosong karena parser
+// hanya mengenal judul tanpa versi.
+func TestParseDBListAcceptsVersionedHeaders(t *testing.T) {
+	out := "MariaDB 11.8:\n  (kosong)\nMySQL 8.4:\n  urusin_demo\n  urusin_landlord\nPostgreSQL 17:\n  dev\n"
+	got := databases.ParseDBList(out)
+	if len(got["mysql"]) != 2 || got["mysql"][0] != "urusin_demo" || len(got["mariadb"]) != 0 || len(got["pgsql"]) != 1 {
+		t.Fatalf("daftar salah: %v", got)
+	}
+	if g := databases.ParseDBList("MySQL 9.1:\n  a\nMariaDB 12.0:\n  b\n"); len(g["mysql"]) != 1 || len(g["mariadb"]) != 1 {
+		t.Fatalf("versi lain harus dikenali tanpa hardcode: %v", g)
+	}
+}
