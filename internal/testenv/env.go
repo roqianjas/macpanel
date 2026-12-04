@@ -333,6 +333,7 @@ const FakeSys = `case "$1 $2" in
 "mem top") printf '{"mem":{"total_mb":16384},"groups":[],"suggestions":[]}';;
 "sys procs") printf '{"procs":[{"pid":123,"name":"node","cpu":1.5,"killable":true}],"total":1}';;
 "sys security") printf '{"firewall":"on","ports":[]}';;
+"sys volumes") printf '{"volumes":[{"name":"Macintosh HD","mount":"/System/Volumes/Data","device":"/dev/disk3s5","fs":"apfs","kind":"internal","bus":"Apple Fabric","ssd":true,"removable":false,"readonly":false,"total":245,"free":95,"used":150},{"name":"HDD - RA","mount":"/Volumes/HDD - RA","device":"/dev/disk8s1","fs":"exfat","kind":"external","bus":"USB","ssd":false,"removable":true,"readonly":false,"total":500,"free":434,"used":66}]}';;
 "sys stats") printf '{"exists":true,"requests":3}';;
 *) echo "ok $1 $2";;
 esac`

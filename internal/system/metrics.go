@@ -333,6 +333,7 @@ type SystemInfo struct {
 	DiskFree  uint64 `json:"disk_free"`
 	// Ruang yang boleh dibebaskan macOS sendiri (cache, snapshot); "tersedia" di Pengaturan Sistem = DiskFree + DiskPurgeable.
 	DiskPurgeable uint64         `json:"disk_purgeable"`
+	Volumes       []Volume       `json:"volumes"`
 	Boot          int64          `json:"boot"`
 	Load          [3]float64     `json:"load"`
 	CPU           float64        `json:"cpu"`
@@ -435,6 +436,7 @@ func systemInfo(a *core.App) SystemInfo {
 		}
 	}
 	si.Backup = backupInfo(a)
+	si.Volumes = volumesInfo(a)
 	return si
 }
 

@@ -545,3 +545,17 @@ def test_uninstall_without_helper_plans_sudo_steps_with_fixed_paths(monkeypatch,
         assert p in rm
     flush = next(n for n, c in enumerate(cmds) if "-F rules" in c)
     assert flush < next(n for n, c in enumerate(cmds) if "bootout" in c) < next(n for n, c in enumerate(cmds) if "/bin/rm -f" in c)
+
+
+def test_install_never_runs_the_looping_loader_in_the_foreground():
+    """Regresi nyata: loader tanpa argumen menunggu Tailscale tanpa henti (mode daemon). Dipanggil sinkron saat pemasangan, ia
+    tidak pernah kembali dan pemasangan dari panel kena timeout. Pemasangan harus memakai --once; hanya LaunchDaemon yang menjalankan mode loop."""
+    for builder in (lambda r: F.install_plan({88: "tailnet"}, r, base_conf_text="# dasar\n"), lambda r: F.install_helper_plan({88: "tailnet"}, r, __file__, 501)):
+        out = io.StringIO()
+        run = F.Runner(dry=True, out=out)
+        builder(run)
+        for ln in out.getvalue().splitlines():
+            if ln.startswith("  - ") and ln.split(": ", 1)[1].split()[:2] == ["sudo", F.LOADER] and not ln.endswith("--once"):
+                raise AssertionError("loader dijalankan tanpa --once (akan menggantung): " + ln)
+        assert any(ln.endswith(F.LOADER + " --once") for ln in out.getvalue().splitlines())
+        run.cleanup()

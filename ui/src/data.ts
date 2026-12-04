@@ -1,3 +1,4 @@
+import type { Volume } from "./features/volumes/model";
 import { t, type Key } from "./i18n";
 import { get } from "./api";
 import { usePoll } from "./ui";
@@ -23,6 +24,7 @@ export interface SystemInfo {
   disk_total: number;
   disk_free: number;
   disk_purgeable?: number;
+  volumes?: Volume[] | null;
   boot: number;
   load: [number, number, number];
   cpu: number;

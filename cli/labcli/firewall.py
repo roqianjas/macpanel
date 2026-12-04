@@ -342,7 +342,7 @@ def install_plan(ports, run, base_conf_text=None, migrate_rustdesk=False):
     run.sudo("pasang loader (milik root)", ["/usr/bin/install", "-o", "root", "-g", "wheel", "-m", "755", run.tmpfile(render_loader()), LOADER])
     run.sudo("simpan daftar port (milik root)", ["/usr/bin/install", "-o", "root", "-g", "wheel", "-m", "644", run.tmpfile(render_ports(ports)), PORTS_FILE])
     run.sudo("pasang daemon boot", ["/usr/bin/install", "-o", "root", "-g", "wheel", "-m", "644", run.tmpfile(render_plist()), PLIST])
-    run.sudo("tulis berkas anchor (loader; pfctl boleh gagal di tahap ini)", [LOADER], tolerate=True)
+    run.sudo("tulis berkas anchor (loader; pfctl boleh gagal di tahap ini)", [LOADER, "--once"], tolerate=True)
     existing = None
     if os.path.exists(CONF) or run.dry:
         r = run.sudo("baca konfigurasi pf kita", ["/bin/cat", CONF], tolerate=True, capture=True)
@@ -355,7 +355,7 @@ def install_plan(ports, run, base_conf_text=None, migrate_rustdesk=False):
         run.sudo("cadangkan konfigurasi lama", ["/bin/cp", "-p", CONF, f"{CONF}.bak.{ts}"])
     run.sudo("uji sintaks konfigurasi baru (tidak memuat)", ["/sbin/pfctl", "-n", "-f", tmpconf])
     run.sudo("pasang konfigurasi baru", ["/usr/bin/install", "-o", "root", "-g", "wheel", "-m", "600", tmpconf, CONF])
-    run.sudo("muat aturan dan nyalakan pf", [LOADER])
+    run.sudo("muat aturan dan nyalakan pf", [LOADER, "--once"])
     run.sudo("lepas daemon lama (boleh belum ada)", ["/bin/launchctl", "bootout", f"system/{LABEL}"], tolerate=True)
     run.sudo("daftarkan daemon boot", ["/bin/launchctl", "bootstrap", "system", PLIST])
     if migrate_rustdesk:

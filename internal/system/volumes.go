@@ -1,0 +1,69 @@
+package system
+
+import (
+	"sync"
+	"time"
+
+	"github.com/roqianjas/macpanel/internal/core"
+)
+
+// Volume: satu disk/volume terpasang, bentuk sama dengan keluaran `lab sys volumes` (satu sumber untuk kartu Disk terpasang,
+// Ringkasan, dan Pantau supaya angkanya selalu sinkron).
+type Volume struct {
+	Name      string `json:"name"`
+	Mount     string `json:"mount"`
+	Device    string `json:"device"`
+	FS        string `json:"fs"`
+	Kind      string `json:"kind"` // internal | external | network | image
+	Bus       string `json:"bus"`
+	SSD       *bool  `json:"ssd"`
+	Removable bool   `json:"removable"`
+	ReadOnly  bool   `json:"readonly"`
+	Total     uint64 `json:"total"`
+	Free      uint64 `json:"free"`
+	Used      uint64 `json:"used"`
+}
+
+const volumesTTL = 60 * time.Second
+
+// volCache menyimpan hasil terakhir; gagal membaca tidak menghapus hasil lama (disk tidak mendadak "hilang" dari layar).
+type volCache struct {
+	mu   sync.Mutex
+	at   time.Time
+	vols []Volume
+}
+
+// get mengembalikan hasil cache bila masih segar; bila tidak, memanggil fetch. fetch yang gagal mempertahankan hasil lama.
+func (c *volCache) get(now time.Time, fetch func() ([]Volume, bool)) []Volume {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.vols != nil && now.Sub(c.at) < volumesTTL {
+		return c.vols
+	}
+	if v, ok := fetch(); ok {
+		c.vols, c.at = v, now
+	} else if c.vols != nil {
+		c.at = now.Add(-volumesTTL + 10*time.Second) // coba lagi 10 detik lagi, bukan tiap permintaan
+	}
+	return c.vols
+}
+
+func fetchVolumes(a *core.App) ([]Volume, bool) {
+	res := a.RunLabTimeout([]string{"sys", "volumes"}, "", 20*time.Second)
+	var out struct {
+		Volumes []Volume `json:"volumes"`
+	}
+	if res.Code != 0 || !core.ParseLabJSON(res.Out, &out) {
+		return nil, false
+	}
+	if out.Volumes == nil {
+		out.Volumes = []Volume{}
+	}
+	return out.Volumes, true
+}
+
+type volHolder struct{ c volCache }
+
+func volumesInfo(a *core.App) []Volume {
+	return core.Local[volHolder](a, "volumes").c.get(a.Now(), func() ([]Volume, bool) { return fetchVolumes(a) })
+}

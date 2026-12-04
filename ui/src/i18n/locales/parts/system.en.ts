@@ -1,4 +1,6 @@
 const system: Record<string, string> = {
+  "vol.extra": "Additional disks",
+  "vol.mini": "{pct}% used, {free} free of {total}",
   "fw.install.title": "Install the helper from the panel",
   "fw.install.pw": "Mac login password",
   "fw.install.pwHint": "Used once for this install through sudo; it is not stored or logged. It only travels over the encrypted tailnet connection.",

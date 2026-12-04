@@ -1,3 +1,4 @@
+import ExtraVolumes from "../features/volumes/ExtraVolumes";
 import { Activity, Boxes, Cpu, Database, Download, Globe, HardDrive, MemoryStick, Network, Server, Timer } from "lucide-react";
 import { get } from "../api";
 import { CountUp, LineChart, RangePicker, Ring, Sparkline, toneOf } from "../charts";
@@ -169,6 +170,7 @@ export default function Overview() {
                 </div>
               </div>
               {si.disk >= 85 && <p className="callout">{t("system.ov.diskFull")}</p>}
+              <ExtraVolumes volumes={si.volumes} />
             </li>
             <li className="card kpi">
               <h2 className="kpi-h"><Network size={16} aria-hidden="true" /> {t("ov.net")}</h2>

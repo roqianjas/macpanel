@@ -195,3 +195,21 @@ func TestFuzzHelperArgvOnlyStripsStdinPart(t *testing.T) {
 		t.Fatalf("hanya bagian stdin yang boleh dibuang, argv harus tetap terlihat: %q", got)
 	}
 }
+
+// Ringkasan dan Pantau membaca /api/system: daftar disk harus sama dengan sumbernya (`lab sys volumes`), termasuk disk eksternal.
+func TestSystemInfoCarriesAllMountedVolumes(t *testing.T) {
+	o := testenv.NewOpsEnv(t, testenv.FakeSys)
+	c, b := o.GetJSON("/api/system")
+	if c != 200 {
+		t.Fatalf("%d %s", c, b)
+	}
+	var r struct {
+		Volumes []struct {
+			Name string `json:"name"`
+			Kind string `json:"kind"`
+		} `json:"volumes"`
+	}
+	if err := json.Unmarshal([]byte(b), &r); err != nil || len(r.Volumes) != 2 || r.Volumes[1].Name != "HDD - RA" || r.Volumes[1].Kind != "external" {
+		t.Fatalf("disk eksternal harus ikut di /api/system: %s (%v)", b, err)
+	}
+}

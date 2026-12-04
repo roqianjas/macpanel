@@ -1,4 +1,6 @@
 const system: Record<string, string> = {
+  "vol.extra": "Disk tambahan",
+  "vol.mini": "{pct}% terpakai, {free} bebas dari {total}",
   "fw.install.title": "Pasang helper dari panel",
   "fw.install.pw": "Password login Mac",
   "fw.install.pwHint": "Dipakai sekali untuk pemasangan ini lewat sudo, tidak disimpan dan tidak dicatat. Hanya dikirim lewat koneksi tailnet terenkripsi.",
