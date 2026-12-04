@@ -513,5 +513,12 @@ const dev: Record<string, string> = {
   "phpv.order": "Order in the terminal: a .php-version file in that folder or above, then the MacPanel site for that folder (same as the web), then this default. Check with lab php which.",
   "phpv.sites": "PHP {v} × {n} sites",
   "phpv.seeSites": "See per site",
+  "dev.docker.auto.title": "Start automatically",
+  "dev.docker.auto.on": "On",
+  "dev.docker.auto.off": "Off",
+  "dev.docker.auto.label": "Start Docker automatically when the Mac starts",
+  "dev.docker.auto.hint": "When on, Docker (the 4 GB Colima VM) comes up by itself after login or reboot, so containers with an automatic restart policy return. When off, Docker only runs after you start it from the Apps menu. This setting does not start or stop Docker right now.",
+  "dev.docker.auto.setOn": "Docker will start automatically when the Mac starts.",
+  "dev.docker.auto.setOff": "Docker will no longer start automatically. What is running is not stopped.",
 };
 export default dev;

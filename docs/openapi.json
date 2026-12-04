@@ -1954,6 +1954,28 @@
         "x-token": true
       }
     },
+    "/api/services/{id}/autostart": {
+      "post": {
+        "operationId": "post_api_services_id_autostart",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
     "/api/services/{id}/logs": {
       "get": {
         "operationId": "get_api_services_id_logs",

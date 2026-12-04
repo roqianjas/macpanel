@@ -5,6 +5,7 @@ import type { GetUrl } from "../api.gen";
 import { trackJob } from "../jobs";
 import { FacetBar } from "../features/list/ListTools";
 import { applyFacet, countFacets, type Facet } from "../features/list/paging";
+import { Autostart } from "../features/docker/Autostart";
 import { Alert, Card, Chip, ConfirmDialog, Field, Modal, PageHead, State, Tabs, usePoll } from "../ui";
 import { t, useT } from "../i18n";
 
@@ -26,6 +27,9 @@ export default function Docker({ goto }: { goto?: (id: string) => void }) {
   const t = useT();
   const ov = usePoll(() => get<Ov>("/api/docker"), 6000);
   const stats = usePoll(() => (ov.data?.status.running ? get<{ stats: Stat[] }>("/api/docker/stats") : Promise.resolve({ stats: [] })), 15000, [ov.data?.status.running]);
+  const svc = usePoll(() => get<{ services: { id: string; autostart: boolean | null }[] }>("/api/services"), 15000);
+  const auto = svc.data?.services.find((s) => s.id === "docker")?.autostart ?? null;
+  const [autoBusy, setAutoBusy] = useState(false);
   const [tab, setTab] = useState("container");
   const [cf, setCf] = useState("all");
   const [note, setNote] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
@@ -42,6 +46,16 @@ export default function Docker({ goto }: { goto?: (id: string) => void }) {
       setNote({ tone: "ok", text: t("dev.docker.actOk", { name: c.name, a }) });
       ov.reload();
     } catch (x) { setNote({ tone: "bad", text: errText(x) }); }
+  };
+  const setAuto = async (enabled: boolean) => {
+    setNote(null);
+    setAutoBusy(true);
+    try {
+      await post("/api/services/docker/autostart", { enabled });
+      setNote({ tone: "ok", text: t(enabled ? "dev.docker.auto.setOn" : "dev.docker.auto.setOff") });
+      svc.reload();
+    } catch (x) { setNote({ tone: "bad", text: errText(x) }); }
+    setAutoBusy(false);
   };
   const compose = async (p: Proj, a: "up" | "down") => {
     setNote(null);
@@ -63,6 +77,7 @@ export default function Docker({ goto }: { goto?: (id: string) => void }) {
     <>
       <PageHead title="Docker" desc={t("dev.docker.desc")} />
       <State loading={ov.loading && !ov.data} error={ov.error} onRetry={ov.reload}>
+        {st?.installed && <Autostart on={auto} busy={autoBusy} onChange={setAuto} />}
         {st && !st.installed && (
           <Card title={t("dev.docker.notInstalled")}>
             <p className="muted">{t("dev.docker.colima")}</p>

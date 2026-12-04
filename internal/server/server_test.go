@@ -83,6 +83,34 @@ func TestServiceIDsWithVersionDot(t *testing.T) {
 	}
 }
 
+func TestServiceAutostartIsClosedListAndStepUp(t *testing.T) {
+	o := testenv.NewAppsEnv(t)
+	before := o.Calls()
+	if c, _ := o.Post("/api/services/docker/autostart", `{"enabled":true}`); c == 200 || o.Calls() != before {
+		t.Fatalf("tanpa step-up harus ditolak dan lab tidak boleh terpanggil: %d", c)
+	}
+	o.Stepup()
+	for _, id := range []string{"redis", "nginx", "panel", "mariadb", "php-8.4", "9router"} {
+		if c, _ := o.Post("/api/services/"+id+"/autostart", `{"enabled":true}`); c != 400 {
+			t.Errorf("%s harus ditolak (400): %d", id, c)
+		}
+	}
+	for _, body := range []string{`{}`, `{"enabled":"yes"}`, `{"enabled":null}`, `{"enabled":true,"x":1}`, `nope`} {
+		if c, _ := o.Post("/api/services/docker/autostart", body); c != 400 {
+			t.Errorf("body %q harus ditolak (400): %d", body, c)
+		}
+	}
+	if strings.Contains(o.Calls(), "[autostart]") {
+		t.Fatalf("lab terpanggil oleh permintaan tak sah: %s", o.Calls())
+	}
+	if c, b := o.Post("/api/services/docker/autostart", `{"enabled":true}`); c != 200 || !strings.Contains(o.Calls(), "CALL:[service][autostart][docker][on]") {
+		t.Fatalf("on: %d %s %s", c, b, o.Calls())
+	}
+	if c, b := o.Post("/api/services/docker/autostart", `{"enabled":false}`); c != 200 || !strings.Contains(o.Calls(), "CALL:[service][autostart][docker][off]") {
+		t.Fatalf("off: %d %s %s", c, b, o.Calls())
+	}
+}
+
 func TestRedisEndpoints(t *testing.T) {
 	o := testenv.NewOpsEnv(t, testenv.FakeRedis)
 	o.App.LongTimeout = 20 * time.Second

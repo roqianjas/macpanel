@@ -1,0 +1,145 @@
+"""Sakelar nyala-otomatis Colima. launchd diganti tiruan; perilaku `disable` pada job berjalan sudah dibuktikan di launchd asli."""
+
+import pytest
+from labcli import services as sv
+
+
+class _R:
+    def __init__(self, out="", rc=0):
+        self.stdout, self.stderr, self.returncode = out, "", rc
+
+
+class Launchd:
+    """Tiruan launchd: disabled bertahan, bootstrap ditolak saat disabled, disable tidak mematikan job yang sudah jalan."""
+
+    def __init__(self, disabled=True):
+        self.disabled, self.loaded, self.calls = disabled, False, []
+
+    def sh(self, cmd, **kw):
+        self.calls.append(list(cmd))
+        c = cmd[1:] if cmd[0].endswith("launchctl") else None
+        if cmd[0] == "/opt/homebrew/bin/colima":
+            self.loaded = False if cmd[1] == "stop" else self.loaded
+            return _R()
+        if c and c[0] == "print-disabled":
+            return _R(f'disabled services = {{\n\t"{sv.DK_LABEL}" => {"disabled" if self.disabled else "enabled"}\n}}\n')
+        if c and c[0] in ("enable", "disable"):
+            self.disabled = c[0] == "disable"
+            return _R()
+        if c and c[0] == "bootstrap":
+            if self.disabled:
+                return _R("", 5)
+            self.loaded = True
+            return _R()
+        if c and c[0] == "bootout":
+            self.loaded = False
+            return _R()
+        if c and c[0] == "print":
+            return _R("", 0 if self.loaded else 113)
+        return _R("", 1)
+
+
+@pytest.fixture
+def ld(monkeypatch, tmp_path):
+    ld = Launchd()
+    (tmp_path / f"{sv.DK_LABEL}.plist").write_text("x")
+    monkeypatch.setattr(sv, "LAUNCH", tmp_path)
+    monkeypatch.setattr(sv, "sh", ld.sh)
+    monkeypatch.setattr(sv, "snapshot_one", lambda c: (True, ""))
+    monkeypatch.setattr(sv, "probe", lambda c: ld.loaded)
+    monkeypatch.setattr(sv.time, "sleep", lambda s: None)
+    return ld
+
+
+class A:
+    def __init__(self, act, id="docker", value=None):
+        self.act, self.id, self.value, self.json = act, id, value, False
+
+
+def test_autostart_off_start_leaves_job_running_but_disabled_for_next_reboot(ld):
+    assert ld.disabled
+    sv.service(A("start"))
+    assert ld.loaded, "Colima harus berjalan setelah start"
+    assert ld.disabled, "autostart mati: setelah start tetap disabled supaya tidak naik sendiri saat reboot"
+
+
+def test_autostart_on_start_and_stop_never_disable(ld):
+    ld.disabled = False
+    sv.service(A("start"))
+    assert ld.loaded and not ld.disabled
+    sv.service(A("stop"))
+    assert not ld.loaded and not ld.disabled, "autostart nyala: stop hanya mematikan sekarang, tidak mencabut autostart"
+
+
+def test_autostart_off_stop_keeps_it_disabled(ld):
+    sv.service(A("start"))
+    sv.service(A("stop"))
+    assert not ld.loaded and ld.disabled
+
+
+def test_restart_respects_autostart_both_ways(ld):
+    sv.service(A("restart"))
+    assert ld.loaded and ld.disabled
+    ld.disabled = False
+    sv.service(A("restart"))
+    assert ld.loaded and not ld.disabled
+
+
+def test_failed_bootstrap_still_restores_disabled(ld, monkeypatch):
+    orig = ld.sh
+
+    def failing(cmd, **kw):
+        if cmd[0].endswith("launchctl") and cmd[1] == "bootstrap":
+            ld.calls.append(list(cmd))
+            return _R("", 5)
+        return orig(cmd, **kw)
+
+    monkeypatch.setattr(sv, "sh", failing)
+    with pytest.raises(SystemExit):
+        sv.service(A("start"))
+    assert ld.disabled, "start yang gagal tidak boleh meninggalkan autostart menyala"
+
+
+@pytest.mark.parametrize("value,want", [("on", False), ("off", True)])
+def test_autostart_command_toggles_without_touching_the_vm(ld, value, want, capsys):
+    ld.disabled = not want
+    ld.loaded = True
+    sv.service(A("autostart", value="on" if value == "on" else "off"))
+    assert ld.disabled is want and ld.loaded, "hanya saklar yang berubah; VM tidak dimatikan atau dinyalakan"
+    assert capsys.readouterr().out.strip() == value
+    assert not [c for c in ld.calls if c[1:2] in (["bootstrap"], ["bootout"]) or c[0].endswith("colima")]
+
+
+def test_autostart_status_reads_only(ld, capsys):
+    sv.service(A("autostart", value="status"))
+    assert capsys.readouterr().out.strip() == "off"
+    assert not [c for c in ld.calls if c[1:2] in (["enable"], ["disable"])]
+
+
+def test_autostart_refused_for_other_services_and_when_not_installed(ld, monkeypatch, tmp_path):
+    with pytest.raises(SystemExit):
+        sv.service(A("autostart", id="redis", value="on"))
+    (tmp_path / f"{sv.DK_LABEL}.plist").unlink()
+    monkeypatch.setattr(sv, "snapshot_one", lambda c: (False, ""))
+    with pytest.raises(SystemExit):
+        sv.service(A("autostart", value="on"))
+
+
+def test_failed_toggle_is_reported_not_hidden(ld, monkeypatch):
+    monkeypatch.setattr(sv, "sh", lambda cmd, **kw: _R('disabled services = {\n\t"%s" => disabled\n}\n' % sv.DK_LABEL) if cmd[1] == "print-disabled" else _R())
+    with pytest.raises(SystemExit):
+        sv.service(A("autostart", value="on"))
+
+
+def test_row_exposes_autostart_only_for_docker(ld, monkeypatch):
+    monkeypatch.setattr(sv, "brew_versions", lambda: {})
+    rows = {r["id"]: r for r in sv.snapshot()}
+    assert rows["docker"]["autostart"] is False
+    assert all(r["autostart"] is None for k, r in rows.items() if k != "docker")
+    ld.disabled = False
+    assert {r["id"]: r for r in sv.snapshot()}["docker"]["autostart"] is True
+
+
+def test_launchd_disabled_parses_missing_as_enabled(monkeypatch):
+    monkeypatch.setattr(sv, "sh", lambda cmd, **kw: _R('disabled services = {\n\t"other" => disabled\n}\n'))
+    assert sv.launchd_disabled(sv.DK_LABEL) is False

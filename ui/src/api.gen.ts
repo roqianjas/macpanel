@@ -143,6 +143,7 @@ export type PostPath =
   | `/api/runtime/${string}/${string}/install`
   | `/api/runtime/${string}/${string}/remove`
   | `/api/runtime/${string}/${string}/use`
+  | `/api/services/${string}/autostart`
   | `/api/services/${string}/${string}`
   | "/api/settings"
   | "/api/sites"

@@ -24,6 +24,8 @@ type ServiceInfo struct {
 	Optional  bool   `json:"optional"`
 	Desc      string `json:"desc"`
 	HasLog    bool   `json:"has_log"`
+	// Autostart hanya diisi untuk Docker (Colima); layanan lain null.
+	Autostart *bool `json:"autostart"`
 }
 
 var svcIDRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,18}[a-z0-9])?(\.[0-9]{1,2})?$`)
@@ -84,6 +86,38 @@ func ServiceAction(a *core.App, w http.ResponseWriter, r *http.Request, ss *stor
 		return
 	}
 	a.Record(w, ss, a.ClientIP(r), "service_"+act, id, a.Mutate([]string{"service", act, id}, ""))
+}
+
+// autostartIDs: layanan yang punya sakelar nyala-otomatis. Daftar tertutup, bukan input bebas.
+var autostartIDs = map[string]bool{"docker": true}
+
+func ServiceAutostart(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Session) {
+	id, ok := svcParams(w, r)
+	if !ok {
+		return
+	}
+	if !autostartIDs[id] {
+		core.WriteError(w, 400, "layanan ini tidak punya pengaturan nyala otomatis")
+		return
+	}
+	var in struct {
+		Enabled *bool `json:"enabled"`
+	}
+	if !core.DecodeJSON(w, r, &in) {
+		return
+	}
+	if in.Enabled == nil {
+		core.WriteError(w, 400, "enabled wajib diisi (true atau false)")
+		return
+	}
+	if !a.RequireStepUp(w, ss) { // mengubah perilaku saat Mac menyala
+		return
+	}
+	v := "off"
+	if *in.Enabled {
+		v = "on"
+	}
+	a.Record(w, ss, a.ClientIP(r), "service_autostart_"+v, id, a.Mutate([]string{"service", "autostart", id, v}, ""))
 }
 
 func ServiceLogs(a *core.App, w http.ResponseWriter, r *http.Request, _ *store.Session) {

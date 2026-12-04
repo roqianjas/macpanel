@@ -177,6 +177,20 @@ def launchd_loaded(label):
     return sh(["/bin/launchctl", "print", f"gui/{UID}/{label}"]).returncode == 0
 
 
+def launchd_disabled(label):
+    """True bila job ditandai disabled di launchd (bertahan melewati reboot). Tidak ada di daftar = enabled."""
+    r = sh(["/bin/launchctl", "print-disabled", f"gui/{UID}"])
+    for ln in (r.stdout or "").splitlines():
+        if f'"{label}"' in ln:
+            return ln.split("=>")[-1].strip().rstrip(",") == "disabled"
+    return False
+
+
+def autostart_on(c):
+    """Nyala sendiri saat login/reboot? Hanya Docker (Colima) yang punya sakelar ini; layanan lain None."""
+    return (not launchd_disabled(c["name"])) if c["id"] == "docker" else None
+
+
 def snapshot():
     # Satu panggilan `brew list` untuk semuanya; `brew services` (0,4 dtk) hanya dibaca bila ada layanan brew yang tidak merespons.
     vers, rows, bst = brew_versions(), [], None
@@ -216,9 +230,27 @@ def snapshot():
                 optional=c["optional"],
                 desc=c["desc"],
                 has_log=bool(c["log"]),
+                autostart=autostart_on(c) if installed else None,
             )
         )
     return rows
+
+
+def set_autostart(c, value):
+    """lab service autostart docker on|off|status: hanya mengubah apakah VM naik sendiri saat login; tidak menyalakan/mematikan VM."""
+    if c["id"] != "docker":
+        die(f"autostart hanya tersedia untuk Docker (Colima), bukan '{c['id']}'")
+    if not (LAUNCH / f"{c['name']}.plist").exists():
+        die("Docker (Colima) belum terpasang")
+    tgt = f"gui/{UID}/{c['name']}"
+    if value in ("on", "off"):
+        r = sh(["/bin/launchctl", "enable" if value == "on" else "disable", tgt])
+        if r.returncode:
+            die((r.stderr or r.stdout).strip()[-300:] or "gagal")
+    now = autostart_on(c)
+    if value in ("on", "off") and now != (value == "on"):
+        die("status autostart tidak berubah; periksa launchctl print-disabled")
+    print("on" if now else "off")
 
 
 def service(a):
@@ -245,6 +277,8 @@ def service(a):
         print(f"== {fs[-1]}")
         print("\n".join(Path(fs[-1]).read_text(errors="replace").splitlines()[-n:]))
         return
+    if a.act == "autostart":
+        return set_autostart(c, a.value)
     if not c["ctl"]:
         die(f"'{c['id']}' tidak bisa dikendalikan dari sini ({c['desc']})")
     if not snapshot_one(c)[0]:
@@ -270,6 +304,7 @@ def service(a):
         # Docker (Colima) tidak boleh menyala sendiri setelah login/reboot: VM 4 GB RAM. `disable` bertahan melewati reboot,
         # jadi start harus `enable` dulu dan stop `disable` lagi. Layanan launchd lain tidak diubah perilakunya.
         manual = c["id"] == "docker"
+        was_auto = autostart_on(c) if manual else None
         if manual and a.act in ("start", "restart"):
             sh(["/bin/launchctl", "enable", tgt])
         if a.act == "restart":
@@ -284,11 +319,16 @@ def service(a):
         elif a.act == "stop":
             r = sh(["/bin/launchctl", "bootout", tgt])
             if manual:
-                sh(["/bin/launchctl", "disable", tgt])
+                if not was_auto:
+                    sh(["/bin/launchctl", "disable", tgt])
                 # bootout hanya melepas job `colima start --foreground`; VM (limactl/Virtualization) bisa tetap hidup dan memakai 4 GB
                 sh(["/opt/homebrew/bin/colima", "stop"], timeout=150)
         else:
             r = sh(["/bin/launchctl", "bootstrap", f"gui/{UID}", plist]) if not launchd_loaded(c["name"]) else sh(["/usr/bin/true"])
+    if manual and a.act in ("start", "restart") and not was_auto:
+        # `enable` hanya dibutuhkan untuk bootstrap. Tanpa ini Colima yang dinyalakan lewat panel tetap naik sendiri setelah reboot
+        # padahal autostart mati. Job yang sudah berjalan tidak terpengaruh oleh disable.
+        sh(["/bin/launchctl", "disable", tgt])
     if r.returncode and not (a.act == "stop" and "No such process" in (r.stderr or "")):  # stop pada layanan yang sudah mati = sudah tercapai
         die((r.stderr or r.stdout).strip()[-300:] or "gagal")
     want = a.act != "stop"

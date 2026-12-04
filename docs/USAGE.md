@@ -591,6 +591,7 @@ lab db create <nama> [--engine mariadb|mysql|pgsql]
 lab db list
 lab db active [mesin] [bin|formula|version]   # versi aktif tiap mesin database
 lab db rehearse <mesin> <versi> [--json]      # latihan pindah versi mayor pada data live: HANYA MEMBACA, dump dihapus setelahnya
+lab service autostart docker on|off|status   # Docker (Colima) naik sendiri saat login/reboot; tidak menyalakan/mematikan VM
 lab db versions <mesin>                       # versi tersedia dan terpasang (JSON)
 lab db install <mesin> <versi>                # pasang formula tujuan saja, tanpa mengganti apa pun
 lab db recover [mesin] [--yes]                # diagnosis (tanpa --yes) atau pemulihan sisa pindah versi yang terhenti di tengah jalan
@@ -873,6 +874,7 @@ Tab **Image**: tarik image (nama huruf kecil, mis. `nginx:1.27`), hapus image, d
 - Memasang, membuat, atau menghapus volume dan network dari panel.
 
 ## Pemecahan masalah
+- **Docker tidak hidup lagi setelah Mac restart**: kartu **Nyala otomatis** di bagian atas halaman Docker mengatur apakah Docker (VM Colima, 4 GB RAM) naik sendiri saat login atau reboot. Secara bawaan **nonaktif** agar RAM tidak terpakai tanpa perlu. Aktifkan bila Anda menjalankan container yang harus selalu hidup. Pengaturan ini tidak menyalakan atau mematikan Docker saat ini, dan meminta verifikasi ulang. Dari terminal: `lab service autostart docker on|off|status`.
 - **Docker belum berjalan**: mulai dari menu Aplikasi; lihat log `~/Library/Logs/colima.log`.
 - **Compose ditolak kebijakan**: pesan menyebut layanan dan baris yang melanggar; ubah berkas sesuai daftar di atas.
 - **Disk VM penuh**: tab Image, **Bersihkan tak terpakai**.

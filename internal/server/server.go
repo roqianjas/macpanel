@@ -193,6 +193,7 @@ func Routes() []core.Route {
 		{Method: "POST", Path: "/api/db/{engine}/{name}/upload", Level: core.Full, H: databases.DBUpload},
 		{Method: "POST", Path: "/api/backups/run", Level: core.Full, H: backup.BackupRun},
 		{Method: "GET", Path: "/api/services", Level: core.Full, H: services.ServicesList},
+		{Method: "POST", Path: "/api/services/{id}/autostart", Level: core.Full, H: services.ServiceAutostart},
 		{Method: "POST", Path: "/api/services/{id}/{action}", Level: core.Full, H: services.ServiceAction},
 		{Method: "GET", Path: "/api/services/{id}/logs", Level: core.Full, H: services.ServiceLogs},
 		{Method: "POST", Path: "/api/apps/{id}/install", Level: core.Full, H: services.AppInstall},

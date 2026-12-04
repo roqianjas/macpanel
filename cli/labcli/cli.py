@@ -176,6 +176,9 @@ def reg_sys(top):
     q.add_argument("--json", action="store_true")
     for x in ("start", "stop", "restart"):
         sv.add_parser(x).add_argument("id")
+    q = sv.add_parser("autostart", help="Docker (Colima): nyala sendiri saat login/reboot (on|off|status); tidak menyalakan atau mematikan VM")
+    q.add_argument("id")
+    q.add_argument("value", choices=["on", "off", "status"])
     q = sv.add_parser("logs")
     q.add_argument("id")
     q.add_argument("-n", default="40")

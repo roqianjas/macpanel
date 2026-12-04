@@ -87,6 +87,7 @@ lab db create <nama> [--engine mariadb|mysql|pgsql]
 lab db list
 lab db active [mesin] [bin|formula|version]   # versi aktif tiap mesin database
 lab db rehearse <mesin> <versi> [--json]      # latihan pindah versi mayor pada data live: HANYA MEMBACA, dump dihapus setelahnya
+lab service autostart docker on|off|status   # Docker (Colima) naik sendiri saat login/reboot; tidak menyalakan/mematikan VM
 lab db versions <mesin>                       # versi tersedia dan terpasang (JSON)
 lab db install <mesin> <versi>                # pasang formula tujuan saja, tanpa mengganti apa pun
 lab db recover [mesin] [--yes]                # diagnosis (tanpa --yes) atau pemulihan sisa pindah versi yang terhenti di tengah jalan

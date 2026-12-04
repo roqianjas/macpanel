@@ -513,5 +513,12 @@ const dev: Record<string, string> = {
   "phpv.order": "Urutan di terminal: berkas .php-version di folder itu atau di atasnya, lalu situs MacPanel pada folder itu (sama dengan web), lalu default ini. Cek dengan lab php which.",
   "phpv.sites": "PHP {v} × {n} situs",
   "phpv.seeSites": "Lihat per situs",
+  "dev.docker.auto.title": "Nyala otomatis",
+  "dev.docker.auto.on": "Aktif",
+  "dev.docker.auto.off": "Nonaktif",
+  "dev.docker.auto.label": "Nyalakan Docker otomatis saat Mac menyala",
+  "dev.docker.auto.hint": "Bila aktif, Docker (VM Colima, 4 GB RAM) naik sendiri setelah login atau reboot, sehingga container dengan restart otomatis hidup lagi. Bila nonaktif, Docker hanya jalan setelah Anda menyalakannya di menu Aplikasi. Pengaturan ini tidak menyalakan atau mematikan Docker saat ini.",
+  "dev.docker.auto.setOn": "Docker akan menyala otomatis saat Mac menyala.",
+  "dev.docker.auto.setOff": "Docker tidak lagi menyala otomatis. Yang sedang berjalan tidak dihentikan.",
 };
 export default dev;
