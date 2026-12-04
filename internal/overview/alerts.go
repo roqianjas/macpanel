@@ -76,11 +76,22 @@ func ComputeAlerts(si *system.SystemInfo, svcs []services.ServiceInfo, sites []s
 		switch {
 		case si.Backup == nil:
 			out = append(out, coded(Alert{ID: "backup", Level: "warn", Title: "Belum ada backup", Detail: "Jalankan backup pertama", Link: "#/backup"}, "backup.none", nil))
-		case now.Unix()-si.Backup.At > 36*3600:
+		case now.Unix()-si.Backup.At > backupStaleSeconds(si.Backup):
 			out = append(out, coded(Alert{ID: "backup", Level: "warn", Title: "Backup terakhir sudah lama", Detail: fmt.Sprintf("%d jam lalu", (now.Unix()-si.Backup.At)/3600), Link: "#/backup"}, "backup.old", map[string]any{"n": (now.Unix() - si.Backup.At) / 3600}))
 		}
 	}
+	if si != nil && si.Backup != nil && si.Backup.Offsite != nil && si.Backup.Offsite.Configured && !si.Backup.Offsite.OK {
+		out = append(out, coded(Alert{ID: "offsite", Level: "warn", Title: "Salinan offsite bermasalah", Detail: si.Backup.Offsite.Error, Link: "#/backup"}, "backup.offsite", map[string]any{"err": si.Backup.Offsite.Error}))
+	}
 	return out
+}
+
+// backupStaleSeconds: batas "backup terakhir sudah lama". Jadwal harian atau manual: 36 jam; jadwal tiap N hari: N hari + 12 jam.
+func backupStaleSeconds(b *system.BackupInfo) int64 {
+	if b.Auto && b.EveryDays > 1 {
+		return int64(b.EveryDays)*86400 + 12*3600
+	}
+	return 36 * 3600
 }
 
 // alState: cache peringatan (domain overview).

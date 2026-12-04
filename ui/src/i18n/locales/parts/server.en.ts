@@ -34,6 +34,8 @@ const server: Record<string, string> = {
   "alert.ssl.soon.d.one": "{n} day left",
   "alert.backup.none.t": "No backup yet",
   "alert.backup.none.d": "Run your first backup",
+  "alert.backup.offsite.t": "Offsite copy has a problem",
+  "alert.backup.offsite.d": "{err}",
   "alert.backup.old.t": "The last backup is old",
   "alert.backup.old.d": "{n} hours ago",
   "alert.backup.old.d.one": "{n} hour ago",

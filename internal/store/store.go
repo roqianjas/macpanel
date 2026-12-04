@@ -118,6 +118,8 @@ func (s *Store) NewSession(uid int64, stage string, now time.Time) (string, *Ses
 	if stage == "pwd" {
 		ttl = PwdTTL
 	}
+	// Sesi ditinggalkan tidak pernah diperiksa lagi (hanya dihapus saat tokennya dipakai), jadi dipangkas tiap login baru.
+	_, _ = s.DB.Exec("DELETE FROM sessions WHERE expires<=? OR (stage='full' AND last_seen<=?)", now.Unix(), now.Add(-IdleTTL).Unix())
 	ss := &Session{ID: crypto.Sha256hex(tok), UserID: uid, Stage: stage, CSRF: crypto.RandToken(), LastSeen: now.Unix(), Expires: now.Add(ttl).Unix()}
 	_, _ = s.DB.Exec("INSERT INTO sessions(id,user_id,stage,csrf,created,last_seen,expires) VALUES(?,?,?,?,?,?,?)",
 		ss.ID, uid, stage, ss.CSRF, now.Unix(), now.Unix(), ss.Expires)

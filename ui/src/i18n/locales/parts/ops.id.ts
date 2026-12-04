@@ -30,6 +30,7 @@ const ops: Record<string, string> = {
   "ops.bk.failed": "Backup gagal.",
   "ops.bk.desc": "Berjalan otomatis tiap hari (jam, jumlah simpanan, dan batas umur diatur di kartu Jadwal di bawah). Isi: dump semua database, folder ~/MacPanel/wwwroot (tanpa node_modules dan .env), dotfile, dan database panel.",
   "ops.bk.runNow": "Jalankan sekarang",
+  "ops.bk.offsiteFail": "Salinan offsite belum terbaru: {err}. Colok disk eksternal lalu jalankan backup.",
   "ops.bk.offsite": "Semua backup ini tersimpan di disk yang sama dengan Mac mini. Jika disk rusak atau Mac hilang, backup ikut hilang. Salinan ke disk eksternal atau cloud belum disiapkan. Private key SSH dan kunci TOTP panel sengaja tidak ikut.",
   "ops.bk.delSel": "Hapus {n} terpilih",
   "ops.bk.list": "Daftar backup",

@@ -61,7 +61,7 @@ from labcli.sysinfo import sysx
 from labcli.tailscale import tailscale_cmd
 from labcli.uninstall import uninstall_cmd
 from labcli.update import apply, apply_pin, check
-from labcli.worker import PHP, TYPES, run
+from labcli.worker import TYPES, run
 
 # ---------- pendaftaran parser, satu fungsi per kelompok perintah ----------
 
@@ -141,7 +141,7 @@ def reg_worker(top):
         p.add_argument("--cmd")
         p.add_argument("--url")
         p.add_argument("--script-stdin", dest="script_stdin", action="store_true", help="baca isi skrip shell dari stdin")
-        p.add_argument("--php", choices=list(PHP))
+        p.add_argument("--php", choices=PHPS)
         p.add_argument("--env", action="append", default=[])
         if kind == "worker":
             p.add_argument("--procs", type=int, default=1)
@@ -273,7 +273,7 @@ def reg_dev(top):
     ins.add_argument("--runtime")
     ins.add_argument("--port", type=int)
     ins.add_argument("name")
-    ins.add_argument("--php", default="8.4")
+    ins.add_argument("--php", default=None, help="versi PHP; bawaan: PHP CLI default, atau yang terbaru terpasang")
     ins.add_argument("--db", choices=["mariadb", "mysql"], default="mariadb")
     cl = top.add_parser("siteclone")
     cl.add_argument("src")
@@ -347,6 +347,10 @@ def reg_dev(top):
     q.add_argument("--extra-days", dest="extra_days", type=int, default=0)
     q.add_argument("--enabled", default="yes", help="yes atau no: nyalakan/matikan backup otomatis")
     q.add_argument("--every-days", dest="every_days", type=int, default=1, help="interval backup otomatis, 1-30 hari")
+    q = b.add_parser("dest")
+    q.add_argument("dact", choices=["status", "set", "clear"])
+    q.add_argument("--dir", default=None, help="folder tujuan offsite di bawah /Volumes/<disk>")
+    q.add_argument("--age-recipient", dest="age_recipient", default=None, help="kunci PUBLIK age (age1...) untuk arsip rahasia terenkripsi")
     q = b.add_parser("prune")
     q.add_argument("--keep", type=int)
     q.add_argument("--days", type=int)

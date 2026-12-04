@@ -1,0 +1,123 @@
+"""lab backup dest: validasi tujuan offsite/kunci age dan status offsite NYATA (bukan sekadar berkas penanda)."""
+
+import json
+import os
+import time
+
+import pytest
+from labcli import backupdest as bd
+
+AGE_OK = "age1" + "q" * 58
+AGE_PQ = "age1pq1" + "q" * 1900
+
+
+class A:
+    def __init__(self, dact="set", dir=None, age=None):
+        self.dact, self.dir, self.age_recipient = dact, dir, age
+
+
+@pytest.fixture
+def env(tmp_path, monkeypatch):
+    cfg = tmp_path / "cfg"
+    cfg.mkdir()
+    monkeypatch.setattr(bd, "DEST_CONF", cfg / "backup-dest.conf")
+    monkeypatch.setattr(bd, "LAST", cfg / "offsite-last.json")
+    vol = tmp_path / "Volumes" / "disk"
+    (vol / "mm").mkdir(parents=True)
+    # /Volumes tiruan: mounted() dan DIR_RE dibelokkan ke tmp_path
+    monkeypatch.setattr(bd, "DIR_RE", __import__("re").compile(r"^" + str(tmp_path / "Volumes") + r"/[A-Za-z0-9._ -]+(/[A-Za-z0-9._ -]+){0,3}$"))
+    monkeypatch.setattr(bd, "volume_of", lambda p: str(tmp_path / "Volumes" / "disk"))
+    monkeypatch.setattr(os.path, "ismount", lambda p: p == str(vol))
+    return vol
+
+
+def test_rejects_dir_outside_volumes_and_dotdot(env):
+    for bad in ("/tmp/x", "/Users/x", "/Volumes/../etc", "/Volumes"):
+        with pytest.raises(SystemExit):
+            bd.cmd_dest(A(dir=bad))
+
+
+def test_rejects_private_age_key_and_garbage(env):
+    for bad in ("AGE-SECRET-KEY-1ABCDEF", "ssh-ed25519 AAAA", "age1short", "age1;rm -rf /"):
+        with pytest.raises(SystemExit):
+            bd.cmd_dest(A(age=bad))
+
+
+def test_accepts_x25519_and_post_quantum_public_keys(env):
+    for k in (AGE_OK, AGE_PQ):
+        bd.cmd_dest(A(age=k))
+        assert bd.read_dest()["AGE_RECIPIENT"] == k
+
+
+def test_config_file_is_0600_and_dir_validated_exists_and_writable(env):
+    bd.cmd_dest(A(dir=str(env / "mm"), age=AGE_OK))
+    assert oct(bd.DEST_CONF.stat().st_mode & 0o777) == "0o600"
+    with pytest.raises(SystemExit):
+        bd.cmd_dest(A(dir=str(env / "tidak-ada")))
+
+
+def conf(env):
+    bd.cmd_dest(A(dir=str(env / "mm")))
+
+
+def last(env, **kw):
+    d = {"ok": True, "name": "20261204-020000", "dir": str(env / "mm"), "at": int(time.time())}
+    d.update(kw)
+    bd.LAST.write_text(json.dumps(d))
+    (env / "mm" / "macmini-backup" / d["name"]).mkdir(parents=True, exist_ok=True)
+
+
+def test_not_configured_is_not_offsite(env):
+    st = bd.offsite_state()
+    assert not st["configured"] and not st["ok"]
+
+
+def test_marker_file_alone_is_not_offsite(env):
+    conf(env)
+    assert not bd.offsite_state()["ok"] and bd.offsite_state()["error"] == "belum pernah tersalin"
+
+
+def test_verified_recent_copy_present_is_offsite(env):
+    conf(env)
+    last(env)
+    assert bd.offsite_state()["ok"]
+
+
+def test_failed_last_sync_reports_reason(env):
+    conf(env)
+    last(env, ok=False, error="disk tidak terpasang")
+    st = bd.offsite_state()
+    assert not st["ok"] and st["error"] == "disk tidak terpasang"
+
+
+def test_stale_copy_is_not_offsite(env):
+    conf(env)
+    last(env, at=int(time.time()) - 15 * 86400)
+    st = bd.offsite_state()
+    assert not st["ok"] and "14 hari" in st["error"]
+
+
+def test_copy_missing_from_disk_is_not_offsite(env):
+    conf(env)
+    last(env)
+    os.rmdir(env / "mm" / "macmini-backup" / "20261204-020000")
+    assert not bd.offsite_state()["ok"]
+
+
+def test_record_for_other_dir_is_ignored(env):
+    conf(env)
+    last(env, dir="/Volumes/lain/mm")
+    assert not bd.offsite_state()["ok"]
+
+
+def test_clear_removes_destination(env):
+    bd.cmd_dest(A(dir=str(env / "mm"), age=AGE_OK))
+    bd.cmd_dest(A("clear"))
+    assert bd.read_dest() == {"OFFSITE_DIR": "", "AGE_RECIPIENT": ""}
+
+
+def test_dotdot_inside_a_valid_looking_path_is_rejected(env):
+    """DIR_RE mengizinkan titik (nama disk berisi titik), jadi komponen '..' harus ditolak oleh pemeriksaan tersendiri."""
+    vol = env.parent
+    with pytest.raises(SystemExit):
+        bd.cmd_dest(A(dir=f"{vol}/disk/../disk/mm"))  # ada, bisa ditulis, dan lolos DIR_RE: hanya pemeriksaan ".." yang menolaknya

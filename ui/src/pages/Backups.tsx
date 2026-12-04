@@ -27,7 +27,7 @@ const AGE_FACETS: Facet<{ at: number }>[] = [
 
 export default function Backups() {
   const t = useT();
-  const q = useLoad(() => get<{ backups: Row[]; offsite: boolean }>("/api/backups"));
+  const q = useLoad(() => get<{ backups: Row[]; offsite: boolean; offsite_info?: { configured?: boolean; error?: string } }>("/api/backups"));
   const [busy, setBusy] = useState(false);
   const [browse, setBrowse] = useState<string | null>(null);
   const [sel, setSel] = useState<string[]>([]);
@@ -66,7 +66,7 @@ export default function Backups() {
       />
       {q.data && !q.data.offsite && (
         <Alert tone="warn">
-          {t("ops.bk.offsite")}
+          {q.data.offsite_info?.configured ? t("ops.bk.offsiteFail", { err: q.data.offsite_info.error ?? "" }) : t("ops.bk.offsite")}
         </Alert>
       )}
       {note && <Alert tone={note.tone}>{note.text}</Alert>}
@@ -90,7 +90,9 @@ export default function Backups() {
                 {lv.view.rows.map((r) => (
                   <tr key={r.name}>
                     <td>
-                      <input type="checkbox" className="rowcheck" disabled={r.name === newest} checked={sel.includes(r.name)} onChange={(e) => setSel((p) => (e.target.checked ? [...p, r.name] : p.filter((x) => x !== r.name)))} aria-label={r.name === newest ? t("ops.bk.newestAria", { name: r.name }) : t("ops.bk.pick", { name: r.name })} title={r.name === newest ? t("ops.bk.newestNoDel") : undefined} />
+                      <label className="rowhit">
+                        <input type="checkbox" className="rowcheck" disabled={r.name === newest} checked={sel.includes(r.name)} onChange={(e) => setSel((p) => (e.target.checked ? [...p, r.name] : p.filter((x) => x !== r.name)))} aria-label={r.name === newest ? t("ops.bk.newestAria", { name: r.name }) : t("ops.bk.pick", { name: r.name })} title={r.name === newest ? t("ops.bk.newestNoDel") : undefined} />
+                      </label>
                     </td>
                     <td className="nowrap">{fmtTime(r.at)}</td>
                     <td className="nowrap">{fmtBytes(r.size)}</td>

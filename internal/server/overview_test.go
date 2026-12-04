@@ -87,3 +87,51 @@ func TestComputeAlerts(t *testing.T) {
 		t.Error("tanpa backup harus warn")
 	}
 }
+
+func TestBackupStaleFollowsSchedule(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	svc := []services.ServiceInfo{{ID: "nginx", Label: "nginx", Installed: true, State: "running"}}
+	site := []sites.SiteRow{{SiteInfo: sites.SiteInfo{Name: "a", Host: "a.lab"}, Enabled: true, HTTP: 200, SSLDays: testenv.Ip(300)}}
+	old := func(ageH int64, auto bool, every int) bool {
+		si := &system.SystemInfo{DiskTotal: 1000, DiskFree: 500, Mem: 60, Backup: &system.BackupInfo{At: now.Unix() - ageH*3600, Auto: auto, EveryDays: every}}
+		for _, a := range overview.ComputeAlerts(si, svc, site, now, true) {
+			if a.ID == "backup" {
+				return true
+			}
+		}
+		return false
+	}
+	if old(40, true, 1) != true || old(30, true, 1) != false {
+		t.Error("harian: batas 36 jam")
+	}
+	if old(6*24, true, 7) || old(7*24+11, true, 7) {
+		t.Error("mingguan: umur 6-7 hari tidak boleh memicu peringatan")
+	}
+	if !old(7*24+13, true, 7) {
+		t.Error("mingguan: lewat 7 hari + 12 jam harus memicu")
+	}
+	if !old(40, false, 7) {
+		t.Error("jadwal mati: tetap 36 jam")
+	}
+}
+
+func TestOffsiteAlert(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	svc := []services.ServiceInfo{{ID: "nginx", Label: "nginx", Installed: true, State: "running"}}
+	site := []sites.SiteRow{{SiteInfo: sites.SiteInfo{Name: "a", Host: "a.lab"}, Enabled: true, HTTP: 200, SSLDays: testenv.Ip(300)}}
+	has := func(o *system.OffsiteInfo) bool {
+		si := &system.SystemInfo{DiskTotal: 1000, DiskFree: 500, Mem: 60, Backup: &system.BackupInfo{At: now.Unix() - 3600, Offsite: o}}
+		for _, a := range overview.ComputeAlerts(si, svc, site, now, true) {
+			if a.ID == "offsite" {
+				return true
+			}
+		}
+		return false
+	}
+	if has(nil) || has(&system.OffsiteInfo{}) || has(&system.OffsiteInfo{Configured: true, OK: true}) {
+		t.Error("tanpa tujuan atau sehat: tidak ada peringatan")
+	}
+	if !has(&system.OffsiteInfo{Configured: true, Error: "disk tidak terpasang"}) {
+		t.Error("terkonfigurasi tapi gagal: harus ada peringatan")
+	}
+}

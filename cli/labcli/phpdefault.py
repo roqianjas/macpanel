@@ -181,6 +181,13 @@ def brew_linked():
     return (m.group(1) or m.group(2)) if m else ""
 
 
+def preferred_php():
+    """Versi PHP bawaan untuk situs baru: PHP CLI default bila terpasang, kalau tidak yang terbaru terpasang."""
+    installed = [v for v in PHPS if php_home(v).exists()]
+    d = read_default()
+    return d if d in installed else (installed[-1] if installed else "")
+
+
 def status():
     installed = [v for v in PHPS if php_home(v).exists()]
     return {

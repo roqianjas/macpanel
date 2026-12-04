@@ -32,7 +32,7 @@ PHPV=""; WP=0; WC=0; AP=0; ARGS=()
 while [ $# -gt 0 ]; do case "$1" in --php) PHPV="${2:-}"; shift 2;; --wordpress) WP=1; shift;; --wildcard) WC=1; shift;; --apache) AP=1; shift;; *) ARGS+=("$1"); shift;; esac; done
 set -- "${ARGS[@]}"
 if [ -n "$PHPV" ]; then
-  [[ "$PHPV" =~ ^8\.[2-5]$ ]] || { echo "--php harus 8.3, 8.4, atau 8.5"; exit 1; }
+  [[ "$PHPV" =~ ^[0-9]{1,2}\.[0-9]{1,2}$ ]] || { echo "--php berformat mayor.minor, mis. 8.3"; exit 1; }
   [ -S "/opt/homebrew/var/run/php-fpm-dev-$PHPV.sock" ] || { echo "FPM $PHPV belum jalan (brew services start php@$PHPV)"; exit 1; }
 fi
 NAME="${1:-}"; TARGET="${2:-}"

@@ -19,7 +19,7 @@ import time
 from pathlib import Path
 
 from labcli import cleandetect
-from labcli.core import HOME, ROOT, die
+from labcli.core import HOME, ROOT, die, sh
 
 SCAN_FILE = HOME / ".config/macminiops/clean-scan.json"
 LOG_DIR = HOME / "Library/Logs"
@@ -87,6 +87,16 @@ def catalog(home=None, root=None):
             ["pnpm", "npm"],
         ),
         E("hermes-uv", "Cache uv milik Hermes", "safe", [h / ".hermes/cache/uv"], "Cache paket Python untuk alat Hermes.", "Pemasangan berikutnya mengunduh ulang.", ["uv"]),
+        E(
+            "docker-prune",
+            "Image Docker yatim dan cache build lama",
+            "safe",
+            [],
+            "Image tanpa nama (sisa build) dan cache build yang tidak dipakai lebih dari 7 hari. Image yang dipakai atau disimpan aplikasi, volume, dan data tidak disentuh.",
+            "Build berikutnya yang butuh lapisan lama mengunduh ulang. Hanya bisa dijalankan saat Docker hidup.",
+            [],
+            kind="docker",
+        ),
         E("trash", "Tempat Sampah", "safe", [h / ".Trash"], "Berkas yang sudah Anda buang.", "Tidak bisa dikembalikan setelah dikosongkan.", []),
         E("logs-rotated", f"Log lama (>{LOG_AGE_DAYS} hari)", "safe", [h / "Library/Logs"], "Log berputar (.gz atau .log.N) di ~/Library/Logs.", "Riwayat log lama hilang.", [], kind="logs"),
     ]
@@ -182,7 +192,22 @@ def old_logs(directory=LOG_DIR, days=LOG_AGE_DAYS, now=None):
     return out
 
 
+def docker_ready():
+    r = sh(["docker", "info", "--format", "{{.ServerVersion}}"])
+    return r.returncode == 0
+
+
+def docker_dangling_bytes():
+    ids = sh(["docker", "image", "ls", "-f", "dangling=true", "-q"]).stdout.split()
+    if not ids:
+        return 0
+    r = sh(["docker", "image", "inspect", "--format", "{{.Size}}", *ids[:200]])
+    return sum(int(x) for x in r.stdout.split() if x.isdigit())
+
+
 def entry_size(e):
+    if e["kind"] == "docker":
+        return (docker_dangling_bytes(), True) if docker_ready() else (0, False)
     if e["kind"] == "logs":
         fs = old_logs(e["paths"][0])
         total = 0
@@ -304,6 +329,14 @@ def clean_entry(e, apply):
     if not apply:
         return size, None
     errs = []
+    if e["kind"] == "docker":
+        if not docker_ready():
+            raise CleanError("Docker tidak berjalan; nyalakan dulu dari halaman Docker")
+        for cmd in (["docker", "image", "prune", "-f"], ["docker", "builder", "prune", "-f", "--filter", "until=168h"]):
+            r = sh(cmd)
+            if r.returncode:
+                errs.append((r.stderr or r.stdout).strip()[-120:])
+        return size, ("; ".join(errs[:2]) if errs else None)
     if e["kind"] == "logs":
         for f in old_logs(e["paths"][0]):
             try:

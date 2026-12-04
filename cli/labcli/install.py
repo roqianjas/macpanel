@@ -51,6 +51,12 @@ def app_install(a):
     if n in ("home", "panel", "db", "nginx", "kuma", "stats", "dev", "mysql", "postgres", "root"):
         die("nama itu dicadangkan")
     v = a.php
+    if not v:
+        from labcli.phpdefault import preferred_php
+
+        v = preferred_php()
+        if not v:
+            die("tidak ada PHP terpasang")
     if v not in PHPS:
         die(f"versi PHP: {', '.join(PHPS)}")
     if not php_home(v).exists():

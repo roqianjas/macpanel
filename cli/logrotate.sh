@@ -19,7 +19,14 @@ LOGS=(
   "$HOME/Library/Logs/portal-build.log"
   "$HOME/Library/Logs/panel.log"
   "$HOME/Library/Logs/macminiops-backup.log"
+  "$HOME/Library/Logs/9router.log"
+  "$HOME/Library/Logs/mariadb.log"
+  "$HOME/Library/Logs/colima.log"
+  "$HOME/Library/Logs/regproxy.log"
+  /opt/homebrew/var/log/mailpit.log
 )
+# MySQL: log galat dan slow log ada di datadir (nama berisi hostname, jadi glob)
+for g in /opt/homebrew/var/mysql/*.err /opt/homebrew/var/mysql/*slow.log; do [ -f "$g" ] && LOGS+=("$g"); done
 # glob: log worker/job lab dan pool PHP-FPM dev (kosong bila belum ada)
 for g in "$HOME"/Library/Logs/lab/*.log /opt/homebrew/var/log/php-fpm-dev-*.log; do [ -f "$g" ] && LOGS+=("$g"); done
 ts=$(date +%Y%m%d-%H%M%S); rotated=0
@@ -30,5 +37,10 @@ for f in "${LOGS[@]}"; do
   gzip -c "$f" > "$f.$ts.gz" && : > "$f" && { echo "rotated $f (${kb} KB)"; rotated=$((rotated+1)); }
   ls -1t "$f".*.gz 2>/dev/null | tail -n +$((KEEP+1)) | while read old; do rm -f "$old"; done
 done
+# RustDesk merotasi log hariannya sendiri tetapi tidak pernah menghapus; buang yang lebih tua dari 14 hari (milik user, bukan sistem)
+if [ -d "$HOME/Library/Logs/RustDesk" ]; then
+  n=$(find "$HOME/Library/Logs/RustDesk" -type f -name 'RustDesk_r*.log' -mtime +14 2>/dev/null | wc -l | tr -d ' ')
+  [ "$n" -gt 0 ] && find "$HOME/Library/Logs/RustDesk" -type f -name 'RustDesk_r*.log' -mtime +14 -delete 2>/dev/null && echo "RustDesk: $n log lama dihapus"
+fi
 if [ "$rotated" -gt 0 ] && pgrep -f 'nginx: master' >/dev/null; then nginx -s reopen 2>/dev/null; fi
 echo "$(date '+%F %T') logrotate selesai: $rotated file dirotasi"

@@ -77,6 +77,10 @@ def is_system_path(path):
 
 
 def service_name(port):
+    """Nama layanan dari tabel IANA, hanya untuk port terdaftar (<1024: ssh, http, https...). Port tinggi dipakai bebas oleh aplikasi
+    (9100 tercatat 'hp-pdl-datastr', 9101 'bacula-dir'), jadi namanya menyesatkan; nama proses sudah tampil di kolom Proses."""
+    if not 0 < port < 1024:
+        return ""
     try:
         return socket.getservbyport(port, "tcp")
     except OSError:

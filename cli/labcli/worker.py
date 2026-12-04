@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 from labcli import cronspec
-from labcli.core import HOME, ROOT, UID, die
+from labcli.core import HOME, ROOT, UID, die, formula
 
 AGENTS = HOME / "Library/LaunchAgents"
 
@@ -24,7 +24,9 @@ TASK_NAME_RE = re.compile(r"^[a-z][a-z0-9-]{0,39}$")
 BASE_PATH = [str(HOME / ".local/share/mise/shims"), "/opt/homebrew/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"]
 
 
-PHP = {"8.3": "/opt/homebrew/opt/php@8.3/bin", "8.4": "/opt/homebrew/opt/php@8.4/bin", "8.5": "/opt/homebrew/opt/php/bin"}
+def php_bin(v):
+    """Folder bin PHP seri v dari formula Homebrew yang sesungguhnya (php@X.Y atau php), bukan peta tetap."""
+    return f"/opt/homebrew/opt/{formula(v)}/bin"
 
 
 DEV_ROOT = ROOT / "wwwroot"
@@ -55,7 +57,7 @@ def build(kind, n, a, idx=None):
     if DEV_ROOT not in d.parents and d != DEV_ROOT:
         die("folder harus di bawah ~/MacPanel/wwwroot")
     typ = getattr(a, "type", "cmd") or "cmd"
-    path = ([PHP[a.php]] if a.php else []) + BASE_PATH
+    path = ([php_bin(a.php)] if a.php else []) + BASE_PATH
     script_file = None
     if typ == "shell":
         text = getattr(a, "script_text", "") or ""

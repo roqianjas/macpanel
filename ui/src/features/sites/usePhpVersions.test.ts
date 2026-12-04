@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { phpAtLeast, sortVersions } from "./usePhpVersions";
+import { phpAtLeast, pickPreferred, sortVersions } from "./usePhpVersions";
 
 describe("versi PHP", () => {
   it("terurut menurut angka dan tanpa duplikat (8.10 setelah 8.5)", () => {
@@ -10,5 +10,18 @@ describe("versi PHP", () => {
     expect(phpAtLeast("8.2", "8.3")).toBe(false);
     expect(phpAtLeast("8.3", "8.3")).toBe(true);
     expect(phpAtLeast("9.0", "8.9")).toBe(true);
+  });
+});
+
+describe("pickPreferred", () => {
+  it("memakai PHP CLI default bila terpasang", () => {
+    expect(pickPreferred("8.3", ["8.2", "8.3", "8.6"])).toBe("8.3");
+  });
+  it("jatuh ke versi terbaru terpasang (angka, bukan teks) bila default kosong atau tidak terpasang", () => {
+    expect(pickPreferred("", ["8.5", "8.10", "8.6"])).toBe("8.10");
+    expect(pickPreferred("8.1", ["8.4", "8.6"])).toBe("8.6");
+  });
+  it("kosong bila belum ada yang terpasang", () => {
+    expect(pickPreferred("8.3", [])).toBe("");
   });
 });

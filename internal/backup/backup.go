@@ -126,6 +126,8 @@ func Backups(a *core.App, w http.ResponseWriter, r *http.Request, _ *store.Sessi
 	var l struct {
 		Backups []BackupRow `json:"backups"`
 		Offsite bool        `json:"offsite"`
+		// OffsiteInfo diteruskan apa adanya dari `lab backup list` (configured, ok, error, ...).
+		OffsiteInfo map[string]any `json:"offsite_info,omitempty"`
 	}
 	if res.Code != 0 || !core.ParseLabJSON(res.Out, &l) {
 		core.WriteError(w, 502, "gagal membaca daftar backup")

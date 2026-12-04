@@ -30,6 +30,7 @@ const ops: Record<string, string> = {
   "ops.bk.failed": "Backup failed.",
   "ops.bk.desc": "Runs automatically every day (time, number of copies kept, and age limit are set in the Schedule card below). Contents: a dump of all databases, the ~/MacPanel/wwwroot folder (without node_modules and .env), dotfiles, and the panel database.",
   "ops.bk.runNow": "Run now",
+  "ops.bk.offsiteFail": "Offsite copy is not current: {err}. Plug in the external disk and run a backup.",
   "ops.bk.offsite": "All these backups are stored on the same disk as the Mac mini. If the disk fails or the Mac is lost, the backups are lost too. Copies to an external disk or the cloud are not set up yet. SSH private keys and the panel's TOTP key are deliberately excluded.",
   "ops.bk.delSel": "Delete {n} selected",
   "ops.bk.list": "Backups",

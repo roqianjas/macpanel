@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Backup: offsite is now real.** `lab backup dest set --dir /Volumes/<disk>/... [--age-recipient age1...]`; `backup.sh` copies each backup to the external disk, verifies it with `shasum -c`, prunes to the local retention, and records the result in `offsite-last.json`. The panel's "offsite" flag used to be the mere existence of a marker file; it now requires a verified copy younger than 14 days that is still on the mounted disk. A configured but failing offsite raises a panel alert (`backup.offsite`). Backup also dumps Docker app databases (`*-postgres-N` containers) and, when an `age` public key is configured, writes `secrets.tar.gz.age` (site `.env` files, `~/.9router` data, `db.env`, `redis.env`); without a key it is skipped with an explicit log line, never stored in plaintext. `age` 1.4 post-quantum keys (`age1pq1...`, ~2000 chars) are accepted.
+- **Fix: "backup is old" alert ignored the schedule.** It used a fixed 36 h threshold, so a weekly schedule would raise it most of the week. The threshold is now N days + 12 h for an N-day schedule.
+- **Fix: PHP 8.6 was rejected by `addsite.sh`** (`^8\.[2-5]$`, "harus 8.3, 8.4, atau 8.5") although the UI offered it; `lab worker --php` only knew 8.3-8.5 (hardcoded map). Both now follow the installed series (`PHPS`, `formula()`); the FPM socket decides. New-site and installer forms default to the CLI default PHP (else newest installed) instead of a hardcoded `8.4`; `lab appinstall --php` is optional; the static UI fallback list is gone.
+- **Disk:** System > Disk now includes `~/.hermes` and `~/.colima`. New safe cleanup entry `docker-prune`: dangling images and build cache older than 7 days only (never `-a`, volumes or `system prune`); refuses when Docker is down.
+- **Logs:** logrotate now covers 9router, mariadb, colima, regproxy, mailpit and the MySQL error/slow logs; RustDesk daily logs older than 14 days are deleted. `tailscaled.log` is root-owned and cannot be rotated without sudo.
+- **Exposure:** the "service" column used IANA names, misleading for high ports (9100 = `hp-pdl-datastr`); now only for registered ports (<1024).
+- **Sessions:** abandoned expired/idle sessions are pruned on every new login (they were only deleted when their own token was reused).
+- **Backups table:** row checkbox has a 44x36 hit area (the box stays 22 px).
+- **Tests:** `lab db list` output is pinned by a golden file read by both the Python and Go tests.
+
 - Fix: Databases page always showed "no project databases". `lab db list` prints versioned section titles ("MariaDB 11.8:") since the dynamic-version change, but the Go parser only matched the bare "MariaDB:", so every database was dropped. Parser now recognises the engine name with or without a version; regression test uses the real format.
 
 - Fix (found by a real remove/reinstall test): app catalog install ran `compose up` without `--build`, so after switching versions compose reused the old image and the recorded version no longer matched what ran. Install now always builds (cached layers keep it fast when nothing changed). Verified: image id changed after reinstalling v0.9.6, data and .env intact.

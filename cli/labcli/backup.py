@@ -314,6 +314,10 @@ def bk_extract(a):
 def backup(a):
     if a.act == "config":
         return bk_config(a)
+    if a.act == "dest":
+        from labcli.backupdest import cmd_dest
+
+        return cmd_dest(a)
     if a.act == "ls":
         return bk_ls(a)
     if a.act == "extract":
@@ -332,4 +336,7 @@ def backup(a):
             continue
         fs = [f for f in d.iterdir() if f.is_file()]
         rows.append(dict(name=d.name, at=int(d.stat().st_mtime), size=sum(f.stat().st_size for f in fs), files=sorted(f.name for f in fs)))
-    print(json.dumps(dict(backups=rows, offsite=(HOME / ".config/macminiops/offsite").exists())))
+    from labcli.backupdest import offsite_state
+
+    off = offsite_state()
+    print(json.dumps(dict(backups=rows, offsite=off["ok"], offsite_info=off)))

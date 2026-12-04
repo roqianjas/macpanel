@@ -4,7 +4,7 @@ import type { PostUrl } from "../api.gen";
 import { trackJob } from "../jobs";
 import { Alert, Field, Modal, useLoad } from "../ui";
 import { useT } from "../i18n";
-import { usePhpVersions } from "../features/sites/usePhpVersions";
+import { usePhpPreferred, usePhpVersions } from "../features/sites/usePhpVersions";
 
 const NAME = /^[a-z0-9]([a-z0-9-]{0,28}[a-z0-9])?$/;
 const APP_NAME = /^[a-z][a-z0-9-]{0,28}[a-z0-9]$/;
@@ -52,7 +52,9 @@ export function InstallModal({ onClose, onDone }: { onClose: () => void; onDone:
   const [port, setPort] = useState("");
   const rts = useLoad(() => get<{ runtimes: { tool: string; version: string; default: boolean; pruned: boolean }[] }>("/api/runtime"));
   const [name, setName] = useState("");
-  const [php, setPhp] = useState("8.4");
+  const preferred = usePhpPreferred();
+  const [phpPick, setPhpPick] = useState("");
+  const php = phpPick || preferred;
   const [db, setDb] = useState("mariadb");
   const { busy, err, run } = useRun(onDone);
   const meta = KINDS.find((k) => k.id === kind)!;
@@ -87,7 +89,7 @@ export function InstallModal({ onClose, onDone }: { onClose: () => void; onDone:
         ) : (
           <>
         <Field label={t("ops.in.database")}>{(id) => <select id={id} value={db} onChange={(e) => setDb(e.target.value)}><option value="mariadb">{t("ops.in.mariadb")}</option><option value="mysql">{t("ops.in.mysql")}</option></select>}</Field>
-        <Field label={t("ops.in.phpVersion")}>{(id) => <select id={id} value={php} onChange={(e) => setPhp(e.target.value)}>{phpVersions.map((v) => <option key={v}>{v}</option>)}</select>}</Field>
+        <Field label={t("ops.in.phpVersion")}>{(id) => <select id={id} value={php} onChange={(e) => setPhpPick(e.target.value)}>{phpVersions.map((v) => <option key={v}>{v}</option>)}</select>}</Field>
           </>
         )}
         {err && <Alert>{err}</Alert>}

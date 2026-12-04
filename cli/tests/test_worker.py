@@ -74,4 +74,4 @@ def test_cron_needs_exactly_a_schedule(env):
 
 def test_php_path_prepended(env):
     _, p = worker.build("worker", "api", args(env, php="8.4"))
-    assert p["EnvironmentVariables"]["PATH"].startswith(worker.PHP["8.4"])
+    assert p["EnvironmentVariables"]["PATH"].startswith(worker.php_bin("8.4"))

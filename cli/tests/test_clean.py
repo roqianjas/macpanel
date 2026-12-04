@@ -265,3 +265,61 @@ def test_extra_caches_and_hermes_backups(env):
     clean.run(["hermes-pnpm"], True, False, cat)
     assert not (h / ".hermes/cache/pnpm/a").exists() and (h / ".hermes/cache").is_dir()
     assert (h / ".hermes/state.db").exists()
+
+
+def _docker_entry():
+    return next(e for e in clean.catalog() if e["id"] == "docker-prune")
+
+
+class _R:
+    def __init__(self, out="", rc=0):
+        self.stdout, self.stderr, self.returncode = out, "", rc
+
+
+def _fake_docker(monkeypatch, up=True, dangling=("sha256:aa", "sha256:bb")):
+    calls = []
+
+    def fake(cmd, **k):
+        calls.append(list(cmd))
+        if cmd[:2] == ["docker", "info"]:
+            return _R("29.0", 0 if up else 1)
+        if cmd[:3] == ["docker", "image", "ls"]:
+            return _R("\n".join(dangling))
+        if cmd[:3] == ["docker", "image", "inspect"]:
+            return _R("\n".join("1000" for _ in cmd[5:]))
+        return _R("")
+
+    monkeypatch.setattr(clean, "sh", fake)
+    monkeypatch.setattr(clean, "running", lambda names: [])
+    return calls
+
+
+def test_docker_prune_is_safe_tier_and_reports_dangling_size(monkeypatch):
+    _fake_docker(monkeypatch)
+    e = _docker_entry()
+    assert e["tier"] == "safe" and e["kind"] == "docker"
+    assert clean.entry_size(e) == (2000, True)
+
+
+def test_docker_prune_dry_run_changes_nothing(monkeypatch):
+    calls = _fake_docker(monkeypatch)
+    size, err = clean.clean_entry(_docker_entry(), apply=False)
+    assert size == 2000 and err is None
+    assert not [c for c in calls if "prune" in c], "dry-run tidak boleh menjalankan prune"
+
+
+def test_docker_prune_never_touches_volumes_or_used_images(monkeypatch):
+    calls = _fake_docker(monkeypatch)
+    clean.clean_entry(_docker_entry(), apply=True)
+    prunes = [c for c in calls if "prune" in c]
+    assert prunes == [["docker", "image", "prune", "-f"], ["docker", "builder", "prune", "-f", "--filter", "until=168h"]]
+    flat = " ".join(" ".join(c) for c in calls)
+    assert "-a" not in flat and "volume" not in flat and "system" not in flat and "--all" not in flat
+
+
+def test_docker_prune_refuses_when_docker_is_down(monkeypatch):
+    calls = _fake_docker(monkeypatch, up=False)
+    assert clean.entry_size(_docker_entry()) == (0, False)
+    with pytest.raises(clean.CleanError):
+        clean.clean_entry(_docker_entry(), apply=True)
+    assert not [c for c in calls if "prune" in c]

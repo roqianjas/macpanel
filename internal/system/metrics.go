@@ -359,6 +359,10 @@ type BackupInfo struct {
 	Count int    `json:"count"`
 	Local bool   `json:"local_only"`
 	Name  string `json:"name"`
+	// Auto/EveryDays: jadwal otomatis dari backup.conf; ambang "backup lama" mengikuti jadwal, bukan angka tetap.
+	Auto      bool         `json:"auto"`
+	EveryDays int          `json:"every_days"`
+	Offsite   *OffsiteInfo `json:"offsite,omitempty"`
 }
 
 func backupInfo(a *core.App) *BackupInfo {
@@ -378,7 +382,8 @@ func backupInfo(a *core.App) *BackupInfo {
 	if err != nil {
 		return nil
 	}
-	return &BackupInfo{At: st.ModTime().Unix(), Count: len(names), Local: true, Name: last}
+	auto, every := backupSchedule(a.Home)
+	return &BackupInfo{At: st.ModTime().Unix(), Count: len(names), Local: true, Name: last, Auto: auto, EveryDays: every, Offsite: offsiteInfo(a.Home, a.Now().Unix())}
 }
 
 func systemInfo(a *core.App) SystemInfo {

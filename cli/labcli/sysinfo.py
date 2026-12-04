@@ -102,7 +102,13 @@ def sys_disk():
     for p in sorted(base.iterdir()) if base.exists() else []:
         if p.is_dir() and not p.is_symlink():
             items.append((f"wwwroot/{p.name}", p))
-    for lab, p in (("backup", ROOT / "backup"), ("Homebrew (Cellar)", Path("/opt/homebrew/Cellar")), ("mise (runtime)", HOME / ".local/share/mise")):
+    for lab, p in (
+        ("backup", ROOT / "backup"),
+        ("Homebrew (Cellar)", Path("/opt/homebrew/Cellar")),
+        ("mise (runtime)", HOME / ".local/share/mise"),
+        (".hermes (data Hermes)", HOME / ".hermes"),
+        (".colima (VM Docker)", HOME / ".colima"),
+    ):
         if p.exists():
             items.append((lab, p))
     rows = [dict(name=n, kb=du_kb(p)) for n, p in items[:60]]

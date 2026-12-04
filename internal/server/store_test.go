@@ -1661,3 +1661,37 @@ func TestDBVersionHelperMatchesLabNaming(t *testing.T) {
 		}
 	}
 }
+
+// Sesi kedaluwarsa atau menganggur tidak boleh menumpuk selamanya hanya karena tokennya tidak pernah dipakai lagi.
+func TestNewSessionPrunesAbandonedSessions(t *testing.T) {
+	e := testenv.NewEnv(t)
+	st := e.App.Store
+	u := st.GetUser("admin")
+	now := time.Unix(1_800_000_000, 0)
+	put := func(id, stage string, lastSeen, expires time.Time) {
+		_, err := st.DB.Exec("INSERT INTO sessions(id,user_id,stage,csrf,created,last_seen,expires) VALUES(?,?,?,?,?,?,?)", id, u.ID, stage, "c", lastSeen.Unix(), lastSeen.Unix(), expires.Unix())
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, _ = st.DB.Exec("DELETE FROM sessions")
+	put("kedaluwarsa", "full", now.Add(-2*time.Hour), now.Add(-time.Minute))
+	put("menganggur", "full", now.Add(-31*time.Minute), now.Add(time.Hour))
+	put("aktif", "full", now.Add(-5*time.Minute), now.Add(time.Hour))
+	put("pwd-baru", "pwd", now.Add(-2*time.Minute), now.Add(3*time.Minute))
+	st.NewSession(u.ID, "full", now)
+	have := map[string]bool{}
+	rows, _ := st.DB.Query("SELECT id FROM sessions WHERE user_id=?", u.ID)
+	for rows.Next() {
+		var id string
+		_ = rows.Scan(&id)
+		have[id] = true
+	}
+	_ = rows.Close()
+	if have["kedaluwarsa"] || have["menganggur"] {
+		t.Fatalf("sesi kedaluwarsa/menganggur harus dipangkas: %v", have)
+	}
+	if !have["aktif"] || !have["pwd-baru"] || len(have) != 3 {
+		t.Fatalf("sesi yang masih sah tidak boleh ikut terhapus: %v", have)
+	}
+}

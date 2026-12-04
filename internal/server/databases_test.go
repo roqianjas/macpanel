@@ -200,3 +200,15 @@ func TestParseDBListAcceptsVersionedHeaders(t *testing.T) {
 		t.Fatalf("versi lain harus dikenali tanpa hardcode: %v", g)
 	}
 }
+
+// Berkas golden yang sama dikunci oleh cli/tests/test_db_list_contract.py: format keluaran `lab db list` dan parser Go tidak boleh berpisah.
+func TestParseDBListMatchesPythonGolden(t *testing.T) {
+	b, err := os.ReadFile("../../cli/tests/golden/db_list.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := databases.ParseDBList(string(b))
+	if len(got["mariadb"]) != 0 || len(got["mysql"]) != 2 || got["mysql"][1] != "urusin_landlord" || len(got["pgsql"]) != 2 || got["pgsql"][1] != "tokoku" {
+		t.Fatalf("parser tidak membaca format golden: %v", got)
+	}
+}

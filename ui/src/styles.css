@@ -339,8 +339,10 @@ textarea.mono { width: 100%; }
 .kpis dd { margin: 0; font-weight: 700; font-size: var(--t-l, 1.125rem); }
 @media (max-width: 760px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); } }
 
-.tbl input.rowcheck, .rowcheck { width: 22px; min-width: 0; height: 22px; padding: 0; }
-.tbl td:has(> .rowcheck), .tbl th:has(> .sr) { width: 1%; min-width: 44px; padding-right: 0; white-space: nowrap; }
+.tbl input.rowcheck, .rowcheck { width: 22px; min-width: 0; height: 22px; padding: 0; margin: 0; }
+/* area sentuh 44x36 di sekitar kotak centang 22 px; kotaknya tetap kecil agar tabel tidak ramai */
+.rowhit { display: flex; align-items: center; justify-content: center; min-width: 44px; min-height: 36px; margin: calc(var(--s2) * -1) 0; cursor: pointer; }
+.tbl td:has(> .rowhit), .tbl th:has(> .sr) { width: 1%; min-width: 44px; padding-right: 0; white-space: nowrap; }
 
 .cell-end .row > span { white-space: nowrap; }
 .tbl td, .tbl th { overflow-wrap: normal; word-break: normal; }

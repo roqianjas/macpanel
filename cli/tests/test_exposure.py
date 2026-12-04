@@ -144,3 +144,14 @@ def test_build_marks_guarded_only_when_reachable_and_listed():
     assert out[21118]["pf_guarded"] is True and out[5000]["pf_guarded"] is False
     out = {r["port"]: r for r in E.build(rows, {}, set(), "192.0.2.1", {21118})}
     assert out[21118]["pf_guarded"] is False, "tidak terjangkau: tidak perlu penanda"
+
+
+def test_service_name_only_for_registered_ports(monkeypatch):
+    """Nama IANA untuk port tinggi menyesatkan (9100 = hp-pdl-datastr); hanya port <1024 yang memakainya."""
+    from labcli import exposure as ex
+
+    monkeypatch.setattr(ex.socket, "getservbyport", lambda p, proto: {22: "ssh", 443: "https", 9100: "hp-pdl-datastr", 3001: "redwood-broker"}[p])
+    assert ex.service_name(22) == "ssh" and ex.service_name(443) == "https"
+    for p in (1024, 3001, 9100, 9101, 65535):
+        assert ex.service_name(p) == ""
+    assert ex.service_name(0) == "" and ex.service_name(-1) == ""

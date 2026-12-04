@@ -56,10 +56,8 @@ func Install(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Sess
 		core.RespondAsync(w, a.StartAsync(ss, a.ClientIP(r), "install_"+in.Kind, in.Name, args, ""))
 		return
 	}
-	if in.PHP == "" {
-		in.PHP = "8.4"
-	}
-	if !core.ValidPHP(in.PHP) {
+	// PHP kosong: lab memilih PHP CLI default (atau yang terbaru terpasang); tidak ada versi bawaan yang di-hardcode di sini.
+	if in.PHP != "" && !core.ValidPHP(in.PHP) {
 		core.WriteError(w, 400, "versi PHP tidak valid (8.2 atau lebih baru)")
 		return
 	}
@@ -73,7 +71,12 @@ func Install(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Sess
 	if !a.RequireStepUp(w, ss) {
 		return
 	}
-	core.RespondAsync(w, a.StartAsync(ss, a.ClientIP(r), "install_"+in.Kind, in.Name, []string{"appinstall", in.Kind, in.Name, "--php", in.PHP, "--db", in.DB}, ""))
+	args := []string{"appinstall", in.Kind, in.Name}
+	if in.PHP != "" {
+		args = append(args, "--php", in.PHP)
+	}
+	args = append(args, "--db", in.DB)
+	core.RespondAsync(w, a.StartAsync(ss, a.ClientIP(r), "install_"+in.Kind, in.Name, args, ""))
 }
 
 func Clone(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Session) {

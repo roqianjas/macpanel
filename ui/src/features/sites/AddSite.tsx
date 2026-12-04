@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { errText, post } from "../../api";
 import { Alert, Field, Modal } from "../../ui";
-import { usePhpVersions } from "./usePhpVersions";
+import { usePhpPreferred, usePhpVersions } from "./usePhpVersions";
 import { useT } from "../../i18n";
 
 export function AddSite({ onClose, onDone }: { onClose: () => void; onDone: (name: string) => void }) {
@@ -11,7 +11,9 @@ export function AddSite({ onClose, onDone }: { onClose: () => void; onDone: (nam
   const [dbEngine, setDbEngine] = useState("");
   const [mode, setMode] = useState("php");
   const [target, setTarget] = useState("");
-  const [php, setPhp] = useState("8.4");
+  const preferred = usePhpPreferred();
+  const [phpPick, setPhpPick] = useState("");
+  const php = phpPick || preferred;
   const [apache, setApache] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -66,7 +68,7 @@ export function AddSite({ onClose, onDone }: { onClose: () => void; onDone: (nam
         {mode === "php" && (
           <Field label={t("dev.site.phpVer")}>
             {(id) => (
-              <select id={id} value={php} onChange={(e) => setPhp(e.target.value)}>
+              <select id={id} value={php} onChange={(e) => setPhpPick(e.target.value)}>
                 {phpVersions.map((v) => <option key={v}>{v}</option>)}
               </select>
             )}
@@ -87,7 +89,7 @@ export function AddSite({ onClose, onDone }: { onClose: () => void; onDone: (nam
         {err && <Alert>{err}</Alert>}
         <div className="row-end">
           <button type="button" className="btn" onClick={onClose}>{t("common.cancel")}</button>
-          <button className="btn btn-primary" disabled={busy || !name || !target}>{busy ? t("dev.task.creating") : t("dev.site.create")}</button>
+          <button className="btn btn-primary" disabled={busy || !name || !target || (mode === "php" && !php)}>{busy ? t("dev.task.creating") : t("dev.site.create")}</button>
         </div>
       </form>
     </Modal>
