@@ -30,6 +30,7 @@ export default function WarpSection() {
   const [now, setNow] = useState(() => Date.now());
   const [pw, setPw] = useState("");
   const [delOpen, setDelOpen] = useState(false);
+  const [confirmApp, setConfirmApp] = useState<AppProxy | null>(null);
 
   useEffect(() => {
     if (w) setMode(w.safe_modes.includes(w.mode) ? w.mode : "proxy");
@@ -67,6 +68,9 @@ export default function WarpSection() {
       setNote({ tone: "bad", text: t("system.clipFail") });
     }
   };
+
+  const toggleApp = (a: AppProxy, mode: string) =>
+    act(`app-${a.id}`, async () => { await post("/api/warp/apps", { id: a.id, enabled: mode !== "warp" }); await apps.reload(); }, mode === "warp" ? t("warp.apps.turnedOff", { name: a.name }) : t("warp.apps.turnedOn", { name: a.name }));
 
   /** Password dibuang dari state segera setelah dikirim; tidak disimpan di sisi browser. */
   const sudoCall = async (key: "install" | "uninstall", okText: string) => {
@@ -201,6 +205,21 @@ export default function WarpSection() {
         </div>
       )}
 
+      {confirmApp && (
+        <ConfirmDialog
+          title={t("warp.apps.confirm.title", { name: confirmApp.name })}
+          body={<p>{t("warp.apps.confirm.body", { services: (confirmApp.services ?? []).join(", ") })}</p>}
+          word={confirmApp.id}
+          verb={t("warp.apps.confirm.go")}
+          onClose={() => setConfirmApp(null)}
+          onConfirm={async () => {
+            const a = confirmApp;
+            setConfirmApp(null);
+            await toggleApp(a, "direct");
+          }}
+        />
+      )}
+
       {delOpen && (
         <ConfirmDialog
           title={t("warp.uninstall.title")}
@@ -273,7 +292,8 @@ export default function WarpSection() {
                     <li key={a.id} className="list-row">
                       <span className="stack">
                         <strong>{a.name}</strong>
-                        <span className="small muted">{mode === "unavailable" ? a.reason || t("warp.apps.unavailable") : mode === "other" ? t("warp.apps.other", { addr: a.value }) : mode === "warp" ? t("warp.apps.viaWarp") : t("warp.apps.direct")}</span>
+                        {a.external && <span className="small muted">{t("warp.apps.external")}</span>}
+                        <span className="small muted">{mode === "unavailable" ? a.reason || t("warp.apps.unavailable") : mode === "other" ? (a.value ? t("warp.apps.other", { addr: a.value }) : t("warp.apps.otherOwn")) : mode === "warp" ? t("warp.apps.viaWarp") : t("warp.apps.direct")}</span>
                         {mode !== "unavailable" && a.reachable !== null && <span className="small muted">{a.reachable ? t("warp.apps.reachOk") : t("warp.apps.reachNo")}</span>}
                       </span>
                       <span className="row">
@@ -282,7 +302,7 @@ export default function WarpSection() {
                           on={mode === "warp"}
                           label={t("warp.apps.toggle", { name: a.name })}
                           disabled={!!busy || (mode !== "warp" && block !== "")}
-                          onChange={() => void act(`app-${a.id}`, async () => { await post("/api/warp/apps", { id: a.id, enabled: mode !== "warp" }); await apps.reload(); }, mode === "warp" ? t("warp.apps.turnedOff", { name: a.name }) : t("warp.apps.turnedOn", { name: a.name }))}
+                          onChange={() => (a.kind === "compose" && mode !== "warp" ? setConfirmApp(a) : void toggleApp(a, mode))}
                         />
                       </span>
                       {mode !== "warp" && block !== "" && block !== "unavailable" && <span className="small muted">{t(`warp.apps.block.${block}`)}</span>}

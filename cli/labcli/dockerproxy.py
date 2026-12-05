@@ -1,0 +1,216 @@
+"""Proxy WARP untuk proyek Docker Compose apa pun (juga yang tidak dipasang lewat panel).
+
+Cara kerja: file compose asli TIDAK pernah diubah. Panel membuat satu file tambahan di `~/.config/macminiops/warp-compose/<proyek>.yaml`
+berisi variabel proxy untuk service yang sedang berjalan, lalu menjalankan `docker compose up -d <service>` dengan file asli + file tambahan.
+Mematikan = menghapus file tambahan lalu `up -d` lagi, sehingga pengaturan asli kembali dengan sendirinya.
+
+Batas yang harus dipahami: variabel proxy hanya dihormati aplikasi yang membacanya (sebagian aplikasi sengaja mengabaikannya),
+dan container dibuat ulang (data di dalam container yang tidak disimpan di volume ikut hilang).
+Proyek ditemukan dari label container (com.docker.compose.*), bukan dari daftar tetap. Tanpa shell dari string.
+"""
+
+import json
+import os
+import re
+import subprocess
+from pathlib import Path
+
+from labcli import docker as dkr
+from labcli.core import HOME
+from labcli.warp import PROXY_PORT, WarpError, warp_info
+
+OVERRIDE_DIR = HOME / ".config" / "macminiops" / "warp-compose"
+PROJ_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,60}")
+SVC_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}")
+MARK = "# dibuat oleh macpanel (proxy WARP); aman dihapus, pengaturan asli kembali"
+PROXY_KEYS = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy")
+LOCAL_NO_PROXY = ("localhost", "127.0.0.1", "::1", "host.docker.internal", ".lab", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10")
+
+
+def http_url(port=PROXY_PORT):
+    return f"http://host.docker.internal:{int(port)}"
+
+
+def socks_url(port=PROXY_PORT):
+    return f"socks5h://host.docker.internal:{int(port)}"
+
+
+def _dk(args, timeout=30):
+    return subprocess.run([dkr.DOCKER, *args], env=dkr.DOCKER_ENV, text=True, capture_output=True, timeout=timeout)
+
+
+def safe_path(p):
+    """Jalur dari label Docker: absolut, ada, bukan symlink, tanpa karakter kendali, dan di dalam home (proyek milik pengguna)."""
+    if not isinstance(p, str) or not p.startswith("/") or any(ord(c) < 32 for c in p) or ".." in p.split("/"):
+        return None
+    q = Path(p)
+    try:
+        if q.is_symlink() or not q.exists():
+            return None
+        r = q.resolve()
+        r.relative_to(HOME.resolve())
+    except (OSError, ValueError):
+        return None
+    return r
+
+
+def inspect_all():
+    """Container (semua status) beserta label dan environment, dalam satu panggilan."""
+    ids = _dk(["ps", "-a", "-q", "--no-trunc"]).stdout.split()
+    ids = [i for i in ids if re.fullmatch(r"[a-f0-9]{12,64}", i)]
+    if not ids:
+        return []
+    r = _dk(["inspect", *ids], timeout=60)
+    try:
+        return json.loads(r.stdout) if r.returncode == 0 else []
+    except ValueError:
+        return []
+
+
+def projects(items=None):
+    """Kelompokkan container per proyek compose dari labelnya. Container non-compose diabaikan."""
+    out = {}
+    for c in inspect_all() if items is None else items:
+        cfg = c.get("Config") or {}
+        lab = cfg.get("Labels") or {}
+        name = lab.get("com.docker.compose.project", "")
+        svc = lab.get("com.docker.compose.service", "")
+        if not PROJ_RE.fullmatch(name) or not SVC_RE.fullmatch(svc):
+            continue
+        env = dict(e.split("=", 1) for e in (cfg.get("Env") or []) if "=" in e)
+        p = out.setdefault(name, dict(name=name, dir=lab.get("com.docker.compose.project.working_dir", ""), files=lab.get("com.docker.compose.project.config_files", ""), services={}))
+        st = (c.get("State") or {}).get("Status", "")
+        p["services"].setdefault(svc, []).append(dict(state=st, env=env))
+    return out
+
+
+def running_services(p):
+    return sorted(s for s, cs in p["services"].items() if any(c["state"] == "running" for c in cs))
+
+
+def proxy_env_of(p):
+    """Nilai HTTP_PROXY yang dilihat service yang berjalan ('' bila tidak ada, 'beragam' bila berbeda-beda)."""
+    vals = {c["env"].get("HTTP_PROXY") or c["env"].get("http_proxy") or "" for s in running_services(p) for c in p["services"][s] if c["state"] == "running"}
+    return vals.pop() if len(vals) == 1 else ("beragam" if vals else "")
+
+
+def override_path(name):
+    if not PROJ_RE.fullmatch(name):
+        raise WarpError("nama proyek tidak valid")
+    return OVERRIDE_DIR / f"{name}.yaml"
+
+
+def build_override(services, port=PROXY_PORT):
+    """YAML tambahan. Hanya nilai buatan sendiri dan nama service yang sudah lolos SVC_RE yang masuk."""
+    for s in services:
+        if not SVC_RE.fullmatch(s):
+            raise WarpError("nama service tidak valid")
+    noproxy = ",".join([*LOCAL_NO_PROXY, *sorted(services)])
+    lines = [MARK, "services:"]
+    for s in sorted(services):
+        lines += [f"  {s}:", "    environment:"]
+        for k in PROXY_KEYS:
+            v = socks_url(port) if k.lower() == "all_proxy" else http_url(port)
+            lines.append(f"      {k}: {v}")
+        lines += [f"      NO_PROXY: {noproxy}", f"      no_proxy: {noproxy}", "    extra_hosts:", '      - "host.docker.internal:host-gateway"']
+    return "\n".join(lines) + "\n"
+
+
+def orig_files(p):
+    """Berkas compose asli. Label config_files pada container yang pernah dibuat ulang oleh panel ikut memuat file tambahan kita;
+    itu harus disaring, kalau tidak mematikan proxy tidak pernah berlaku."""
+    return [f for f in p["files"].split(",") if f and Path(f).parent != OVERRIDE_DIR]
+
+
+def compose_args(p, override=None):
+    files = [safe_path(f) for f in orig_files(p)]
+    wd = safe_path(p["dir"])
+    if wd is None or not files or any(f is None for f in files):
+        raise WarpError("berkas compose proyek tidak ditemukan atau berada di luar home")
+    args = ["compose", "-p", p["name"], "--project-directory", str(wd)]
+    for f in files:
+        args += ["-f", str(f)]
+    if override:
+        args += ["-f", str(override)]
+    return args
+
+
+def reachable(items=None, port=PROXY_PORT):
+    """Apakah proxy WARP di Mac terjangkau dari jaringan container. None = tidak bisa diuji (tidak ada image yang punya bash/nc)."""
+    seen = []
+    for c in (inspect_all() if items is None else items)[:6]:
+        img = (c.get("Config") or {}).get("Image", "")
+        if img and img not in seen and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/:@-]{0,200}", img):
+            seen.append(img)
+    for img in seen[:3]:
+        for ep, cmd in (("bash", f"exec 3<>/dev/tcp/host.docker.internal/{int(port)}"), ("sh", f"nc -z -w 3 host.docker.internal {int(port)}")):
+            r = _dk(["run", "--rm", "--add-host", "host.docker.internal:host-gateway", "--entrypoint", ep, img, "-c", cmd], timeout=40)
+            if r.returncode == 0:
+                return True
+            if r.returncode not in (126, 127) and "executable file not found" not in (r.stderr or ""):
+                return False
+    return None
+
+
+def status(exclude=(), probe=True):
+    if not dkr.running():
+        return []
+    items = inspect_all()
+    ps = projects(items)
+    info = warp_info()
+    ours = http_url(info["proxy_port"])
+    reach = reachable(items, info["proxy_port"]) if probe and info["proxy_alive"] and ps else None
+    res = []
+    for name, p in sorted(ps.items()):
+        if name in exclude:
+            continue
+        run = running_services(p)
+        cur = proxy_env_of(p)
+        base: dict = dict(id=name, name=name, kind="compose", state="running" if run else "stopped", supported=True, external=not (dkr.WWW / name).is_dir(), services=run)
+        wd, files = safe_path(p["dir"]), [safe_path(f) for f in orig_files(p)]
+        reason = "" if run else "tidak ada container yang berjalan"
+        if run and (wd is None or not files or None in files):
+            reason = "berkas compose tidak terbaca atau di luar home"
+        uses = cur == ours
+        base.update(available=not reason, reason=reason, uses_warp=uses, other=bool(cur) and not uses, value=cur if cur != "beragam" else "", login=False, reachable=reach)
+        res.append(base)
+    return res
+
+
+def set_project(name, on):
+    if not dkr.running():
+        raise WarpError("Docker belum berjalan")
+    p = projects().get(name)
+    if not p:
+        raise WarpError(f"proyek compose '{name}' tidak ditemukan")
+    run = running_services(p)
+    if not run:
+        raise WarpError("tidak ada container yang berjalan di proyek ini; jalankan dulu")
+    info = warp_info()
+    ov = override_path(name)
+    if on:
+        if not info["proxy_alive"]:
+            raise WarpError("proxy WARP belum melayani (sambungkan WARP dalam mode proxy dulu)")
+        if reachable(None, info["proxy_port"]) is False:
+            raise WarpError("proxy WARP tidak terjangkau dari dalam container (host.docker.internal)")
+        if proxy_env_of(p) == http_url(info["proxy_port"]) and ov.exists():
+            return "sudah menyala"
+        OVERRIDE_DIR.mkdir(parents=True, exist_ok=True)
+        os.chmod(OVERRIDE_DIR, 0o700)
+        tmp = ov.with_suffix(".new")
+        tmp.write_text(build_override(run, info["proxy_port"]))
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, ov)
+        args = compose_args(p, ov)
+    else:
+        if not ov.exists():
+            return "tidak ada yang perlu dikembalikan"  # bukan buatan panel: jangan disentuh
+        args = compose_args(p)
+    r = _dk([*args, "up", "-d", "--no-build", "--no-deps", *run], timeout=240)
+    if r.returncode:
+        if on:
+            ov.unlink(missing_ok=True)  # gagal: jangan tinggalkan file tambahan yang tidak pernah berlaku
+        raise WarpError("compose up gagal: " + (r.stderr or r.stdout).strip()[-200:])
+    if not on:
+        ov.unlink(missing_ok=True)
+    return "menyala" if on else "dimatikan"

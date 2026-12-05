@@ -188,6 +188,6 @@ def test_db_identifiers_must_look_like_identifiers(env):
 
 
 def test_unsupported_app_is_refused(env, monkeypatch):
-    monkeypatch.setattr(A.da, "manifest", lambda i: {"id": "lain", "name": "Lain", "dir": "lain"})
+    monkeypatch.setattr(A.da, "manifests", lambda: {"lain": {"id": "lain", "name": "Lain", "dir": "lain"}})
     with pytest.raises(WarpError, match="tidak mendukung"):
         A.app_set("lain", True)

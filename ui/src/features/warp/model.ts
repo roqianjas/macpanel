@@ -86,6 +86,9 @@ export interface AppProxy {
   value: string;
   login: boolean;
   reachable: boolean | null;
+  kind?: "compose";
+  external?: boolean;
+  services?: string[];
 }
 
 export type AppMode = "warp" | "other" | "direct" | "unavailable";

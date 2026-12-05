@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Proxy tab: any Docker Compose project.** `lab warp app status|on|off <project>` now also lists and controls Compose projects that were not installed through the panel (discovered live from container labels, flagged "from outside the panel"). The compose file is never modified: the panel writes `~/.config/macminiops/warp-compose/<project>.yaml` (0600, only our values and validated service names; `HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY`/`NO_PROXY`, since the WARP port speaks both HTTP and SOCKS5) and runs `docker compose up -d --no-build --no-deps <running services>` with the original files plus the override; off recreates with the original files only, so a user's own proxy env comes back exactly. Fix found by the real test: the recreated containers' `config_files` label includes our override, which made "off" a no-op. Verified on real Docker: containers exit through the WARP IP, not the modem IP; off restores the original env. Compose files must be inside the user's home and not symlinks; the API id regex now allows `_` (compose project names).
 - Proxy tab: the system-proxy card is no longer titled "Chrome and Safari" (any app that follows the macOS proxy settings is covered); it now lists who follows it and who does not.
 
 - Proxy tab: the system-proxy card now states its limits (WebRTC/UDP and apps with their own proxy are not covered; full WARP mode cuts Tailscale, tested twice incl. a `tailscale.com` host exclusion).

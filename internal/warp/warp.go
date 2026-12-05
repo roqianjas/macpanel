@@ -6,6 +6,7 @@ package warp
 
 import (
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -134,6 +135,9 @@ func Uninstall(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Se
 	sudoAction(a, w, r, ss, "uninstall", 180*time.Second)
 }
 
+// ProjectRE mencerminkan nama proyek Compose yang sah (huruf kecil, angka, - dan _), sama dengan PROJ_RE di CLI.
+var ProjectRE = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,60}$`)
+
 // Apps: aplikasi Docker di katalog yang mendukung proxy WARP, dengan status per aplikasi (proxy sekarang, terjangkau dari container).
 func Apps(a *core.App, w http.ResponseWriter, r *http.Request, _ *store.Session) {
 	core.LabJSON(a, w, []string{"warp", "app", "status"}, 90*time.Second, "gagal membaca status proxy aplikasi")
@@ -148,7 +152,7 @@ func SetApp(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Sessi
 	if !core.DecodeJSON(w, r, &in) {
 		return
 	}
-	if !core.SiteRE.MatchString(in.ID) {
+	if !ProjectRE.MatchString(in.ID) {
 		core.WriteError(w, 400, "id aplikasi tidak valid")
 		return
 	}

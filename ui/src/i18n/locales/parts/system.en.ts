@@ -1,4 +1,9 @@
 const system: Record<string, string> = {
+  "warp.apps.external": "From outside the panel (detected automatically from Docker)",
+  "warp.apps.confirm.title": "Route {name} through the WARP proxy?",
+  "warp.apps.confirm.body": "These service containers are recreated with proxy variables: {services}. Data in volumes is safe; data that only exists inside the container (no volume) is lost. Your compose file is not modified; turning the switch off restores everything. Only apps that read proxy variables follow it. Type the project name to continue.",
+  "warp.apps.confirm.go": "Route through WARP",
+  "warp.apps.otherOwn": "Uses its own proxy settings; restored when turned off",
   "warp.apps.title": "Docker apps",
   "warp.apps.intro": "Routes an app's outbound traffic through the WARP proxy so your home IP is not visible. The app reaches this proxy from inside the container; it is turned on through the app's own setting and the app is restarted.",
   "warp.apps.empty": "No app in the catalog supports a proxy yet.",

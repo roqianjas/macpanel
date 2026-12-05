@@ -27,6 +27,16 @@ Aplikasi katalog yang mendukung proxy (saat ini ScopeWeaver) muncul di kartu **A
 - Yang bisa dibuktikan panel: pengaturan tersimpan, aplikasi berjalan lagi, dan proxy terjangkau dari container. Panel **tidak** bisa memeriksa isi lalu lintas aplikasi, jadi tampilan "lewat proxy WARP" berarti pengaturannya terpasang, bukan hasil pengukuran lalu lintas.
 - Panggilan aplikasi ke layanan lokal (misalnya model bahasa di Mac) tidak ikut dipindahkan.
 
+### Proyek Docker lain (terdeteksi otomatis)
+
+Kartu yang sama juga menampilkan proyek Docker Compose yang **tidak** dipasang lewat panel. Daftarnya dibaca dari label container di Docker, bukan dari daftar tetap, dan ditandai "Dari luar panel". Sakelarnya memberi service yang sedang berjalan variabel proxy (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, dan `NO_PROXY` untuk alamat lokal), karena port proxy WARP melayani HTTP dan SOCKS5.
+
+- File compose Anda **tidak diubah**. Panel membuat satu file tambahan di `~/.config/macminiops/warp-compose/<proyek>.yaml` dan menjalankan `docker compose up -d` untuk service yang berjalan dengan kedua file. Mematikan sakelar menghapus file itu dan membuat ulang service dengan file asli saja, jadi proxy lama milik Anda kembali persis.
+- Container **dibuat ulang**. Data di volume aman; data yang hanya ada di dalam container (tanpa volume) hilang. Karena itu menyalakan meminta Anda mengetik nama proyek.
+- Hanya aplikasi yang membaca variabel proxy yang ikut; sebagian aplikasi sengaja mengabaikannya.
+- Bila Anda menjalankan `docker compose up` sendiri tanpa file tambahan itu, proxy tidak ikut; status di kartu mengikuti kenyataan di container.
+- Proyek yang file compose-nya di luar folder home Anda, atau berupa symlink, ditolak.
+
 ## Pasang dan hapus WARP dari panel
 
 Bila WARP belum terpasang, kartu WARP menampilkan formulir **Pasang WARP**. Panel mengunduh paket resmi Cloudflare lewat Homebrew (checksum diperiksa), memeriksa bahwa tanda tangannya dari Cloudflare, memasangnya dengan installer macOS, mendaftar, dan mengatur mode **Proxy**. WARP sengaja **belum disambungkan**: instalasi baru bawaannya terowongan penuh yang memutus Tailscale, jadi mode Proxy dipasang lebih dulu dan menyambung adalah langkah terpisah.
@@ -48,7 +58,7 @@ lab warp mode proxy              # proxy | doh | dot; mode terowongan penuh dito
 lab warp ip                      # IP keluar langsung vs lewat proxy (disamarkan)
 lab warp sysproxy on | off | status
 lab warp app status              # aplikasi Docker yang mendukung proxy
-lab warp app on | off <aplikasi>
+lab warp app on | off <aplikasi|proyek-compose>
 lab warp install | uninstall [--password-stdin] [--dry-run]
 ```
 

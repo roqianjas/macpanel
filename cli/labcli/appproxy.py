@@ -182,7 +182,15 @@ def app_status(m, probe=True):
 
 
 def apps_status(probe=True):
-    return {"apps": [app_status(m, probe) for m in da.manifests().values() if spec(m)]}
+    from labcli import dockerproxy as dp
+
+    cat = [m for m in da.manifests().values() if spec(m)]
+    apps = [app_status(m, probe) for m in cat]
+    try:
+        apps += dp.status(exclude={m["dir"] for m in cat}, probe=probe)
+    except (OSError, subprocess.SubprocessError):  # Docker yang gagal menjawab tidak boleh merusak daftar katalog
+        pass
+    return {"apps": apps}
 
 
 def _restart(m):
@@ -196,7 +204,14 @@ def _restart(m):
 
 
 def app_set(app_id, on):
-    m = da.manifest(app_id)
+    cat = da.manifests().get(app_id or "")
+    if cat is None or not spec(cat):
+        from labcli import dockerproxy as dp
+
+        if cat is not None:  # ada di katalog tetapi tanpa dukungan proxy bawaan: jangan ditangani lewat jalur umum
+            raise WarpError(f"aplikasi '{app_id}' tidak mendukung proxy dari panel")
+        return dp.set_project(app_id, on)
+    m = cat
     if not spec(m):
         raise WarpError(f"aplikasi '{app_id}' tidak mendukung proxy dari panel")
     if not dkr.running():

@@ -187,7 +187,7 @@ func TestWarpSetAppNeedsStepUpValidIdAndMapsToLab(t *testing.T) {
 		t.Fatalf("tanpa step-up harus ditolak: %d", c)
 	}
 	o.Stepup()
-	for _, id := range []string{"", "Scope", "a b", "../x", "x;id", "-x", strings.Repeat("a", 60)} {
+	for _, id := range []string{"", "Scope", "a b", "../x", "x;id", "-x", strings.Repeat("a", 62), "Zz_ext", "zz ext", "zz.ext"} {
 		body, _ := json.Marshal(map[string]any{"id": id, "enabled": true})
 		if c, _ := o.Post("/api/warp/apps", string(body)); c != 400 {
 			t.Errorf("id %q harus 400, dapat %d", id, c)
@@ -195,6 +195,10 @@ func TestWarpSetAppNeedsStepUpValidIdAndMapsToLab(t *testing.T) {
 	}
 	if strings.Contains(o.Calls(), "[app]") {
 		t.Fatalf("id tak sah tidak boleh sampai ke lab: %s", o.Calls())
+	}
+	// nama proyek compose yang sah (garis bawah, di luar aturan nama situs) harus lolos
+	if c, _ := o.Post("/api/warp/apps", `{"id":"my_project-2","enabled":true}`); c != 200 || !strings.Contains(o.Calls(), "CALL:[warp][app][on][my_project-2]") {
+		t.Fatalf("nama proyek compose sah ditolak: %s", o.Calls())
 	}
 	if c, _ := o.Post("/api/warp/apps", `{"id":"scopeweaver","enabled":true}`); c != 200 || !strings.Contains(o.Calls(), "CALL:[warp][app][on][scopeweaver]") {
 		t.Fatalf("on: %s", o.Calls())

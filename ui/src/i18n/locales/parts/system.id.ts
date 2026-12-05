@@ -1,4 +1,9 @@
 const system: Record<string, string> = {
+  "warp.apps.external": "Dari luar panel (terdeteksi otomatis dari Docker)",
+  "warp.apps.confirm.title": "Arahkan {name} lewat proxy WARP?",
+  "warp.apps.confirm.body": "Container service berikut dibuat ulang dengan variabel proxy: {services}. Data yang disimpan di volume aman; data yang hanya ada di dalam container (tanpa volume) hilang. File compose Anda tidak diubah; mematikan sakelar mengembalikan semuanya. Hanya aplikasi yang membaca variabel proxy yang ikut. Ketik nama proyek untuk melanjutkan.",
+  "warp.apps.confirm.go": "Arahkan lewat WARP",
+  "warp.apps.otherOwn": "Memakai pengaturan proxy sendiri; dikembalikan saat dimatikan",
   "warp.apps.title": "Aplikasi Docker",
   "warp.apps.intro": "Mengarahkan lalu lintas keluar sebuah aplikasi ke proxy WARP supaya IP rumah tidak terlihat. Aplikasi memakai alamat proxy ini dari dalam container; proxy dinyalakan lewat pengaturan aplikasi itu sendiri dan aplikasi direstart.",
   "warp.apps.empty": "Belum ada aplikasi di katalog yang mendukung proxy.",
