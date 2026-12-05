@@ -114,7 +114,7 @@ func main() {
 		if err != nil {
 			fatal(err.Error())
 		}
-		st.MarkStaleJobs()
+		st.MarkStaleJobs(time.Now())
 		app := server.NewApp(st, key, core.Config{Origins: []string{*origin}})
 		app.UIDir = *uiDir
 		system.SetCollector(app, system.NewCollector(app))

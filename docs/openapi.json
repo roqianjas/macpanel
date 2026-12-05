@@ -1680,6 +1680,18 @@
         "x-token": true
       }
     },
+    "/api/jobs/active": {
+      "get": {
+        "operationId": "get_api_jobs_active",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
     "/api/jobs/{id}": {
       "get": {
         "operationId": "get_api_jobs_id",

@@ -37,6 +37,7 @@ export type GetPath =
   | "/api/hw"
   | "/api/hw/thresholds"
   | "/api/jobs"
+  | "/api/jobs/active"
   | `/api/jobs/${string}`
   | "/api/me"
   | "/api/me/2fa"

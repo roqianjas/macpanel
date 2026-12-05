@@ -243,4 +243,4 @@ Pengaman tingkat 4: akses jarak jauh berakhir setelahnya, jadi perintah menolak 
 
 ## Filter daftar di panel
 
-Halaman dengan daftar punya tab filter di atas daftar dengan jumlah di tiap tab; tab yang kosong disembunyikan. Website: jenis (PHP, Proxy, Statis, Kustom) serta Sistem dan Dijeda. Aplikasi: grup layanan, Tidak berjalan, Opsional. Database: mesin. Worker dan cron: status. Backup: umur. Docker: status container. Aktivitas: pintasan pencarian ke server (Gagal, Berjalan, Login, dan sejenisnya). Filter dan kolom cari bekerja bersamaan.
+Halaman dengan daftar punya tab filter di atas daftar dengan jumlah di tiap tab; tab yang kosong disembunyikan. Website: jenis (PHP, Proxy, Statis, Kustom) serta Sistem dan Dijeda. Aplikasi: grup layanan, Tidak berjalan, Opsional. Database: mesin. Worker dan cron: status. Backup: umur. Docker: status container. Aktivitas: pintasan pencarian ke server (Gagal, Antre, Berjalan, Login, dan sejenisnya). Filter dan kolom cari bekerja bersamaan.

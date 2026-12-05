@@ -35,3 +35,12 @@ func Job(a *core.App, w http.ResponseWriter, r *http.Request, _ *store.Session) 
 	}
 	core.WriteJSON(w, 200, j)
 }
+
+// Active: job yang antre atau berjalan, untuk baki proses dan pemulihan pemantauan setelah halaman dimuat ulang.
+func Active(a *core.App, w http.ResponseWriter, _ *http.Request, _ *store.Session) {
+	rows := a.Store.ActiveJobs()
+	if rows == nil {
+		rows = []store.JobRow{}
+	}
+	core.WriteJSON(w, 200, map[string]any{"jobs": rows, "now": a.Now().Unix()})
+}

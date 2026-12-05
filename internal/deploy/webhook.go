@@ -268,7 +268,7 @@ func hookRecv(a *core.App, w http.ResponseWriter, r *http.Request) {
 		res := a.RunLabTimeout([]string{"deploy", "run", site, steps}, "", a.LongTimeout)
 		a.Mu.Unlock()
 		st := core.StatusOf(res)
-		a.Store.FinishJob(id, st, res.Code, res.Out)
+		a.Store.FinishJob(id, st, res.Code, res.Out, a.Now())
 		a.Store.SetHookLast(site, a.Now().Unix(), st)
 		a.Store.Audit("webhook", "webhook_deploy", detail+" -> "+st, ip, a.Now())
 	}()

@@ -104,6 +104,8 @@ func OpenStore(path string) (*Store, error) {
 		"ALTER TABLE users ADD COLUMN display_name TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE users ADD COLUMN avatar TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE users ADD COLUMN lang TEXT NOT NULL DEFAULT ''",
+		"ALTER TABLE jobs ADD COLUMN started INTEGER NOT NULL DEFAULT 0",
+		"ALTER TABLE jobs ADD COLUMN ended INTEGER NOT NULL DEFAULT 0",
 	} {
 		if _, err := db.Exec(m); err != nil && !strings.Contains(err.Error(), "duplicate column") {
 			return nil, err

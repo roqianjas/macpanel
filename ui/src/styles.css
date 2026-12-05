@@ -697,3 +697,15 @@ textarea.mono { width: 100%; }
 /* Daftar versi ada di dalam kotak ber-border: baris pertama/terakhir tetap perlu padding (aturan .list-row:first/last-child menghapusnya untuk daftar tanpa kotak) */
 .ver-list .ver-row, .ver-list .ver-row:first-child, .ver-list .ver-row:last-child { padding: var(--s3) 0; }
 .ver-list { padding-block: var(--s1); }
+
+/* Baki proses */
+.tray-time { flex: none; font-variant-numeric: tabular-nums; }
+.tray-note, .tray-live { margin: var(--s1) 0 0; }
+.tray-live { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tray-all { align-self: flex-end; padding: var(--s1) var(--s2); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-s); }
+/* Riwayat proses */
+.job-name { display: block; font-weight: 600; }
+.job-raw { display: block; font-weight: 400; margin-top: var(--s1); overflow-wrap: anywhere; }
+.job-out { margin: 0; max-height: 50vh; overflow: auto; background: var(--bg); padding: var(--s3); border-radius: var(--r-s); font: var(--t-xs)/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.job-table th[scope=row] { min-width: 220px; }
+@media (max-width: 760px) { .job-table th[scope=row] { min-width: 0; } .job-table .col-low { display: none; } }

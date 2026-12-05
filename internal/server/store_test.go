@@ -973,7 +973,7 @@ func TestAsyncJobLifecycleAndStaleMarking(t *testing.T) {
 		}
 	}
 	o.App.Store.AddJob("x", "yatim", "berjalan", "", 0, o.Now)
-	o.App.Store.MarkStaleJobs()
+	o.App.Store.MarkStaleJobs(o.Now)
 	var st string
 	o.App.Store.DB.QueryRow("SELECT status FROM jobs WHERE action='yatim'").Scan(&st)
 	if st != "terputus" {

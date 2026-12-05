@@ -155,7 +155,7 @@ export function usePoll<T>(fn: () => Promise<T>, everyMs: number, deps: unknown[
 export function statusTone(s: string): Tone {
   if (["ok", "jalan", "terpasang", "aktif", "running"].includes(s)) return "ok";
   if (["gagal", "timeout", "terputus", "error"].includes(s)) return "bad";
-  if (["terjadwal"].includes(s)) return "info";
+  if (["terjadwal", "antre"].includes(s)) return "info";
   if (["berjalan", "tidak dimuat"].includes(s)) return "warn";
   return "mute";
 }

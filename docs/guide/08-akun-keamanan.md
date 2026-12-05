@@ -73,6 +73,15 @@ Penambahan akun menampilkan kunci TOTP dan recovery code sekali saja. Ganti kata
 ## Log aktivitas
 Menu **Aktivitas** mencatat setiap aksi: siapa, apa, kapan, dari IP mana. Catatan saling terkait secara kriptografis sehingga perubahan atau penghapusan diam-diam dapat terdeteksi.
 
+### Proses di latar belakang dan riwayat
+Aksi yang lama (pasang atau hapus aplikasi Docker, pasang PHP atau runtime, backup, pembaruan, ganti versi database, deploy) berjalan di latar belakang, bukan di tab browser. Menutup atau memuat ulang halaman **tidak membatalkannya**.
+
+- **Baki proses** (pojok kanan bawah) menampilkan tiap proses yang antre atau berjalan: nama dalam kalimat biasa, lama berjalan, dan baris keluaran terbaru (mis. unduhan layer image). Setelah halaman dimuat ulang atau dibuka dari perangkat lain, baki memuat ulang proses yang masih berjalan. Yang sukses hilang sendiri; yang gagal tetap tampil sampai Anda menutupnya.
+- **Antre**: aksi panjang dijalankan satu per satu. Aksi kedua berstatus **Antre** (dengan penjelasan) sampai aksi pertama selesai, lalu berubah menjadi **Berjalan**.
+- **Aktivitas > Proses dan riwayat** adalah tabel semua proses: waktu, nama, pengguna, status, dan durasi. Tombol **Detail** membuka keluaran lengkap, lama menunggu antrean, kode keluar, dan tombol salin; untuk proses yang masih berjalan, keluarannya diperbarui langsung. Pintasan: Gagal, Antre, Berjalan, Timeout.
+- **Terputus**: bila panel dimulai ulang saat sebuah proses berjalan (mis. saat panel diperbarui), proses itu terpotong dan ditandai Terputus. Jalankan aksinya lagi; pemasangan aman diulang.
+- Keluaran proses disamarkan dari kata sandi dan token, serta log unduhan image dipadatkan (satu baris per layer) supaya riwayat tidak membengkak.
+
 ## Model keamanan singkat
 - Panel hanya mendengarkan loopback dan hanya terbuka lewat nginx untuk jaringan privat.
 - Panel tidak memakai shell dan tidak menjalankan `sudo`; ia hanya memanggil perintah `lab` dengan argumen yang divalidasi.

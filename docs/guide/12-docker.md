@@ -33,7 +33,7 @@ Tab **Image**: tarik image (nama huruf kecil, mis. `nginx:1.27`), hapus image, d
 ## Pemecahan masalah
 ## Aplikasi (katalog)
 
-Tab **Aplikasi** adalah katalog aplikasi Docker siap pasang, mirip toko aplikasi di panel hosting. Cari berdasarkan nama atau fungsi, saring per kategori (pemantauan, database, developer, produktivitas, jaringan, penyimpanan), atau lihat hanya yang sudah terpasang. Tiap kartu menampilkan estimasi RAM dari manifest (perkiraan, bukan ukuran nyata) supaya Anda tahu sebelum memasang; di Mac dengan RAM terbatas, tidak semua aplikasi sebaiknya berjalan bersamaan.
+Tab **Aplikasi** adalah katalog aplikasi Docker siap pasang, mirip toko aplikasi di panel hosting. Daftarnya berupa tabel dengan kolom cari, tab kategori satu baris (pemantauan, database, developer, produktivitas, jaringan, penyimpanan, dan tab **Terpasang**; tab bisa digeser ke samping), serta halaman (8 aplikasi per halaman). Pencarian ikut mencari kategori. Tiap baris menampilkan estimasi RAM dari manifest (perkiraan, bukan ukuran nyata) supaya Anda tahu sebelum memasang; di Mac dengan RAM terbatas, tidak semua aplikasi sebaiknya berjalan bersamaan.
 
 **Tidak ada yang berjalan sebelum Anda menekan Pasang.** Katalog hanya daftar; memasang adalah tindakan terpisah.
 
@@ -54,7 +54,7 @@ Yang sengaja **tidak** ada: aplikasi yang butuh akses socket Docker (mis. Portai
 
 ### Pasang dan hapus
 
-- **Pasang**: pilih versi dari daftar tertutup di manifest (versi dipin, bukan `latest`), lalu panel menyiapkan compose, `.env`, mengunduh image, menyalakan container, membuat situs nginx, dan menguji bahwa aplikasinya menjawab. Bila jaringan memutus unduhan, panel mengulang otomatis. Aplikasi berbasis kode sumber (mis. ScopeWeaver) mengambil rilis dari GitHub dan membangunnya; itu bisa 10 sampai 20 menit dan sekitar 3 GB.
+- **Pasang**: pilih versi dari daftar tertutup di manifest (versi dipin, bukan `latest`), lalu panel menyiapkan compose, `.env`, mengunduh image, menyalakan container, membuat situs nginx, dan menguji bahwa aplikasinya menjawab. Bila jaringan memutus unduhan, panel mengulang otomatis. Pemasangan berjalan di latar belakang: aman menutup atau memuat ulang halaman, dan kemajuannya terlihat di baki proses (pojok kanan bawah) serta di menu **Aktivitas** (lihat bagian Proses di latar belakang di bab Akun dan keamanan). Aplikasi berbasis kode sumber (mis. ScopeWeaver) mengambil rilis dari GitHub dan membangunnya; itu bisa 10 sampai 20 menit dan sekitar 3 GB.
 - **Hapus**: container dan situs dihapus, tetapi **data, `.env`, dan volume disimpan** supaya bisa dipasang lagi dengan cepat. Centang **Hapus juga semua data** (wajib mengetik ulang id aplikasi) untuk menghapus volume, image, dan folder secara permanen.
 - Kunci API (misalnya kunci 9Router) diisi sendiri di berkas `.env` aplikasi, tidak lewat panel dan tidak lewat chat. Setelah diisi, jalankan ulang dari tab Proyek Compose.
 - Hanya pasang aplikasi keamanan seperti ScopeWeaver untuk menguji sistem milik sendiri atau yang Anda punya izin tertulis.

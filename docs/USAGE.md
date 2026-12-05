@@ -503,6 +503,15 @@ Penambahan akun menampilkan kunci TOTP dan recovery code sekali saja. Ganti kata
 ## Log aktivitas
 Menu **Aktivitas** mencatat setiap aksi: siapa, apa, kapan, dari IP mana. Catatan saling terkait secara kriptografis sehingga perubahan atau penghapusan diam-diam dapat terdeteksi.
 
+### Proses di latar belakang dan riwayat
+Aksi yang lama (pasang atau hapus aplikasi Docker, pasang PHP atau runtime, backup, pembaruan, ganti versi database, deploy) berjalan di latar belakang, bukan di tab browser. Menutup atau memuat ulang halaman **tidak membatalkannya**.
+
+- **Baki proses** (pojok kanan bawah) menampilkan tiap proses yang antre atau berjalan: nama dalam kalimat biasa, lama berjalan, dan baris keluaran terbaru (mis. unduhan layer image). Setelah halaman dimuat ulang atau dibuka dari perangkat lain, baki memuat ulang proses yang masih berjalan. Yang sukses hilang sendiri; yang gagal tetap tampil sampai Anda menutupnya.
+- **Antre**: aksi panjang dijalankan satu per satu. Aksi kedua berstatus **Antre** (dengan penjelasan) sampai aksi pertama selesai, lalu berubah menjadi **Berjalan**.
+- **Aktivitas > Proses dan riwayat** adalah tabel semua proses: waktu, nama, pengguna, status, dan durasi. Tombol **Detail** membuka keluaran lengkap, lama menunggu antrean, kode keluar, dan tombol salin; untuk proses yang masih berjalan, keluarannya diperbarui langsung. Pintasan: Gagal, Antre, Berjalan, Timeout.
+- **Terputus**: bila panel dimulai ulang saat sebuah proses berjalan (mis. saat panel diperbarui), proses itu terpotong dan ditandai Terputus. Jalankan aksinya lagi; pemasangan aman diulang.
+- Keluaran proses disamarkan dari kata sandi dan token, serta log unduhan image dipadatkan (satu baris per layer) supaya riwayat tidak membengkak.
+
 ## Model keamanan singkat
 - Panel hanya mendengarkan loopback dan hanya terbuka lewat nginx untuk jaringan privat.
 - Panel tidak memakai shell dan tidak menjalankan `sudo`; ia hanya memanggil perintah `lab` dengan argumen yang divalidasi.
@@ -766,7 +775,7 @@ Pengaman tingkat 4: akses jarak jauh berakhir setelahnya, jadi perintah menolak 
 
 ## Filter daftar di panel
 
-Halaman dengan daftar punya tab filter di atas daftar dengan jumlah di tiap tab; tab yang kosong disembunyikan. Website: jenis (PHP, Proxy, Statis, Kustom) serta Sistem dan Dijeda. Aplikasi: grup layanan, Tidak berjalan, Opsional. Database: mesin. Worker dan cron: status. Backup: umur. Docker: status container. Aktivitas: pintasan pencarian ke server (Gagal, Berjalan, Login, dan sejenisnya). Filter dan kolom cari bekerja bersamaan.
+Halaman dengan daftar punya tab filter di atas daftar dengan jumlah di tiap tab; tab yang kosong disembunyikan. Website: jenis (PHP, Proxy, Statis, Kustom) serta Sistem dan Dijeda. Aplikasi: grup layanan, Tidak berjalan, Opsional. Database: mesin. Worker dan cron: status. Backup: umur. Docker: status container. Aktivitas: pintasan pencarian ke server (Gagal, Antre, Berjalan, Login, dan sejenisnya). Filter dan kolom cari bekerja bersamaan.
 
 # Pemecahan masalah
 
@@ -907,7 +916,7 @@ Tab **Image**: tarik image (nama huruf kecil, mis. `nginx:1.27`), hapus image, d
 ## Pemecahan masalah
 ## Aplikasi (katalog)
 
-Tab **Aplikasi** adalah katalog aplikasi Docker siap pasang, mirip toko aplikasi di panel hosting. Cari berdasarkan nama atau fungsi, saring per kategori (pemantauan, database, developer, produktivitas, jaringan, penyimpanan), atau lihat hanya yang sudah terpasang. Tiap kartu menampilkan estimasi RAM dari manifest (perkiraan, bukan ukuran nyata) supaya Anda tahu sebelum memasang; di Mac dengan RAM terbatas, tidak semua aplikasi sebaiknya berjalan bersamaan.
+Tab **Aplikasi** adalah katalog aplikasi Docker siap pasang, mirip toko aplikasi di panel hosting. Daftarnya berupa tabel dengan kolom cari, tab kategori satu baris (pemantauan, database, developer, produktivitas, jaringan, penyimpanan, dan tab **Terpasang**; tab bisa digeser ke samping), serta halaman (8 aplikasi per halaman). Pencarian ikut mencari kategori. Tiap baris menampilkan estimasi RAM dari manifest (perkiraan, bukan ukuran nyata) supaya Anda tahu sebelum memasang; di Mac dengan RAM terbatas, tidak semua aplikasi sebaiknya berjalan bersamaan.
 
 **Tidak ada yang berjalan sebelum Anda menekan Pasang.** Katalog hanya daftar; memasang adalah tindakan terpisah.
 
@@ -928,7 +937,7 @@ Yang sengaja **tidak** ada: aplikasi yang butuh akses socket Docker (mis. Portai
 
 ### Pasang dan hapus
 
-- **Pasang**: pilih versi dari daftar tertutup di manifest (versi dipin, bukan `latest`), lalu panel menyiapkan compose, `.env`, mengunduh image, menyalakan container, membuat situs nginx, dan menguji bahwa aplikasinya menjawab. Bila jaringan memutus unduhan, panel mengulang otomatis. Aplikasi berbasis kode sumber (mis. ScopeWeaver) mengambil rilis dari GitHub dan membangunnya; itu bisa 10 sampai 20 menit dan sekitar 3 GB.
+- **Pasang**: pilih versi dari daftar tertutup di manifest (versi dipin, bukan `latest`), lalu panel menyiapkan compose, `.env`, mengunduh image, menyalakan container, membuat situs nginx, dan menguji bahwa aplikasinya menjawab. Bila jaringan memutus unduhan, panel mengulang otomatis. Pemasangan berjalan di latar belakang: aman menutup atau memuat ulang halaman, dan kemajuannya terlihat di baki proses (pojok kanan bawah) serta di menu **Aktivitas** (lihat bagian Proses di latar belakang di bab Akun dan keamanan). Aplikasi berbasis kode sumber (mis. ScopeWeaver) mengambil rilis dari GitHub dan membangunnya; itu bisa 10 sampai 20 menit dan sekitar 3 GB.
 - **Hapus**: container dan situs dihapus, tetapi **data, `.env`, dan volume disimpan** supaya bisa dipasang lagi dengan cepat. Centang **Hapus juga semua data** (wajib mengetik ulang id aplikasi) untuk menghapus volume, image, dan folder secara permanen.
 - Kunci API (misalnya kunci 9Router) diisi sendiri di berkas `.env` aplikasi, tidak lewat panel dan tidak lewat chat. Setelah diisi, jalankan ulang dari tab Proyek Compose.
 - Hanya pasang aplikasi keamanan seperti ScopeWeaver untuk menguji sistem milik sendiri atau yang Anda punya izin tertulis.

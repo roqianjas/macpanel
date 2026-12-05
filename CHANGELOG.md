@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Background processes with a queue and history. Long actions (install/remove Docker apps, PHP and runtimes, backups, updates, DB version switch, deploy) already ran server-side; now their state is no longer lost when the page reloads: the process tray (bottom right) re-adopts every queued or running job from `GET /api/jobs/active` (also from another tab or device), shows a readable name, elapsed time (server clock offset) and the latest output line live (output is flushed every 2 s while running), and links to Activity. Long actions share one lock, so a second action now shows **Queued** (new status `antre`) until it really starts instead of a false "running". Jobs record `started` and `ended`; Activity > "Processes and history" is a table with duration and a Details dialog (full output, wait time, exit code, copy). Docker pull progress is compacted to one line per layer (a single install was ~260 KB). `GET /api/jobs` no longer ships job output per row (use `GET /api/jobs/{id}`); an interrupted job explains that the panel restarted.
+
 - Table wrapper no longer capped at 100% width (the negative side margins were ignored, so every table ended short of the card edge on the right). Docker install dialog: version list rows keep their top and bottom padding inside the bordered box.
 
 - Table row hover highlight now has horizontal padding on the first and last cell (all tables), so text and buttons no longer touch the edge of the highlight.

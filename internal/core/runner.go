@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -18,10 +19,19 @@ import (
 const MaxOutput = 256 << 10
 
 type limitedBuf struct {
-	b []byte
+	mu sync.Mutex
+	b  []byte
+}
+
+func (l *limitedBuf) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return string(l.b)
 }
 
 func (l *limitedBuf) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	if room := MaxOutput - len(l.b); room > 0 {
 		if len(p) > room {
 			l.b = append(l.b, p[:room]...)
@@ -59,6 +69,11 @@ func (a *App) RunLab(args []string, stdin string) Result {
 }
 
 func (a *App) RunLabTimeout(args []string, stdin string, timeout time.Duration) Result {
+	return a.runLab(args, stdin, timeout, nil)
+}
+
+// runLab: onTick (opsional) dipanggil tiap 2 detik dengan keluaran sementara (sudah disamarkan) selama perintah berjalan.
+func (a *App) runLab(args []string, stdin string, timeout time.Duration, onTick func(string)) Result {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, a.LabBin, args...)
@@ -70,8 +85,28 @@ func (a *App) RunLabTimeout(args []string, stdin string, timeout time.Duration) 
 	cmd.WaitDelay = 2 * time.Second
 	var buf limitedBuf
 	cmd.Stdout, cmd.Stderr = &buf, &buf
+	if onTick != nil {
+		done := make(chan struct{})
+		defer close(done)
+		go func() {
+			tk := time.NewTicker(2 * time.Second)
+			defer tk.Stop()
+			seen := 0
+			for {
+				select {
+				case <-done:
+					return
+				case <-tk.C:
+					if cur := buf.String(); len(cur) != seen {
+						seen = len(cur)
+						onTick(Scrub(cur))
+					}
+				}
+			}
+		}()
+	}
 	err := cmd.Run()
-	res := Result{Out: Scrub(string(buf.b))}
+	res := Result{Out: Scrub(buf.String())}
 	var ee *exec.ExitError
 	switch {
 	case ctx.Err() == context.DeadlineExceeded:
@@ -196,24 +231,26 @@ func StatusOf(res Result) string {
 
 // StartAsync menjalankan aksi lama (install, update) di latar belakang; klien memantau lewat GET /api/jobs/{id}.
 func (a *App) StartAsync(ss *store.Session, ip, action, detail string, args []string, stdin string) int64 {
-	id := a.Store.AddJob(ss.User, action+" "+detail, "berjalan", "", 0, a.Now())
+	// Aksi panjang berbagi satu kunci: yang datang belakangan benar-benar antre, jadi statusnya "antre" sampai kunci didapat.
+	id := a.Store.AddJob(ss.User, action+" "+detail, store.JobQueued, "", 0, a.Now())
 	a.Store.Audit(ss.User, action, detail+" -> mulai", ip, a.Now())
 	user := ss.User
 	a.BG.Add(1)
 	go func() {
 		defer a.BG.Done()
 		a.Mu.Lock()
-		res := a.RunLabTimeout(args, stdin, a.LongTimeout)
+		a.Store.MarkJobStarted(id, a.Now())
+		res := a.runLab(args, stdin, a.LongTimeout, func(s string) { a.Store.SetJobProgress(id, store.CompactProgress(s)) })
 		a.Mu.Unlock()
 		st := StatusOf(res)
-		a.Store.FinishJob(id, st, res.Code, res.Out)
+		a.Store.FinishJob(id, st, res.Code, res.Out, a.Now())
 		a.Store.Audit(user, action, detail+" -> "+st, ip, a.Now())
 	}()
 	return id
 }
 
 func RespondAsync(w http.ResponseWriter, id int64) {
-	WriteJSON(w, 202, map[string]any{"job": id, "status": "berjalan"})
+	WriteJSON(w, 202, map[string]any{"job": id, "status": store.JobQueued})
 }
 
 // LabSecret menjalankan lab dengan kata sandi lewat stdin dan menjaga agar tidak pernah muncul di galat.

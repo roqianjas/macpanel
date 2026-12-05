@@ -265,7 +265,7 @@ func NewP3Env(t *testing.T) *opsEnv {
 func (o *opsEnv) WaitJob(id int64) store.JobRow {
 	o.t.Helper()
 	for i := 0; i < 200; i++ {
-		if j := o.App.Store.GetJob(id); j != nil && j.Status != "berjalan" {
+		if j := o.App.Store.GetJob(id); j != nil && j.Status != "berjalan" && j.Status != "antre" {
 			return *j
 		}
 		time.Sleep(50 * time.Millisecond)

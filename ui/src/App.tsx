@@ -16,7 +16,7 @@ import Settings, { TwoFactor } from "./pages/Settings";
 import Users from "./pages/Users";
 import Account from "./pages/Account";
 import Docs from "./pages/Docs";
-import { dismissJob, useTrackedJobs } from "./jobs";
+import { dismissJob, elapsedSec, fmtDur, isActive, lastLine, syncActiveJobs, useTrackedJobs } from "./jobs";
 import Overview from "./pages/Overview";
 import Monitoring from "./pages/Monitoring";
 import Sites from "./pages/Sites";
@@ -160,26 +160,53 @@ function StepUpDialog({ resolve }: { resolve: (ok: boolean) => void }) {
   );
 }
 
+/** Detik yang berdetak tiap 1 dtk selama ada yang perlu ditampilkan (lama job berjalan). */
+function useTick(on: boolean) {
+  const [, setN] = useState(0);
+  useEffect(() => {
+    if (!on) return;
+    const h = setInterval(() => setN((n) => n + 1), 1000);
+    return () => clearInterval(h);
+  }, [on]);
+}
+
 function JobTray() {
   const t = useT();
-  const jobs = useTrackedJobs().filter((j) => !j.dismissed);
+  const all = useTrackedJobs();
+  const jobs = all.filter((j) => !j.dismissed);
+  const anyActive = jobs.some((j) => isActive(j.status));
+  useTick(anyActive);
+  // Pulihkan pemantauan setelah halaman dimuat ulang atau job dimulai dari tab/perangkat lain.
+  useEffect(() => {
+    void syncActiveJobs();
+    const h = setInterval(() => void syncActiveJobs(), 5000);
+    return () => clearInterval(h);
+  }, []);
   if (!jobs.length) return null;
+  const shown = jobs.slice(0, 4);
   return (
     <div className="tray" aria-live="polite" aria-label={t("tray.aria")}>
-      {jobs.slice(0, 4).map((j) => (
-        <div key={j.id} className="tray-item">
-          <div className="tray-top">
-            <Chip tone={statusTone(j.status)} busy={j.status === "berjalan"}>
-              {j.status === "berjalan" ? t("svc.state.running") : j.status === "ok" ? t("tray.done") : j.status}
-            </Chip>
-            <span className="tray-label">{j.label}</span>
-            <button className="btn btn-ghost btn-icon btn-sm" onClick={() => dismissJob(j.id)} aria-label={t("tray.hide", { label: j.label })}>
-              <X size={16} aria-hidden="true" />
-            </button>
+      {shown.map((j) => {
+        const live = isActive(j.status) ? lastLine(j.output) : "";
+        return (
+          <div key={j.id} className="tray-item">
+            <div className="tray-top">
+              <Chip tone={statusTone(j.status)} busy={j.status === "berjalan"}>
+                {j.status === "berjalan" ? t("svc.state.running") : j.status === "antre" ? t("tray.queued") : j.status === "ok" ? t("tray.done") : j.status}
+              </Chip>
+              <span className="tray-label">{j.label}</span>
+              {isActive(j.status) && elapsedSec(j) > 0 && <span className="tray-time mono small muted">{fmtDur(elapsedSec(j))}</span>}
+              <button className="btn btn-ghost btn-icon btn-sm" onClick={() => dismissJob(j.id)} aria-label={t("tray.hide", { label: j.label })}>
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+            {j.status === "antre" && <p className="small muted tray-note">{t("tray.queuedNote")}</p>}
+            {live && <p className="mono small muted tray-live" title={live}>{live}</p>}
+            {!isActive(j.status) && j.status !== "ok" && j.output && <pre className="tray-out">{j.output.slice(-600)}</pre>}
           </div>
-          {j.status !== "berjalan" && j.status !== "ok" && j.output && <pre className="tray-out">{j.output.slice(-600)}</pre>}
-        </div>
-      ))}
+        );
+      })}
+      <a className="tray-all small" href="#/aktivitas">{t("tray.all")}{jobs.length > shown.length ? ` (+${jobs.length - shown.length})` : ""}</a>
     </div>
   );
 }

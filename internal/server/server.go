@@ -111,6 +111,7 @@ func Routes() []core.Route {
 		{Method: "GET", Path: "/api/sites/{name}/ssl", Level: core.Full, H: sites.SSLGet},
 		{Method: "POST", Path: "/api/sites/{name}/ssl/renew", Level: core.Full, H: sites.SSLRenew},
 		{Method: "GET", Path: "/api/sites/{name}/logs", Level: core.Full, H: sites.Logs},
+		{Method: "GET", Path: "/api/jobs/active", Level: core.Full, H: jobs.Active},
 		{Method: "GET", Path: "/api/jobs/{id}", Level: core.Full, H: jobs.Job},
 		{Method: "GET", Path: "/api/db/{engine}/{name}/dumps", Level: core.Full, H: databases.DBDumps},
 		{Method: "POST", Path: "/api/db/{engine}/{name}/restore", Level: core.Full, H: databases.DBRestore},
