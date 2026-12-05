@@ -68,6 +68,7 @@ const system: Record<string, string> = {
   "warp.sys.foreignNote": "{names} already use another proxy. The values are saved and restored exactly when the system proxy is turned off.",
   "warp.sys.guard": "Automatic guard: if WARP disconnects or stops serving, the system proxy is turned off by itself so the internet does not go down. The old settings are restored.",
   "warp.sys.bypass": "Not sent through WARP:",
+  "warp.sys.limits": "System proxy limits: only web traffic (TCP) from apps that choose to follow it goes through WARP. WebRTC (UDP) still leaves with your real IP, so sites like whoer.net may still show your modem IP. Apps with their own proxy settings are not covered either. Sending every app through WARP needs full WARP mode, which cuts Tailscale on this Mac mini (tested).",
   "warp.sys.safari": "Safari and Chrome follow the system proxy. Firefox and apps with their own proxy settings must be pointed at the proxy address above by hand.",
   "warp.ip.title": "Outbound IP check",
   "warp.ip.intro": "Compares the IP outside sites see without the proxy and through the WARP proxy. Addresses are shown partially.",

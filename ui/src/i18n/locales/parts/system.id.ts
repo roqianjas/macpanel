@@ -68,6 +68,7 @@ const system: Record<string, string> = {
   "warp.sys.foreignNote": "Layanan {names} sudah memakai proxy lain. Nilainya disimpan dan dikembalikan persis saat proxy sistem dimatikan.",
   "warp.sys.guard": "Penjaga otomatis: bila WARP terputus atau tidak melayani, proxy sistem dimatikan sendiri supaya internet tidak ikut mati. Pengaturan lama dikembalikan.",
   "warp.sys.bypass": "Tidak lewat WARP:",
+  "warp.sys.limits": "Batas proxy sistem: hanya lalu lintas web (TCP) dari aplikasi yang mau mengikutinya yang lewat WARP. WebRTC (UDP) tetap keluar dengan IP asli, sehingga situs seperti whoer.net bisa tetap menampilkan IP modem Anda. Aplikasi yang punya pengaturan proxy sendiri juga tidak ikut. Membawa semua aplikasi lewat WARP butuh mode WARP penuh, yang memutus Tailscale di Mac mini ini (sudah diuji).",
   "warp.sys.safari": "Safari dan Chrome mengikuti proxy sistem. Firefox dan aplikasi yang punya pengaturan proxy sendiri perlu diarahkan manual ke alamat proxy di atas.",
   "warp.ip.title": "Cek IP keluar",
   "warp.ip.intro": "Membandingkan IP yang terlihat situs luar saat tanpa proxy dan saat lewat proxy WARP. Alamat ditampilkan sebagian.",

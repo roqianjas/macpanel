@@ -254,6 +254,7 @@ export default function WarpSection() {
             <p className="small muted">{t("warp.sys.guard")}</p>
             <p className="small muted">{t("warp.sys.bypass")} <span className="mono">{w.sysproxy.bypass.join(", ")}</span></p>
             <p className="small muted">{t("warp.sys.safari")}</p>
+            <Alert tone="warn">{t("warp.sys.limits")}</Alert>
           </div>
         </Card>
       )}
