@@ -938,8 +938,12 @@ Karena itu panel dan `lab` **menolak** mode terowongan penuh (`warp`, `warp+doh`
 ## Kartu di panel
 
 - **Cloudflare WARP**: status, tombol sambung dan putus, pilihan mode, dan alamat proxy (`socks5://127.0.0.1:<port>`).
-- **Proxy sistem macOS (Chrome dan Safari)**: sakelar yang mengarahkan Chrome, Safari, dan aplikasi yang mengikuti pengaturan proxy macOS ke WARP tanpa mengatur satu per satu. **Bawaan mati.** Alamat lokal, jaringan rumah, tailnet, dan domain `.lab` dikecualikan (bypass) supaya panel dan situs lokal tetap terbuka. Pengaturan proxy lama (termasuk proxy kantor) disimpan dan dikembalikan persis saat dimatikan.
+- **Proxy sistem macOS**: sakelar yang mengarahkan aplikasi yang mengikuti pengaturan proxy macOS (umumnya Chrome, Safari, dan browser Chromium lain) ke WARP tanpa mengatur satu per satu. **Bawaan mati.** Alamat lokal, jaringan rumah, tailnet, dan domain `.lab` dikecualikan (bypass) supaya panel dan situs lokal tetap terbuka. Pengaturan proxy lama (termasuk proxy kantor) disimpan dan dikembalikan persis saat dimatikan.
 - **Cek IP keluar**: membandingkan IP yang terlihat situs luar tanpa proxy dan lewat proxy WARP. Alamat ditampilkan sebagian dan hasilnya hanya "tersembunyi" bila IP berbeda dan WARP benar-benar aktif.
+
+### Siapa yang ikut proxy sistem
+
+Proxy sistem hanya berlaku untuk lalu lintas web (TCP) dari aplikasi yang memilih mengikutinya. Alat command-line (`curl`, `git`, `brew`, `npm`), program Go/Node, aplikasi dengan pengaturan proxy sendiri, dan lalu lintas UDP (WebRTC, RustDesk) **tidak** ikut; arahkan manual ke alamat proxy di kartu WARP. Karena WebRTC tidak ikut, situs seperti whoer.net bisa tetap menampilkan IP asli. Membawa semua aplikasi lewat WARP butuh mode WARP penuh, yang memutus Tailscale.
 
 ## Aplikasi Docker
 
