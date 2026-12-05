@@ -517,3 +517,84 @@ def test_install_rejects_an_existing_but_tiny_package(inst):
     with pytest.raises(W.WarpError, match="tidak masuk akal"):
         W.warp_install(runner, run=run, sleep=lambda s: None)
     assert runner.sudo_calls == []
+
+
+# ----------------------------------------------------------------- sumber proxy aktif bukan WARP (Tor/VPS/kustom)
+
+
+@pytest.fixture()
+def tor_active(env, monkeypatch):
+    """Sumber 'tor' terdaftar (port 40010) dan aktif; listener-nya hidup. WARP sengaja diputus: tidak boleh jadi syarat."""
+    from labcli import proxysrc as P
+
+    f, st, g = env
+    reg = {"active": "tor", "sources": {"tor": {"kind": "tor", "port": 40010}}}
+    P.save(reg)
+    f.state = "Disconnected"
+    live = {40010: True}
+    monkeypatch.setattr(W, "proxy_alive", lambda host="127.0.0.1", port=40000, timeout=2.0: live.get(port, f.state == "Connected" and "Proxy" in f.mode))
+    return f, st, g, live
+
+
+def test_sysproxy_on_follows_active_source_port_and_does_not_need_warp(tor_active):
+    f, st, g, _ = tor_active
+    done = W.sysproxy_on(run=f, state_path=st)
+    assert sorted(done) == ["Ethernet", "Wi-Fi"]
+    for s in f.svc.values():
+        assert s["on"] and (s["server"], s["port"]) == ("127.0.0.1", 40010), "harus menunjuk port sumber aktif, bukan 40000"
+
+
+def test_sysproxy_on_refuses_when_active_source_is_not_listening(tor_active):
+    f, st, g, live = tor_active
+    live[40010] = False
+    with pytest.raises(W.WarpError, match="'tor' belum menjawab"):
+        W.sysproxy_on(run=f, state_path=st)
+    assert all(not s["on"] for s in f.svc.values()) and g["installed"] == 0
+
+
+def test_switching_active_source_repoints_system_proxy_and_still_restores_the_original(env, monkeypatch):
+    from labcli import proxysrc as P
+
+    f, st, g = env
+    f.svc["Wi-Fi"].update(on=True, server="proxy.kantor", port=8080, bypass=["*.kantor"])
+    P.save({"active": "warp", "sources": {"tor": {"kind": "tor", "port": 40010}}})
+    W.sysproxy_on(run=f, state_path=st)
+    assert f.svc["Wi-Fi"]["port"] == 40000
+    monkeypatch.setattr(W, "proxy_alive", lambda host="127.0.0.1", port=40000, timeout=2.0: True)
+    P.save({"active": "tor", "sources": {"tor": {"kind": "tor", "port": 40010}}})
+    W.sysproxy_on(run=f, state_path=st)  # dipanggil ulang oleh `lab egress use`
+    assert f.svc["Wi-Fi"]["port"] == 40010 and f.svc["Ethernet"]["port"] == 40010
+    W.sysproxy_off(run=f, state_path=st)
+    assert f.svc["Wi-Fi"] == {"on": True, "server": "proxy.kantor", "port": 8080, "bypass": ["*.kantor"]}, "proxy asli pengguna harus kembali walau sumber sempat berganti"
+
+
+def test_is_ours_recognises_every_registered_source_port_but_not_strangers(env):
+    from labcli import proxysrc as P
+
+    P.save({"active": "warp", "sources": {"tor": {"kind": "tor", "port": 40010}}})
+    mk = lambda port: {"enabled": True, "server": "127.0.0.1", "port": port}  # noqa: E731
+    assert W.is_ours(mk(40000)) and W.is_ours(mk(40010))
+    assert not W.is_ours(mk(8080)) and not W.is_ours({"enabled": True, "server": "10.0.0.1", "port": 40010}) and not W.is_ours({"enabled": False, "server": "127.0.0.1", "port": 40010})
+
+
+def test_guard_turns_system_proxy_off_when_the_ACTIVE_non_warp_source_dies(tor_active):
+    f, st, g, live = tor_active
+    W.sysproxy_on(run=f, state_path=st)
+    assert W.guard_once(run=f, state_path=st) == "ok"
+    live[40010] = False
+    f.state = "Connected"  # WARP sehat tidak boleh menyelamatkan sumber aktif yang mati
+    assert W.guard_once(run=f, state_path=st) == "disabled"
+    assert all(not s["on"] for s in f.svc.values())
+
+
+def test_egress_info_reports_the_active_sources_port_and_liveness(tor_active):
+    f, st, g, live = tor_active
+    assert W.egress_info(f) == {"proxy_port": 40010, "proxy_alive": True, "source": "tor"}
+    live[40010] = False
+    assert W.egress_info(f)["proxy_alive"] is False
+
+
+def test_egress_info_for_warp_uses_warp_status(env):
+    f, st, g = env
+    r = W.egress_info(f)
+    assert r["source"] == "warp" and r["proxy_port"] == 40000 and r["proxy_alive"] is True

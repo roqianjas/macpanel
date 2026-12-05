@@ -28,3 +28,13 @@ def pytest_collection_modifyitems(config, items):
 @pytest.fixture
 def golden():
     return json.loads((Path(__file__).parent / "golden" / "help.json").read_text())
+
+
+@pytest.fixture(autouse=True)
+def _isolate_proxy_registry(tmp_path, monkeypatch):
+    """Tes tidak boleh membaca atau menulis registry sumber proxy milik mesin ini."""
+    from labcli import proxysrc
+
+    monkeypatch.setattr(proxysrc, "DIR", tmp_path / "px")
+    monkeypatch.setattr(proxysrc, "REG", tmp_path / "px" / "sources.json")
+    monkeypatch.setattr(proxysrc, "SECRETS", tmp_path / "px" / "secrets")

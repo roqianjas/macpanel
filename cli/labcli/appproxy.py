@@ -18,7 +18,7 @@ from urllib.parse import urlsplit
 from labcli import docker as dkr
 from labcli import dockerapps as da
 from labcli.core import HOME
-from labcli.warp import PROXY_PORT, WarpError, warp_info
+from labcli.warp import PROXY_PORT, WarpError, egress_info
 
 STATE = HOME / ".config" / "macminiops" / "warp-apps.json"
 VAL_RE = re.compile(r"socks5://host\.docker\.internal:[0-9]{2,5}")  # selalu dipakai dengan fullmatch: `$` juga cocok sebelum newline akhir
@@ -174,7 +174,7 @@ def app_status(m, probe=True):
         base["reason"] = str(e)
         return base
     mk = mask(value)
-    info = warp_info()
+    info = egress_info()
     base.update(available=True, value=mk["shown"], login=mk["login"], uses_warp=value == our_value(info["proxy_port"]), other=bool(value) and value != our_value(info["proxy_port"]))
     if probe and info["proxy_alive"]:
         base["reachable"] = reachable(pg, info["proxy_port"])
@@ -217,7 +217,7 @@ def app_set(app_id, on):
     if not dkr.running():
         raise WarpError("Docker belum berjalan")
     value, pg = read_value(m)
-    info = warp_info()
+    info = egress_info()
     ours = our_value(info["proxy_port"])
     state = load_state()
     if on:

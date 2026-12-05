@@ -945,6 +945,26 @@ Karena itu panel dan `lab` **menolak** mode terowongan penuh (`warp`, `warp+doh`
 
 Proxy sistem hanya berlaku untuk lalu lintas web (TCP) dari aplikasi yang memilih mengikutinya. Alat command-line (`curl`, `git`, `brew`, `npm`), program Go/Node, aplikasi dengan pengaturan proxy sendiri, dan lalu lintas UDP (WebRTC, RustDesk) **tidak** ikut; arahkan manual ke alamat proxy di kartu WARP. Karena WebRTC tidak ikut, situs seperti whoer.net bisa tetap menampilkan IP asli. Membawa semua aplikasi lewat WARP butuh mode WARP penuh, yang memutus Tailscale.
 
+## Sumber proxy: WARP, Tor, VPS sendiri, proxy kustom
+
+Kartu **Sumber proxy** (paling atas di tab Proxy) memilih dari mana IP keluar berasal. Tiap sumber hanya menyediakan satu port lokal di `127.0.0.1`; sumber yang **aktif** dipakai oleh proxy sistem macOS dan sakelar proxy aplikasi Docker.
+
+| Sumber | Biaya | Catatan |
+|---|---|---|
+| WARP | Gratis | Bawaan. |
+| Tor | Gratis | Dipasang lewat Homebrew. Lambat, IP berganti, banyak situs memblokir exit Tor, dan scan keamanan lewat Tor bisa terdeteksi sebagai serangan. Baru "siap" setelah bootstrap 100%. |
+| VPS sendiri | Yang Anda punya | Mac menyambung ke VPS lewat SSH (`ssh -D`); lalu lintas keluar dengan IP VPS. Tanpa pihak ketiga. |
+| Proxy kustom | Dari Anda | HTTP, HTTPS, atau SOCKS5, boleh dengan login. |
+
+Proxy gratis publik sengaja tidak disediakan: operatornya bisa melihat lalu lintas Anda, dan banyak yang dipasang untuk mengintip atau menyuntik konten.
+
+- **VPS sendiri:** kunci privat harus di `~/.ssh` dengan izin 600 (pakai kunci khusus tanpa passphrase). Panel tidak pernah membaca isinya; hanya `ssh` yang membacanya. Kunci host VPS **dipin**: Anda menempel sidik jari dari VPS (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`), dan panel menolak VPS yang sidik jarinya berbeda. `ssh` berjalan dengan `StrictHostKeyChecking=yes` dan berkas `known_hosts` khusus.
+- **Proxy kustom dengan login:** login disimpan di berkas izin 600 dan dipakai oleh penerus lokal (`gost`, dipasang lewat Homebrew). Login tidak masuk ke argumen proses, ke registry, ke status yang dikirim ke panel, maupun ke container Docker.
+- **Uji:** tombol Uji keluar lewat sumber itu dan membandingkan dengan IP langsung (disamarkan). Untuk Tor juga diverifikasi lewat `check.torproject.org`. Bila hasilnya "sama", sumber itu tidak mengubah IP yang terlihat.
+- **Berganti sumber aktif:** proxy sistem yang sedang menyala langsung diarahkan ke sumber baru. Sakelar Docker yang sudah menyala masih memakai sumber lama; matikan lalu nyalakan lagi untuk memindahkannya. Sumber aktif tidak bisa dihapus.
+- **Penjaga:** bila sumber aktif berhenti melayani, proxy sistem dimatikan otomatis supaya internet tidak ikut mati (berlaku untuk semua sumber, bukan hanya WARP).
+- Yang bisa dibuktikan panel hanyalah IP keluar sumber; panel tidak bisa memeriksa isi lalu lintas aplikasi.
+
 ## Aplikasi Docker
 
 Aplikasi katalog yang mendukung proxy (saat ini ScopeWeaver) muncul di kartu **Aplikasi Docker**. Sakelarnya mengarahkan lalu lintas aplikasi ke target lewat proxy WARP supaya IP rumah tidak terlihat. Aplikasi seperti ini sering sengaja mengabaikan variabel lingkungan `HTTP_PROXY` dan punya pengaturan proxy sendiri; panel menulis pengaturan itu di database aplikasi lalu merestart container-nya. Nilainya selalu `socks5://host.docker.internal:<port>` (alamat Mac dari dalam container), dan hanya nilai itu yang bisa ditulis panel.
@@ -987,6 +1007,10 @@ lab warp sysproxy on | off | status
 lab warp app status              # aplikasi Docker yang mendukung proxy
 lab warp app on | off <aplikasi|proyek-compose>
 lab warp install | uninstall [--password-stdin] [--dry-run]
+lab egress status                       # semua sumber proxy dan mana yang aktif
+lab egress add tor | ssh | custom ...   # daftarkan sumber (belum dijalankan)
+lab egress start | stop | remove | use | test <sumber>
+lab egress install-tool tor | custom    # pasang tor atau gost lewat Homebrew
 ```
 
 ## Batas yang perlu diketahui

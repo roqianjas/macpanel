@@ -1338,6 +1338,72 @@
         "x-token": true
       }
     },
+    "/api/egress": {
+      "get": {
+        "operationId": "get_api_egress",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
+    "/api/egress/install-tool": {
+      "post": {
+        "operationId": "post_api_egress_install_tool",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
+    "/api/egress/sources": {
+      "post": {
+        "operationId": "post_api_egress_sources",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
+    "/api/egress/{id}/{action}": {
+      "post": {
+        "operationId": "post_api_egress_id_action",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "action",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
     "/api/exposure": {
       "get": {
         "operationId": "get_api_exposure",

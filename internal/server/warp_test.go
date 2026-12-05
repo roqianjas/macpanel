@@ -207,3 +207,113 @@ func TestWarpSetAppNeedsStepUpValidIdAndMapsToLab(t *testing.T) {
 		t.Fatalf("off: %s", o.Calls())
 	}
 }
+
+func TestEgressStatusPassesThrough(t *testing.T) {
+	o := testenv.NewWarpEnv(t)
+	c, b := o.GetJSON("/api/egress")
+	if c != 200 || !strings.Contains(b, `"active":"warp"`) || !strings.Contains(b, `"id":"tor"`) {
+		t.Fatalf("%d %s", c, b)
+	}
+}
+
+func TestEgressMutationsNeedStepUp(t *testing.T) {
+	o := testenv.NewWarpEnv(t)
+	before := o.Calls()
+	for _, tc := range [][2]string{{"/api/egress/sources", `{"kind":"tor"}`}, {"/api/egress/tor/start", `{}`}, {"/api/egress/tor/use", `{}`}, {"/api/egress/tor/remove", `{}`}, {"/api/egress/install-tool", `{"kind":"tor"}`}} {
+		if c, _ := o.Post(tc[0], tc[1]); c == 200 {
+			t.Errorf("%s tanpa step-up harus ditolak", tc[0])
+		}
+	}
+	if o.Calls() != before {
+		t.Fatalf("lab terpanggil tanpa step-up: %s", o.Calls())
+	}
+}
+
+func TestEgressActionValidatesIdAndAction(t *testing.T) {
+	o := testenv.NewWarpEnv(t)
+	o.Stepup()
+	for _, p := range []string{"/api/egress/Tor/start", "/api/egress/a/start", "/api/egress/tor/format", "/api/egress/tor;id/start", "/api/egress/..%2fx/start", "/api/egress/warp/start", "/api/egress/warp/stop", "/api/egress/warp/remove"} {
+		if c, _ := o.Post(p, `{}`); c == 200 {
+			t.Errorf("%s harus ditolak", p)
+		}
+	}
+	if strings.Contains(o.Calls(), "[egress]") {
+		t.Fatalf("masukan tak sah sampai ke lab: %s", o.Calls())
+	}
+	for _, p := range []string{"/api/egress/tor/start", "/api/egress/tor/stop", "/api/egress/warp/use", "/api/egress/tor/use", "/api/egress/tor/remove"} {
+		if c, b := o.Post(p, `{}`); c != 200 {
+			t.Errorf("%s: %d %s", p, c, b)
+		}
+	}
+	if c, b := o.Post("/api/egress/tor/test", `{}`); c != 200 || !strings.Contains(b, `"different":true`) {
+		t.Errorf("test: %d %s", c, b)
+	}
+	if !strings.Contains(o.Calls(), "CALL:[egress][use][warp]") {
+		t.Fatalf("use warp harus sampai ke lab: %s", o.Calls())
+	}
+}
+
+func TestEgressAddValidatesEveryField(t *testing.T) {
+	o := testenv.NewWarpEnv(t)
+	o.Stepup()
+	fp := "SHA256:" + strings.Repeat("A", 43)
+	bad := []string{
+		`{"kind":"wireguard"}`, `{"kind":"tor","id":"Bad Id"}`, `{"kind":"tor","id":"x"}`,
+		`{"kind":"ssh","host":"vps.example","user":"u","key":"/opt/keys/.ssh/k","fingerprint":"SHA256:short"}`,
+		`{"kind":"ssh","host":"bad host","user":"u","key":"/opt/keys/.ssh/k","fingerprint":"` + fp + `"}`,
+		`{"kind":"ssh","host":"vps.example","user":"u;id","key":"/opt/keys/.ssh/k","fingerprint":"` + fp + `"}`,
+		`{"kind":"ssh","host":"vps.example","user":"u","key":"/opt/keys/../../etc/k","fingerprint":"` + fp + `"}`,
+		`{"kind":"ssh","host":"vps.example","user":"u","key":"relatif","fingerprint":"` + fp + `"}`,
+		`{"kind":"ssh","host":"vps.example","user":"u","key":"/k","fingerprint":"` + fp + `","ssh_port":70000}`,
+		`{"kind":"custom","scheme":"ftp","host":"h.example","up_port":1}`,
+		`{"kind":"custom","scheme":"http","host":"h.example","up_port":0}`,
+		`{"kind":"custom","scheme":"http","host":"h.example","up_port":1,"user":"u","password":"has space"}`,
+		`{"kind":"custom","scheme":"http","host":"h.example","up_port":1,"password":"tanpa-user"}`,
+		`{"kind":"custom","scheme":"http","host":"h.example","up_port":1,"user":"u\nx","password":"p"}`,
+		`{"kind":"tor","bogus":1}`, `nope`,
+	}
+	for _, b := range bad {
+		if c, _ := o.Post("/api/egress/sources", b); c != 400 {
+			t.Errorf("harus 400: %.90s -> %d", b, c)
+		}
+	}
+	if strings.Contains(o.Calls(), "[add]") {
+		t.Fatalf("masukan tak sah sampai ke lab: %s", o.Calls())
+	}
+}
+
+func TestEgressAddPasswordGoesViaStdinOnlyAndIsRedacted(t *testing.T) {
+	o := testenv.NewWarpEnv(t)
+	o.Stepup()
+	c, b := o.Post("/api/egress/sources", `{"kind":"custom","id":"kantor","scheme":"http","host":"up.example","up_port":3128,"user":"u1","password":"Sandi-Proxy-987"}`)
+	if c != 200 {
+		t.Fatalf("%d %s", c, b)
+	}
+	calls := o.Calls()
+	if !strings.Contains(calls, "CALL:[egress][add][custom][--id][kantor][--scheme][http][--host][up.example][--up-port][3128][--user][u1]") {
+		t.Fatalf("argumen salah: %s", calls)
+	}
+	if strings.Contains(strings.SplitN(calls, " STDIN=", 2)[0], "Sandi-Proxy-987") {
+		t.Fatal("password proxy tidak boleh ada di argumen proses")
+	}
+	if strings.Contains(b, "Sandi-Proxy-987") || !strings.Contains(b, "[disembunyikan]") {
+		t.Fatalf("password harus disamarkan dari jawaban: %s", b)
+	}
+	okSSH := `{"kind":"ssh","id":"vps1","host":"vps.example","user":"tunnel","key":"/opt/keys/.ssh/vps","fingerprint":"SHA256:` + strings.Repeat("B", 43) + `"}`
+	if c, b := o.Post("/api/egress/sources", okSSH); c != 200 || !strings.Contains(o.Calls(), "[--ssh-port][22]") {
+		t.Fatalf("ssh sah ditolak: %d %s %s", c, b, o.Calls())
+	}
+}
+
+func TestEgressInstallToolOnlyTorAndCustom(t *testing.T) {
+	o := testenv.NewWarpEnv(t)
+	o.Stepup()
+	for _, k := range []string{"", "ssh", "brew", "tor;id"} {
+		if c, _ := o.Post("/api/egress/install-tool", `{"kind":"`+k+`"}`); c != 400 {
+			t.Errorf("kind %q harus 400, dapat %d", k, c)
+		}
+	}
+	if c, _ := o.Post("/api/egress/install-tool", `{"kind":"tor"}`); c != 200 || !strings.Contains(o.Calls(), "CALL:[egress][install-tool][tor]") {
+		t.Fatalf("tor: %s", o.Calls())
+	}
+}

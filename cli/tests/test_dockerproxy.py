@@ -51,7 +51,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(D.dkr, "running", lambda: True)
     monkeypatch.setattr(D.dkr, "WWW", home / "wwwroot")
     warp = {"proxy_alive": True, "proxy_port": 40000}
-    monkeypatch.setattr(D, "warp_info", lambda *a, **k: warp)
+    monkeypatch.setattr(D, "egress_info", lambda *a, **k: warp)
     return f, warp, home, proj
 
 

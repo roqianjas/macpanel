@@ -51,6 +51,7 @@ from labcli.install import app_install, site_clone
 from labcli.nginx import nginx
 from labcli.php import php
 from labcli.phpdefault import php_default
+from labcli.proxysrc import egress_cmd
 from labcli.public import public
 from labcli.redis import redis_cmd
 from labcli.regproxy import proxy_cmd
@@ -322,6 +323,29 @@ def reg_dev(top):
         wi = wp.add_parser(nm, help=hp)
         wi.add_argument("--password-stdin", dest="password_stdin", action="store_true", help="baca password sudo dari baris pertama stdin (dipakai panel; jangan lewat argumen)")
         wi.add_argument("--dry-run", dest="dry_run", action="store_true", help="tampilkan rencana tanpa mengubah apa pun")
+    px = top.add_parser("egress", help="sumber proxy keluar: WARP, Tor, VPS sendiri (SSH), proxy kustom; pilih yang aktif").add_subparsers(dest="pact", required=True)
+    px.add_parser("status", help="semua sumber dan mana yang aktif")
+    pxa = px.add_parser("add", help="daftarkan sumber (belum dijalankan)")
+    pxa.add_argument("kind", choices=["tor", "ssh", "custom"])
+    pxa.add_argument("--id", default=None, help="nama sumber (bawaan: jenisnya)")
+    pxa.add_argument("--host")
+    pxa.add_argument("--user", help="ssh: pengguna VPS; custom: login proxy (password dibaca dari baris pertama stdin, bukan argumen)")
+    pxa.add_argument("--ssh-port", dest="ssh_port", type=int, default=22)
+    pxa.add_argument("--key", help="ssh: kunci privat di ~/.ssh (isinya tidak dibaca panel)")
+    pxa.add_argument("--fingerprint", help="ssh: sidik jari kunci host VPS (SHA256:...), dari `ssh-keygen -lf` di VPS")
+    pxa.add_argument("--scheme", choices=["http", "https", "socks5"], help="custom: jenis proxy hulu")
+    pxa.add_argument("--up-port", dest="up_port", type=int, help="custom: port proxy hulu")
+    for nm, hp in (
+        ("start", "jalankan sumber (launchd)"),
+        ("stop", "hentikan sumber"),
+        ("remove", "hapus sumber"),
+        ("use", "jadikan aktif (proxy sistem dan Docker mengikuti)"),
+        ("test", "uji keluar lewat sumber: IP disamarkan, bandingkan dengan langsung"),
+    ):
+        pxs = px.add_parser(nm, help=hp)
+        pxs.add_argument("id")
+    pxi = px.add_parser("install-tool", help="pasang tor atau gost (Homebrew, tanpa sudo)")
+    pxi.add_argument("kind", choices=["tor", "custom"])
     ts = top.add_parser("tailscale", help="status dan pemasangan Tailscale (tanpa --apply hanya rencana)").add_subparsers(dest="tact", required=True)
     ts.add_parser("status", help="terpasang, daemon, dan status tailnet")
     ti = ts.add_parser("install", help="rencana pemasangan (Homebrew + daemon sistem)")
@@ -495,11 +519,12 @@ HANDLERS = {
     "dbcfg": dbcfg,
     "sys": sysx,
     "redis": redis_cmd,
-    "proxy": proxy_cmd,
+    "egress": egress_cmd,
     "firewall": firewall_cmd,
     "clean": clean_cmd,
     "tailscale": tailscale_cmd,
     "warp": warp_cmd,
+    "proxy": proxy_cmd,
     "mem": mem_cmd,
     "uninstall": uninstall_cmd,
     "appinstall": app_install,

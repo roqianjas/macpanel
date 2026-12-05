@@ -17,7 +17,7 @@ from pathlib import Path
 
 from labcli import docker as dkr
 from labcli.core import HOME
-from labcli.warp import PROXY_PORT, WarpError, warp_info
+from labcli.warp import PROXY_PORT, WarpError, egress_info
 
 OVERRIDE_DIR = HOME / ".config" / "macminiops" / "warp-compose"
 PROJ_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,60}")
@@ -157,7 +157,7 @@ def status(exclude=(), probe=True):
         return []
     items = inspect_all()
     ps = projects(items)
-    info = warp_info()
+    info = egress_info()
     ours = http_url(info["proxy_port"])
     reach = reachable(items, info["proxy_port"]) if probe and info["proxy_alive"] and ps else None
     res = []
@@ -186,7 +186,7 @@ def set_project(name, on):
     run = running_services(p)
     if not run:
         raise WarpError("tidak ada container yang berjalan di proyek ini; jalankan dulu")
-    info = warp_info()
+    info = egress_info()
     ov = override_path(name)
     if on:
         if not info["proxy_alive"]:

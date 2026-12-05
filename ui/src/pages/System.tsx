@@ -5,6 +5,7 @@ import { fmtBytes, fmtMem } from "../lib";
 import CleanSection from "../features/clean/CleanSection";
 import MemSection from "../features/clean/MemSection";
 import VolumesCard from "../features/volumes/VolumesCard";
+import EgressSection from "../features/warp/EgressSection";
 import WarpSection from "../features/warp/WarpSection";
 import FirewallSection from "../features/firewall/FirewallSection";
 import { protectedReason, type FwStatus } from "../features/firewall/model";
@@ -34,7 +35,7 @@ export default function System({ sub = "" }: { sub?: string }) {
       <PageHead title={t("nav.system")} desc={t("system.desc")} />
       <Tabs tabs={TABS} value={tab} onChange={setTab} label={t("system.tabs.aria")} />
       <div role="tabpanel" aria-labelledby={`tab-${tab}`} className="tabpanel">
-        {tab === "keamanan" ? <Security /> : tab === "proses" ? <Procs /> : tab === "disk" ? <SpaceMemory /> : tab === "dns" ? <Dns /> : tab === "tailscale" ? <TailscaleSection /> : tab === "proxy" ? <WarpSection /> : tab === "uninstall" ? <UninstallGuide /> : <Docker />}
+        {tab === "keamanan" ? <Security /> : tab === "proses" ? <Procs /> : tab === "disk" ? <SpaceMemory /> : tab === "dns" ? <Dns /> : tab === "tailscale" ? <TailscaleSection /> : tab === "proxy" ? <><EgressSection /><WarpSection /></> : tab === "uninstall" ? <UninstallGuide /> : <Docker />}
       </div>
     </>
   );

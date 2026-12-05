@@ -144,8 +144,32 @@ def parse_socks(text):
     return {"enabled": d.get("enabled", "No").lower().startswith("y"), "server": d.get("server", ""), "port": int(port) if port.isdigit() else 0}
 
 
+def _source_ports():
+    """Port semua sumber proxy yang dikenal (WARP + sumber terdaftar). Ringan: tidak memanggil warp-cli."""
+    from labcli import proxysrc
+
+    return {PROXY_PORT, *(s["port"] for s in proxysrc.load()["sources"].values())}
+
+
+def active_source(run=None):
+    """(id, port) sumber proxy yang sedang aktif."""
+    from labcli import proxysrc
+
+    sid = proxysrc.active_id()
+    return sid, (warp_info(run)["proxy_port"] if sid == "warp" else proxysrc.port_of(sid))
+
+
+def egress_info(run=None):
+    """Seperti warp_info() untuk kebutuhan proxy aplikasi: port dan keaktifan SUMBER AKTIF (WARP atau sumber lain)."""
+    sid, port = active_source(run)
+    if sid == "warp":
+        i = warp_info(run)
+        return {"proxy_port": i["proxy_port"], "proxy_alive": i["proxy_alive"], "source": "warp"}
+    return {"proxy_port": port, "proxy_alive": proxy_alive(PROXY_HOST, port), "source": sid}
+
+
 def is_ours(socks):
-    return socks["enabled"] and socks["server"] == PROXY_HOST and socks["port"] == PROXY_PORT
+    return socks["enabled"] and socks["server"] == PROXY_HOST and socks["port"] in _source_ports()
 
 
 def parse_services(text):
@@ -350,24 +374,28 @@ def _restore_socks(svc, server, port, enabled, run):
 
 def sysproxy_on(run=None, state_path=None, wait=True):
     run = run or _run
-    info = warp_info(run)
-    if info["state"] != "connected":
-        raise WarpError("WARP belum tersambung; sambungkan dulu (lab warp connect)")
-    if info["mode"] != "proxy":
-        raise WarpError(f"proxy sistem hanya untuk mode 'proxy' (sekarang '{info['mode']}')")
-    if not info["proxy_alive"]:
-        raise WarpError(f"proxy WARP belum menjawab di {PROXY_HOST}:{info['proxy_port']}")
+    sid, port = active_source(run)
+    if sid == "warp":
+        info = warp_info(run)
+        if info["state"] != "connected":
+            raise WarpError("WARP belum tersambung; sambungkan dulu (lab warp connect)")
+        if info["mode"] != "proxy":
+            raise WarpError(f"proxy sistem hanya untuk mode 'proxy' (sekarang '{info['mode']}')")
+        if not info["proxy_alive"]:
+            raise WarpError(f"proxy WARP belum menjawab di {PROXY_HOST}:{info['proxy_port']}")
+    elif not proxy_alive(PROXY_HOST, port):
+        raise WarpError(f"sumber proxy '{sid}' belum menjawab di {PROXY_HOST}:{port}")
     state = load_state(state_path)
     done = []
     try:
         for svc in enabled_services(run):
             cur = service_socks(svc, run)
-            if is_ours(cur) and svc in state["services"]:
+            if is_ours(cur) and cur["port"] == port and svc in state["services"]:
                 continue
             if svc not in state["services"]:
                 state["services"][svc] = {"prev_enabled": cur["enabled"], "prev_server": cur["server"], "prev_port": cur["port"], "prev_bypass": service_bypass(svc, run)}
                 save_state(state, state_path)
-            r = _ns(["-setsocksfirewallproxy", svc, PROXY_HOST, str(PROXY_PORT)], run)
+            r = _ns(["-setsocksfirewallproxy", svc, PROXY_HOST, str(port)], run)
             if r.returncode:
                 raise WarpError(f"gagal mengatur proxy untuk {svc}: {(r.stderr or r.stdout).strip()[-120:]}")
             _ns(["-setsocksfirewallproxystate", svc, "on"], run)
@@ -453,16 +481,19 @@ def guard_once(run=None, state_path=None):
         if not load_state(state_path)["services"]:
             remove_guard()
         return "idle"
-    info = warp_info(run)
-    if info["proxy_alive"]:
+
+    def serving():
+        sid, port = active_source(run)
+        return warp_info(run)["proxy_alive"] if sid == "warp" else proxy_alive(PROXY_HOST, port)
+
+    if serving():
         return "ok"
-    # coba lagi sekali sebelum bertindak: WARP kadang sempat menyambung ulang
+    # coba lagi sekali sebelum bertindak: sumber kadang sempat menyambung ulang
     time.sleep(3)
-    info = warp_info(run)
-    if info["proxy_alive"]:
+    if serving():
         return "ok"
     sysproxy_off(run, state_path)
-    print(time.strftime("%F %T"), "WARP tidak melayani proxy: proxy sistem dimatikan otomatis", flush=True)
+    print(time.strftime("%F %T"), "sumber proxy aktif tidak melayani: proxy sistem dimatikan otomatis", flush=True)
     return "disabled"
 
 

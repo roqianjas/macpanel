@@ -28,6 +28,7 @@ export type GetPath =
   | `/api/docker/containers/${string}/logs`
   | "/api/docker/stats"
   | "/api/docs"
+  | "/api/egress"
   | "/api/exposure"
   | "/api/firewall"
   | "/api/hw"
@@ -126,6 +127,9 @@ export type PostPath =
   | "/api/docker/images/prune"
   | "/api/docker/images/pull"
   | "/api/docker/images/remove"
+  | "/api/egress/install-tool"
+  | "/api/egress/sources"
+  | `/api/egress/${string}/${string}`
   | "/api/exposure/allow"
   | "/api/exposure/revoke"
   | "/api/firewall/confirm"

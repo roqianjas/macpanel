@@ -51,7 +51,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(A.dkr, "running", lambda: f.docker_up)
     (tmp_path / ".env").write_text("POSTGRES_USER=scopeweaver\nPOSTGRES_DB=scopeweaver\nPOSTGRES_PASSWORD=rahasia-jangan-bocor\n")
     warp = {"proxy_alive": True, "proxy_port": 40000}
-    monkeypatch.setattr(A, "warp_info", lambda *a, **k: warp)
+    monkeypatch.setattr(A, "egress_info", lambda *a, **k: warp)
     return f, warp, tmp_path
 
 
