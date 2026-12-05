@@ -1,75 +1,58 @@
-import { useId, useState } from "react";
-import { Activity, Code, Cpu, Database, Download, ExternalLink, Film, HardDrive, ListChecks, Network, Package, Search, ShieldAlert, Trash2, type LucideIcon } from "lucide-react";
+import { useState } from "react";
+import { Cpu, Download, ExternalLink, ShieldAlert, Trash2 } from "lucide-react";
 import { errText, get, post } from "../../api";
 import { trackJob } from "../../jobs";
 import { Alert, Card, Chip, Field, Modal, State, useLoad, usePoll } from "../../ui";
 import { useT } from "../../i18n";
+import { FilterTabs, ListSearch, Pager, useListView } from "../list/ListTools";
+import { TabIcon } from "../../tabicons";
 import { CatalogSources } from "./CatalogSources";
-import { canConfirmInstall, categoryCounts, defaultRef, filterApps, installable, isInstalled, needsReview, ramLabel, removable, removeReady, runningRam, openUrl, stateTone, type AppInfo, type AppInspect, type AppVersions, type Category, type CatalogView } from "./appModel";
+import { APP_FACETS } from "./appFacets";
+import { appSearchText, canConfirmInstall, defaultRef, installable, isInstalled, needsReview, ramLabel, removable, removeReady, runningRam, openUrl, stateTone, type AppInfo, type AppInspect, type AppVersions } from "./appModel";
 
-// Ikon per kategori: Activity = pemantauan, Database = database, Code = developer, ListChecks = produktivitas, Network = jaringan,
-// HardDrive = penyimpanan, Film = media, Package = lainnya.
-const CAT_ICON: Record<Category, LucideIcon> = { monitoring: Activity, database: Database, developer: Code, productivity: ListChecks, network: Network, storage: HardDrive, media: Film, other: Package };
+const PAGE_ROWS = 8;
 
-/** Katalog aplikasi Docker bergaya toko: cari, filter kategori, pasang (pilih versi, tinjau bila dari sumber luar), hapus. */
+/** Katalog aplikasi Docker: tabel dengan cari, tab kategori satu baris, dan halaman (pola sama dengan daftar Website). */
 export function AppCatalog({ dockerRunning }: { dockerRunning: boolean }) {
   const t = useT();
   const list = usePoll(() => get<{ apps: AppInfo[] }>("/api/docker/apps"), 8000);
   const [inst, setInst] = useState<AppInfo | null>(null);
   const [rm, setRm] = useState<AppInfo | null>(null);
-  const [q, setQ] = useState("");
-  const [cat, setCat] = useState<Category | "all">("all");
-  const [view, setView] = useState<CatalogView>("all");
-  const searchId = useId();
   const apps = list.data?.apps ?? [];
-  const shown = filterApps(apps, q, cat, view);
-  const cats = categoryCounts(apps);
-  const installed = apps.filter(isInstalled).length;
+  const lv = useListView(apps, appSearchText, PAGE_ROWS, APP_FACETS);
   const ram = runningRam(apps);
 
   return (
-    <State loading={list.loading && !list.data} error={list.error} onRetry={list.reload} skeleton="cards">
+    <State loading={list.loading && !list.data} error={list.error} onRetry={list.reload} skeleton="rows">
       <div className="stack">
-        {apps.length === 0 && <p className="muted">{t("dev.docker.app.none")}</p>}
-        {apps.length > 0 && (
-          <>
-            <div className="list-tools">
-              <div className="field list-search">
-                <label htmlFor={searchId}>{t("dev.docker.app.search")}</label>
-                <div className="search-wrap">
-                  <Search size={18} className="icon" aria-hidden="true" />
-                  <input id={searchId} type="search" value={q} onChange={(e) => setQ(e.target.value)} maxLength={80} autoComplete="off" placeholder={t("dev.docker.app.searchPh")} />
-                </div>
+        {apps.length === 0 ? <p className="muted">{t("dev.docker.app.none")}</p> : (
+          <Card>
+            <FilterTabs lv={lv} label={t("dev.docker.app.filter")} />
+            <ListSearch lv={lv} minItems={1} label={t("dev.docker.app.search")} hint={t("dev.docker.app.searchPh")} />
+            {ram > 0 && <p className="small muted">{t("dev.docker.app.ramRunning", { ram: ramLabel(ram) })}</p>}
+            {lv.view.rows.length === 0 ? <p className="muted">{t("dev.docker.app.noMatch")}</p> : (
+              <div className="tbl-wrap">
+                <table className="tbl app-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">{t("dev.docker.app.col.app")}</th>
+                      <th scope="col">{t("apps.col.status")}</th>
+                      <th scope="col" className="col-low">{t("dev.docker.app.col.cat")}</th>
+                      <th scope="col" className="col-low">{t("dev.docker.app.col.ram")}</th>
+                      <th scope="col"><span className="sr">{t("dev.col.actions")}</span></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {lv.view.rows.map((a) => (
+                      <AppRow key={a.id} a={a} dockerRunning={dockerRunning} onInstall={() => setInst(a)} onRemove={() => setRm(a)} />
+                    ))}
+                  </tbody>
+                </table>
               </div>
-              <p className="small muted" role="status" aria-live="polite">
-                {t("dev.docker.app.summary", { shown: shown.length, total: apps.length, installed })}
-                {ram > 0 && ` · ${t("dev.docker.app.ramRunning", { ram: ramLabel(ram) })}`}
-              </p>
-            </div>
-            <div className="row" role="group" aria-label={t("dev.docker.app.filter")}>
-              <button type="button" className={`btn btn-sm${view === "all" && cat === "all" ? " btn-primary" : ""}`} aria-pressed={view === "all" && cat === "all"} onClick={() => { setView("all"); setCat("all"); }}>
-                {t("dev.docker.app.fAll")}
-              </button>
-              <button type="button" className={`btn btn-sm${view === "installed" ? " btn-primary" : ""}`} aria-pressed={view === "installed"} onClick={() => setView(view === "installed" ? "all" : "installed")}>
-                {t("dev.docker.app.fInstalled", { n: installed })}
-              </button>
-              {cats.map((c) => {
-                const Icon = CAT_ICON[c.id];
-                return (
-                  <button key={c.id} type="button" className={`btn btn-sm${cat === c.id ? " btn-primary" : ""}`} aria-pressed={cat === c.id} onClick={() => setCat(cat === c.id ? "all" : c.id)}>
-                    <Icon size={16} aria-hidden="true" /> {t(`dev.docker.app.cat.${c.id}`)} ({c.count})
-                  </button>
-                );
-              })}
-            </div>
-            {shown.length === 0 && <p className="muted">{t("dev.docker.app.noMatch")}</p>}
-          </>
+            )}
+            <Pager lv={lv} />
+          </Card>
         )}
-        <div className="app-grid">
-          {shown.map((a) => (
-            <AppCard key={a.id} a={a} dockerRunning={dockerRunning} onInstall={() => setInst(a)} onRemove={() => setRm(a)} />
-          ))}
-        </div>
         <CatalogSources onChanged={list.reload} />
       </div>
       {inst && <InstallDialog app={inst} onClose={() => setInst(null)} onDone={list.reload} />}
@@ -78,47 +61,54 @@ export function AppCatalog({ dockerRunning }: { dockerRunning: boolean }) {
   );
 }
 
-function AppCard({ a, dockerRunning, onInstall, onRemove }: { a: AppInfo; dockerRunning: boolean; onInstall: () => void; onRemove: () => void }) {
+function AppRow({ a, dockerRunning, onInstall, onRemove }: { a: AppInfo; dockerRunning: boolean; onInstall: () => void; onRemove: () => void }) {
   const t = useT();
   const url = openUrl(a);
-  const Icon = CAT_ICON[a.category];
   const ram = ramLabel(a.ram_mb);
   return (
-    <Card title={<span className="with-icon"><Icon size={18} aria-hidden="true" /> {a.name}</span>} action={<Chip tone={stateTone(a.state)}>{t(`dev.docker.app.state.${a.state}`)}</Chip>}>
-      <div className="stack">
-        <p className="muted">{a.desc}</p>
-        <div className="row">
-          <Chip tone="mute">{t(`dev.docker.app.cat.${a.category}`)}</Chip>
-          {ram && <Chip tone="mute">{t("dev.docker.app.ram", { ram })}</Chip>}
-          {needsReview(a) && <Chip tone="warn">{t("dev.docker.app.unverified", { source: a.source })}</Chip>}
+    <tr>
+      <th scope="row">
+        <span className="app-name"><TabIcon id={a.category} /> {a.name}</span>
+        <span className="small muted app-desc">{a.desc}</span>
+        <span className="app-tags">
+          <span className="only-low"><Chip tone="mute">{t(`dev.docker.app.cat.${a.category}`)}</Chip></span>
+          {ram && <span className="only-low"><Chip tone="mute">{t("dev.docker.app.ram", { ram })}</Chip></span>}
           {a.ref && <Chip tone="info">{t("dev.docker.app.version", { ref: a.ref })}</Chip>}
-          {isInstalled(a) && <Chip tone="mute">{t("dev.docker.activeCtr", { up: a.running, total: a.containers })}</Chip>}
+          {needsReview(a) && <Chip tone="warn">{t("dev.docker.app.unverified", { source: a.source })}</Chip>}
           {a.state === "removed" && <Chip tone="mute">{t("dev.docker.app.dataKept")}</Chip>}
-        </div>
-        {a.state === "removed" && <p className="small muted">{t("dev.docker.app.reinstallHint")}</p>}
-        {a.state === "running" && a.notes && <p className="small muted">{a.notes}</p>}
+        </span>
+        {a.state === "removed" && <span className="small muted app-desc">{t("dev.docker.app.reinstallHint")}</span>}
+        {a.state === "running" && a.notes && <span className="small muted app-desc">{a.notes}</span>}
+      </th>
+      <td>
+        <Chip tone={stateTone(a.state)}>{t(`dev.docker.app.state.${a.state}`)}</Chip>
+        {isInstalled(a) && <span className="small muted app-desc">{t("dev.docker.activeCtr", { up: a.running, total: a.containers })}</span>}
+      </td>
+      <td className="col-low">{t(`dev.docker.app.cat.${a.category}`)}</td>
+      <td className="col-low mono">{ram || "-"}</td>
+      <td className="cell-end">
         <div className="row">
           {installable(a, dockerRunning) && (
-            <button className="btn btn-primary" onClick={onInstall}>
-              <Download size={18} aria-hidden="true" /> {a.state === "removed" ? t("dev.docker.app.reinstall") : t("dev.docker.app.install")}
+            <button className="btn btn-sm btn-primary" onClick={onInstall}>
+              <Download size={16} aria-hidden="true" /> {a.state === "removed" ? t("dev.docker.app.reinstall") : t("dev.docker.app.install")}
               <span className="sr"> {a.name}</span>
             </button>
           )}
           {url && isInstalled(a) && (
-            <a className="btn" href={url} target="_blank" rel="noreferrer">
-              <ExternalLink size={18} aria-hidden="true" /> {t("dev.docker.app.open")}
+            <a className="btn btn-sm" href={url} target="_blank" rel="noreferrer">
+              <ExternalLink size={16} aria-hidden="true" /> {t("dev.docker.app.open")}
               <span className="sr"> {a.name}</span>
             </a>
           )}
           {removable(a, dockerRunning) && (
-            <button className="btn btn-danger-ghost" onClick={onRemove}>
-              <Trash2 size={18} aria-hidden="true" /> {t("dev.docker.app.remove")}
+            <button className="btn btn-sm btn-danger-ghost" onClick={onRemove}>
+              <Trash2 size={16} aria-hidden="true" /> {t("dev.docker.app.remove")}
               <span className="sr"> {a.name}</span>
             </button>
           )}
         </div>
-      </div>
-    </Card>
+      </td>
+    </tr>
   );
 }
 

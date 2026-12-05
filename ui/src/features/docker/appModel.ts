@@ -68,25 +68,10 @@ export function openUrl(a: Pick<AppInfo, "site" | "open_path">): string | null {
   return /^(\/[A-Za-z0-9._~/-]{0,100})?$/.test(p) && !p.includes("..") && !p.includes("//") ? base + p : base;
 }
 
-export type CatalogView = "all" | "installed";
-
 export const isInstalled = (a: AppInfo): boolean => a.state === "running" || a.state === "stopped";
 
-/** Cocok bila setiap kata pencarian muncul di nama, id, atau deskripsi (huruf besar/kecil diabaikan). */
-export function matchesQuery(a: AppInfo, q: string): boolean {
-  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  const hay = `${a.name} ${a.id} ${a.desc}`.toLowerCase();
-  return words.every((w) => hay.includes(w));
-}
-
-export function filterApps(apps: readonly AppInfo[], q: string, cat: Category | "all", view: CatalogView): AppInfo[] {
-  return apps.filter((a) => (cat === "all" || a.category === cat) && (view === "all" || isInstalled(a)) && matchesQuery(a, q));
-}
-
-/** Kategori yang punya aplikasi, urutan tetap seperti CATEGORIES. */
-export function categoryCounts(apps: readonly AppInfo[]): { id: Category; count: number }[] {
-  return CATEGORIES.map((id) => ({ id, count: apps.filter((a) => a.category === id).length })).filter((c) => c.count > 0);
-}
+/** Teks yang dicari kolom cari: nama, id, deskripsi, dan kategori (supaya mengetik "database" menemukan semua aplikasi database). */
+export const appSearchText = (a: AppInfo): string => `${a.name} ${a.id} ${a.desc} ${a.category}`;
 
 /** Estimasi memori dari manifest: "~150 MB", "~1.2 GB", atau "" bila tidak diketahui. Hanya perkiraan, bukan ukuran nyata. */
 export function ramLabel(mb: number): string {

@@ -670,4 +670,19 @@ textarea.mono { width: 100%; }
 .vol-fill { display: block; height: 100%; border-radius: 999px; background: var(--ok); }
 .vol-warn { background: var(--warn); } .vol-bad { background: var(--bad); }
 
-.app-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: var(--s4); align-items: start; }
+
+/* Tabel aplikasi Docker: nama + deskripsi + label dalam satu sel, kolom sekunder disembunyikan di layar sempit */
+.app-table th[scope=row] { font-weight: 600; min-width: 220px; }
+.app-name { display: inline-flex; align-items: center; gap: var(--s2); }
+.app-desc { display: block; font-weight: 400; margin-top: var(--s1); max-width: 62ch; }
+.app-tags { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); }
+.app-tags:empty { display: none; }
+.app-table .cell-end .row { flex-wrap: wrap; }
+.app-table td.cell-end { min-width: 0; width: 1%; }
+.only-low { display: none; }
+@media (max-width: 1279.98px) { .app-table .col-low { display: none; } .only-low { display: inline-flex; } }
+@media (max-width: 760px) { .tbl.app-table { min-width: 0; } .app-table th[scope=row] { min-width: 0; }
+  .app-table thead { display: none; }
+  .app-table tr { display: block; padding: var(--s3) 0; border-bottom: 1px solid var(--line); }
+  .app-table tbody th, .app-table tbody td { display: block; width: auto; border: 0; padding: var(--s1) 0; }
+  .app-table td.cell-end { width: auto; text-align: left; } .app-table .cell-end .row { justify-content: flex-start; } }

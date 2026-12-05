@@ -31,7 +31,7 @@ export default function Docker({ goto }: { goto?: (id: string) => void }) {
   const svc = usePoll(() => get<{ services: { id: string; autostart: boolean | null }[] }>("/api/services"), 15000);
   const auto = svc.data?.services.find((s) => s.id === "docker")?.autostart ?? null;
   const [autoBusy, setAutoBusy] = useState(false);
-  const [tab, setTab] = useState("container");
+  const [tab, setTab] = useState("apps");
   const [cf, setCf] = useState("all");
   const [note, setNote] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
   const [logOf, setLogOf] = useState<{ title: string; url: GetUrl } | null>(null);

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { canConfirmInstall, categoryCounts, defaultRef, filterApps, installable, needsReview, ramLabel, removable, removeReady, runningRam, openUrl, siteUrl, stateTone, validSourceUrl, type AppInfo } from "./appModel";
+import { filterItems, countFacets, applyFacet } from "../list/paging";
+import { APP_FACETS } from "./appFacets";
+import { appSearchText, canConfirmInstall, defaultRef, installable, needsReview, ramLabel, removable, removeReady, runningRam, openUrl, siteUrl, stateTone, validSourceUrl, type AppInfo } from "./appModel";
 
 const app = (o: Partial<AppInfo> = {}): AppInfo => ({ id: "scopeweaver", name: "ScopeWeaver", desc: "", state: "not_installed", ref: "", site: "", containers: 0, running: 0, data_kept: false, kind: "git", category: "other", ram_mb: 0, verified: true, source: "builtin", notes: "", ...o });
 
@@ -46,19 +48,19 @@ describe("katalog toko", () => {
     mk({ id: "mailpit", name: "Mailpit", desc: "Penangkap email SMTP", category: "developer", ram_mb: 40 }),
     mk({ id: "pgadmin", name: "pgAdmin", desc: "Antarmuka PostgreSQL", category: "database", state: "stopped", ram_mb: 350 }),
   ];
-  it("pencarian: semua kata harus cocok, huruf besar-kecil diabaikan", () => {
-    expect(filterApps(apps, "git", "all", "all").map((a) => a.id)).toEqual(["gitea"]);
-    expect(filterApps(apps, "LAYANAN git", "all", "all").map((a) => a.id)).toEqual(["gitea"]);
-    expect(filterApps(apps, "git email", "all", "all")).toEqual([]);
-    expect(filterApps(apps, "  ", "all", "all")).toHaveLength(3);
+  const find = (q: string) => filterItems(apps, q, appSearchText).map((a) => a.id);
+  it("pencarian: semua kata harus cocok, huruf besar-kecil diabaikan, kategori ikut dicari", () => {
+    expect(find("git")).toEqual(["gitea"]);
+    expect(find("LAYANAN git")).toEqual(["gitea"]);
+    expect(find("git email")).toEqual([]);
+    expect(find("  ")).toHaveLength(3);
+    expect(find("database")).toEqual(["pgadmin"]);
   });
-  it("filter kategori dan tampilan terpasang digabung", () => {
-    expect(filterApps(apps, "", "developer", "all")).toHaveLength(2);
-    expect(filterApps(apps, "", "developer", "installed").map((a) => a.id)).toEqual(["gitea"]);
-    expect(filterApps(apps, "", "all", "installed").map((a) => a.id)).toEqual(["gitea", "pgadmin"]);
-  });
-  it("kategori kosong tidak ditampilkan dan urutan tetap", () => {
-    expect(categoryCounts(apps)).toEqual([{ id: "database", count: 1 }, { id: "developer", count: 2 }]);
+  it("tab: Terpasang memotong lintas kategori, kategori kosong punya hitungan 0", () => {
+    expect(applyFacet(apps, APP_FACETS, "installed").map((a) => a.id)).toEqual(["gitea", "pgadmin"]);
+    expect(applyFacet(apps, APP_FACETS, "developer")).toHaveLength(2);
+    const c = Object.fromEntries(countFacets(apps, APP_FACETS).map((f) => [f.id, f.count]));
+    expect(c).toMatchObject({ all: 3, installed: 2, developer: 2, database: 1, media: 0 });
   });
   it("ramLabel hanya memperkirakan dan tidak mengarang angka", () => {
     expect(ramLabel(0)).toBe("");
