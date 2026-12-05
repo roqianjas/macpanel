@@ -23,24 +23,33 @@ type limitedBuf struct {
 	b  []byte
 }
 
+// String mengembalikan keluaran dengan baris progres sudah dipadatkan (pemadatan saat menulis hanya berjalan di atas batas).
 func (l *limitedBuf) String() string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return string(l.b)
+	return store.CompactProgress(string(l.b))
 }
 
 func (l *limitedBuf) Write(p []byte) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if room := MaxOutput - len(l.b); room > 0 {
-		if len(p) > room {
-			l.b = append(l.b, p[:room]...)
-		} else {
-			l.b = append(l.b, p...)
-		}
+	l.b = append(l.b, p...)
+	if len(l.b) > MaxOutput {
+		// Pull image menulis ratusan KB baris progres yang hampir sama; padatkan dulu agar pesan hasil di akhir tidak ikut terbuang.
+		l.b = []byte(store.CompactProgress(string(l.b)))
 	}
-	return len(p), nil // selalu "sukses" agar proses tidak macet; sisa output dibuang
+	if len(l.b) > MaxOutput {
+		// Masih terlalu besar: simpan awal dan akhir, buang bagian tengah (hasil akhir ada di ujung).
+		head := l.b[:HeadKeep]
+		tail := l.b[len(l.b)-(MaxOutput-HeadKeep-len(cutMark)):]
+		l.b = append(append(append([]byte{}, head...), cutMark...), tail...)
+	}
+	return len(p), nil // selalu "sukses" agar proses tidak macet
 }
+
+const HeadKeep = 16 << 10
+
+var cutMark = []byte("\n[... bagian tengah dipotong ...]\n")
 
 type Result struct {
 	Code     int

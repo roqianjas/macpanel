@@ -1,0 +1,69 @@
+import { useEffect, useState } from "react";
+import { Copy } from "lucide-react";
+import { fmtTime, get } from "../../api";
+import { fmtDur, isActive, jobLabel, serverNow, type JobRowInfo } from "../../jobs";
+import { Chip, Modal, State, statusTone, usePoll } from "../../ui";
+import { useT } from "../../i18n";
+
+type Job = JobRowInfo;
+
+export function StatusChip({ s }: { s: string }) {
+  const t = useT();
+  const text = s === "berjalan" ? t("svc.state.running") : s === "antre" ? t("tray.queued") : s === "ok" ? t("tray.done") : s;
+  return <Chip tone={statusTone(s)} busy={s === "berjalan"}>{text}</Chip>;
+}
+
+/** Lama proses: selesai = ended-started; masih jalan = sampai sekarang (jam server); antre = "-". */
+export function durationOf(j: Pick<Job, "status" | "started" | "ended">): string {
+  if (j.status === "antre" || !j.started) return "-";
+  const end = isActive(j.status) ? serverNow() : j.ended || j.started;
+  return fmtDur(end - j.started);
+}
+
+export function JobDetail({ id, onClose }: { id: number; onClose: () => void }) {
+  const t = useT();
+  const [copied, setCopied] = useState(false);
+  const d = usePoll(() => get<Job & { output: string }>(`/api/jobs/${id}`), 2000, [id]);
+  const j = d.data;
+  const live = !!j && isActive(j.status);
+  // berhenti memuat ulang setelah job selesai: usePoll tetap berjalan, tetapi data tidak lagi berubah
+  useEffect(() => {
+    if (!copied) return;
+    const h = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(h);
+  }, [copied]);
+  return (
+    <Modal title={t("ops.job.detail")} onClose={onClose} wide>
+      <State loading={d.loading && !j} error={d.error} onRetry={d.reload} skeleton="rows">
+        {j && (
+          <div className="stack">
+            <p className="mono">{jobLabel(j.action)}</p>
+            <dl className="kv">
+              <div><dt>{t("apps.col.status")}</dt><dd><StatusChip s={j.status} /></dd></div>
+              <div><dt>{t("ops.col.user")}</dt><dd className="mono">{j.user || "-"}</dd></div>
+              <div><dt>{t("ops.job.created")}</dt><dd>{fmtTime(j.at)}</dd></div>
+              <div><dt>{t("ops.job.waited")}</dt><dd className="mono">{j.started ? fmtDur(j.started - j.at) : live ? fmtDur(serverNow() - j.at) : "-"}</dd></div>
+              <div><dt>{t("ops.job.duration")}</dt><dd className="mono">{durationOf(j)}</dd></div>
+              {!live && (
+                <>
+                  <div><dt>{t("ops.job.exit")}</dt><dd className="mono">{j.code}</dd></div>
+                </>
+              )}
+            </dl>
+            {j.status === "terputus" && <p className="alert alert-warn" role="status">{t("ops.job.interrupted")}</p>}
+            {j.status === "antre" && <p className="small muted">{t("tray.queuedNote")}</p>}
+            {j.output ? <pre className="job-out" tabIndex={0} aria-label={t("ops.job.output")}>{j.output}</pre> : <p className="muted">{live ? t("ops.job.waitOut") : t("ops.job.noOutput")}</p>}
+            <div className="row">
+              {j.output && (
+                <button type="button" className="btn btn-sm" onClick={() => void navigator.clipboard?.writeText(j.output).then(() => setCopied(true))}>
+                  <Copy size={16} aria-hidden="true" /> {copied ? t("ops.job.copied") : t("ops.job.copy")}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </State>
+    </Modal>
+  );
+}
+

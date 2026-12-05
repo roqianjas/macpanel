@@ -10,6 +10,7 @@ import { isLang, setLang, useT, type Key } from "./i18n";
 import GlobalSearch from "./features/search/Search";
 import LanguageSelect from "./features/profile/LanguageSelect";
 import ProfileMenu from "./features/profile/ProfileMenu";
+import ProcessMenu from "./features/jobs/ProcessMenu";
 import { setMe } from "./features/profile/avatar";
 import Profile from "./pages/Profile";
 import Settings, { TwoFactor } from "./pages/Settings";
@@ -332,6 +333,7 @@ function Shell({ role, onLogout }: { user: string; role: string; onLogout: () =>
                 <span className="btn-text">{t("common.alerts", { n: nAlerts })}</span>
               </a>
             )}
+            <ProcessMenu />
             <button className="btn" onClick={theme.next} aria-label={t("theme.aria", { name: themeLabel })}>
               <ThemeIcon size={18} aria-hidden="true" />
               <span className="btn-text">{themeLabel}</span>

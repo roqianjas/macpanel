@@ -716,3 +716,28 @@ textarea.mono { width: 100%; }
 .lv-table td .btn { margin-top: var(--s1); }
 .lv-table th[scope=row] { min-width: 150px; }
 @media (max-width: 760px) { .lv-table { min-width: 0; } }
+
+/* Tombol dan popover Proses di header */
+.proc { position: relative; }
+.proc-btn { position: relative; }
+.proc-btn.busy svg { animation: proc-spin 2.4s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .proc-btn.busy svg { animation: none; } }
+@keyframes proc-spin { to { transform: rotate(360deg); } }
+.proc-badge { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--accent, var(--primary)); color: var(--on-accent, #fff); font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
+.proc-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; width: min(680px, calc(100vw - 24px)); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--shadow); padding: var(--s3); display: grid; gap: var(--s2); }
+.proc-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3); }
+.proc-title { font-weight: 700; }
+.proc-tabs { margin-bottom: 0; }
+.proc-tabs .ftab { padding: 0 var(--s2); gap: 6px; }
+.proc-tabs .ftab-n { padding: 1px 6px; }
+.proc-list { display: flex; flex-direction: column; max-height: min(52vh, 420px); overflow-y: auto; margin: 0 calc(var(--s2) * -1); padding: 0 var(--s2); }
+.proc-empty { padding: var(--s4) 0; text-align: center; }
+.proc-row { flex: none; display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s3); width: 100%; min-height: 44px; padding: var(--s3) var(--s2); background: none; border: 0; border-top: 1px solid var(--line-soft); border-radius: 0; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.proc-row:first-child { border-top: 0; }
+.proc-row:hover { background: color-mix(in srgb, var(--raised) 50%, transparent); border-radius: var(--r-s); }
+.proc-main { display: grid; gap: var(--s1); min-width: 0; }
+.proc-name { font-weight: 600; overflow-wrap: anywhere; }
+.proc-live { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.proc-row .chip { flex: none; }
+.proc-foot { margin: 0; }
+@media (max-width: 760px) { .proc-pop { position: fixed; left: 12px; right: 12px; top: 60px; width: auto; } }
