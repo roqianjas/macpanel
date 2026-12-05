@@ -686,3 +686,10 @@ textarea.mono { width: 100%; }
   .app-table tr { display: block; padding: var(--s3) 0; border-bottom: 1px solid var(--line); }
   .app-table tbody th, .app-table tbody td { display: block; width: auto; border: 0; padding: var(--s1) 0; }
   .app-table td.cell-end { width: auto; text-align: left; } .app-table .cell-end .row { justify-content: flex-start; } }
+
+/* Sorotan hover baris: sel pertama dan terakhir diberi ruang napas; tabel dilebarkan sebesar itu ke padding .tbl-wrap supaya teks tetap sejajar dengan isi kartu */
+.tbl { margin-inline: calc(var(--s3) * -1); width: calc(100% + var(--s3) * 2); }
+.tbl th:first-child, .tbl td:first-child { padding-left: var(--s3); }
+.tbl th:last-child, .tbl td:last-child { padding-right: var(--s3); }
+.tbl tbody tr:hover { border-radius: var(--r2, 8px); }
+@media (max-width: 760px) { .tbl.app-table { margin-inline: 0; width: 100%; } .app-table tbody th:first-child, .app-table tbody td:first-child, .app-table tbody td:last-child { padding-inline: 0; } }

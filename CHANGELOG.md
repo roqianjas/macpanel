@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Table row hover highlight now has horizontal padding on the first and last cell (all tables), so text and buttons no longer touch the edge of the highlight.
+
 - Docker app list is now a table (name and description, status, category, RAM estimate, actions) with search, one-row category tabs that scroll sideways, and pagination (8 per page), same pattern as the Websites list; on phones each row stacks. The Docker page now opens on the Apps tab instead of Containers.
 
 - Docker app catalog, store style: search, category filters, installed view, RAM estimate per app (an estimate, not a measurement), and notes shown after install. Nine curated ready-made apps join ScopeWeaver: Uptime Kuma, Gitea, Mailpit, pgAdmin, phpMyAdmin, Redis Insight, Vaultwarden, n8n, AdGuard Home, and RustFS as the S3 option. Nothing runs until Install is pressed. New manifest kind `image` (pinned tags, bundled compose template, random secrets, install with `--pull missing`, `--rmi all` on full removal); a manifest can set `open_path` for apps whose root is not the UI. Apps that need `docker.sock` (Portainer, Dozzle) are intentionally absent: panel policy rejects that mount. MinIO is absent because its official image was withdrawn.
