@@ -2190,3 +2190,118 @@ func TestPHPDefaultGetFiltersAndSetValidates(t *testing.T) {
 		t.Fatalf("%s", o.Calls())
 	}
 }
+
+const fakeCatalog = `case "$1 $2 $3 $4" in
+"docker app list ") printf '{"apps":[{"id":"gitea","name":"Gitea","desc":"d","state":"not_installed","ref":"","site":"","containers":0,"running":0,"data_kept":false,"kind":"image","category":"developer","ram_mb":200,"verified":true,"source":"builtin","notes":"catatan"},{"id":"jahat","name":"J","desc":"","state":"stopped","ref":"","site":"","containers":0,"running":0,"data_kept":false,"kind":"weird","category":"evil<script>","ram_mb":-5,"verified":false,"source":"../x;id","notes":"n","open_path":"//evil.example/x"},{"id":"ok2","name":"O","desc":"","state":"running","ref":"","site":"o.lab","containers":1,"running":1,"data_kept":false,"kind":"image","category":"other","ram_mb":1,"verified":true,"source":"builtin","notes":"","open_path":"/rustfs/console/index.html"}]}';;
+"docker app inspect gitea") printf '{"id":"gitea","services":[{"name":"app","image":"gitea/gitea:1"}]}';;
+"docker app source list") printf '{"sources":[]}';;
+*) echo "ok $1 $2 $3 $4";;
+esac`
+
+func TestDockerAppListSanitizesCatalogFields(t *testing.T) {
+	o := testenv.NewOpsEnv(t, fakeCatalog)
+	c, b := o.GetJSON("/api/docker/apps")
+	if c != 200 {
+		t.Fatalf("%d %s", c, b)
+	}
+	for _, bad := range []string{"weird", "evil", "<script>", "../x", "-5", "evil.example"} {
+		if strings.Contains(b, bad) {
+			t.Errorf("nilai tak sah dari lab lolos ke klien: %q di %s", bad, b)
+		}
+	}
+	for _, good := range []string{`"kind":"image"`, `"category":"developer"`, `"ram_mb":200`, `"open_path":"/rustfs/console/index.html"`, `"verified":true`, `"source":"builtin"`, `"category":"other"`, `"kind":"git"`, `"ram_mb":0`} {
+		if !strings.Contains(b, good) {
+			t.Errorf("seharusnya ada %s: %s", good, b)
+		}
+	}
+}
+
+func TestDockerAppInspectValidatesIDAndPassesThrough(t *testing.T) {
+	o := testenv.NewOpsEnv(t, fakeCatalog)
+	before := o.Calls()
+	for _, id := range []string{"Scope", "a;b", "-x", "..%2Fx", "a%20b"} {
+		if c, _ := o.GetJSON("/api/docker/apps/" + id + "/inspect"); c != 400 && c != 404 {
+			t.Errorf("id %q harus ditolak: %d", id, c)
+		}
+	}
+	if o.Calls() != before {
+		t.Fatalf("lab terpanggil oleh id buruk: %s", o.Calls())
+	}
+	if c, b := o.GetJSON("/api/docker/apps/gitea/inspect"); c != 200 || !strings.Contains(b, "gitea/gitea:1") || !strings.Contains(o.Calls(), "CALL:[docker][app][inspect][gitea]") {
+		t.Fatalf("%d %s", c, b)
+	}
+}
+
+func TestDockerAppInstallPassesUnverifiedFlagOnlyWhenAsked(t *testing.T) {
+	o := testenv.NewOpsEnv(t, fakeCatalog)
+	o.Stepup()
+	if c, b := o.Post("/api/docker/apps/gitea/install", `{"ref":"1"}`); c != 202 {
+		t.Fatalf("%d %s", c, b)
+	}
+	if c, b := o.Post("/api/docker/apps/gitea/install", `{"ref":"1","accept_unverified":true}`); c != 202 {
+		t.Fatalf("%d %s", c, b)
+	}
+	deadline := time.Now().Add(4 * time.Second)
+	for time.Now().Before(deadline) && strings.Count(o.Calls(), "[docker][app][install]") < 2 {
+		time.Sleep(50 * time.Millisecond)
+	}
+	calls := o.Calls()
+	if strings.Count(calls, "[--accept-unverified]") != 1 || strings.Count(calls, "[docker][app][install][gitea][--ref][1]") != 2 {
+		t.Fatalf("bendera hanya boleh ada bila diminta: %s", calls)
+	}
+}
+
+func TestCatalogSourceAddNeedsStepUpAndRejectsHostileURLs(t *testing.T) {
+	o := testenv.NewOpsEnv(t, fakeCatalog)
+	before := o.Calls()
+	if c, _ := o.Post("/api/docker/catalog/sources", `{"url":"https://github.com/user/katalog"}`); c == 200 || o.Calls() != before {
+		t.Fatalf("tanpa step-up harus ditolak: %d", c)
+	}
+	o.Stepup()
+	for _, u := range []string{"", "http://github.com/a/b", "https://u:p@github.com/a/b", "https://user@github.com/a/b", "https://github.com/a/../b", "git@github.com:a/b.git", "file:///etc/passwd", "https://github.com/a b", "--upload-pack=x", "https://github.com/a/b\nhttps://evil.example/x", "https://-x.com/a/b"} {
+		body, _ := json.Marshal(map[string]string{"url": u})
+		if c, _ := o.Post("/api/docker/catalog/sources", string(body)); c != 400 {
+			t.Errorf("URL %q harus 400, dapat %d", u, c)
+		}
+	}
+	for _, id := range []string{"A", "../x", "-x", "a b", strings.Repeat("a", 21)} {
+		body, _ := json.Marshal(map[string]string{"url": "https://github.com/a/b", "id": id})
+		if c, _ := o.Post("/api/docker/catalog/sources", string(body)); c != 400 {
+			t.Errorf("id sumber %q harus 400, dapat %d", id, c)
+		}
+	}
+	if o.Calls() != before {
+		t.Fatalf("masukan buruk tidak boleh sampai ke lab: %s", o.Calls())
+	}
+	if c, b := o.Post("/api/docker/catalog/sources", `{"url":"https://github.com/user/katalog","id":"komunitas"}`); c != 200 {
+		t.Fatalf("%d %s", c, b)
+	}
+	if !strings.Contains(o.Calls(), "CALL:[docker][app][source][add][https://github.com/user/katalog][--id][komunitas]") {
+		t.Fatalf("argumen salah: %s", o.Calls())
+	}
+}
+
+func TestCatalogSourceActionOnlySyncOrRemoveWithValidID(t *testing.T) {
+	o := testenv.NewOpsEnv(t, fakeCatalog)
+	before := o.Calls()
+	if c, _ := o.Post("/api/docker/catalog/sources/komunitas/sync", `{}`); c == 200 || o.Calls() != before {
+		t.Fatalf("tanpa step-up harus ditolak: %d", c)
+	}
+	o.Stepup()
+	for _, p := range []string{"/Komunitas/sync", "/komunitas/delete", "/komunitas/restart", "/a;b/sync", "/-x/remove", "/..%2Fx/sync"} {
+		if c, _ := o.Post("/api/docker/catalog/sources"+p, `{}`); c != 400 && c != 404 {
+			t.Errorf("%s harus ditolak: %d", p, c)
+		}
+	}
+	if o.Calls() != before {
+		t.Fatalf("permintaan tak sah tidak boleh sampai ke lab: %s", o.Calls())
+	}
+	for _, act := range []string{"sync", "remove"} {
+		if c, b := o.Post("/api/docker/catalog/sources/komunitas/"+act, `{}`); c != 200 {
+			t.Fatalf("%s: %d %s", act, c, b)
+		}
+		if !strings.Contains(o.Calls(), "CALL:[docker][app][source]["+act+"][komunitas]") {
+			t.Fatalf("argumen salah untuk %s: %s", act, o.Calls())
+		}
+	}
+}

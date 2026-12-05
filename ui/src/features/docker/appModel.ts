@@ -1,5 +1,9 @@
 export type AppState = "not_installed" | "stopped" | "running" | "removed";
 
+export type Category = "monitoring" | "database" | "developer" | "productivity" | "network" | "storage" | "media" | "other";
+
+export const CATEGORIES: readonly Category[] = ["monitoring", "database", "developer", "productivity", "network", "storage", "media", "other"];
+
 export interface AppInfo {
   id: string;
   name: string;
@@ -10,6 +14,13 @@ export interface AppInfo {
   containers: number;
   running: number;
   data_kept: boolean;
+  kind: "git" | "image";
+  category: Category;
+  ram_mb: number;
+  verified: boolean;
+  source: string;
+  notes: string;
+  open_path?: string;
 }
 
 export interface AppRef {
@@ -48,3 +59,75 @@ export function removeReady(deleteData: boolean, typed: string, id: string): boo
 }
 
 export const siteUrl = (site: string): string | null => (/^[a-z0-9][a-z0-9.-]{0,60}$/.test(site) ? `https://${site}` : null);
+
+/** Alamat tombol Buka: situs + jalur masuk dari manifest (mis. konsol yang bukan di akar). Jalur tak sah diabaikan, tidak pernah dipakai mentah. */
+export function openUrl(a: Pick<AppInfo, "site" | "open_path">): string | null {
+  const base = siteUrl(a.site);
+  if (!base) return null;
+  const p = a.open_path ?? "";
+  return /^(\/[A-Za-z0-9._~/-]{0,100})?$/.test(p) && !p.includes("..") && !p.includes("//") ? base + p : base;
+}
+
+export type CatalogView = "all" | "installed";
+
+export const isInstalled = (a: AppInfo): boolean => a.state === "running" || a.state === "stopped";
+
+/** Cocok bila setiap kata pencarian muncul di nama, id, atau deskripsi (huruf besar/kecil diabaikan). */
+export function matchesQuery(a: AppInfo, q: string): boolean {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const hay = `${a.name} ${a.id} ${a.desc}`.toLowerCase();
+  return words.every((w) => hay.includes(w));
+}
+
+export function filterApps(apps: readonly AppInfo[], q: string, cat: Category | "all", view: CatalogView): AppInfo[] {
+  return apps.filter((a) => (cat === "all" || a.category === cat) && (view === "all" || isInstalled(a)) && matchesQuery(a, q));
+}
+
+/** Kategori yang punya aplikasi, urutan tetap seperti CATEGORIES. */
+export function categoryCounts(apps: readonly AppInfo[]): { id: Category; count: number }[] {
+  return CATEGORIES.map((id) => ({ id, count: apps.filter((a) => a.category === id).length })).filter((c) => c.count > 0);
+}
+
+/** Estimasi memori dari manifest: "~150 MB", "~1.2 GB", atau "" bila tidak diketahui. Hanya perkiraan, bukan ukuran nyata. */
+export function ramLabel(mb: number): string {
+  if (!Number.isFinite(mb) || mb <= 0) return "";
+  return mb >= 1024 ? `~${(mb / 1024).toFixed(1)} GB` : `~${Math.round(mb)} MB`;
+}
+
+/** Jumlah estimasi memori aplikasi yang sedang berjalan. */
+export function runningRam(apps: readonly AppInfo[]): number {
+  return apps.filter((a) => a.state === "running").reduce((n, a) => n + Math.max(0, a.ram_mb || 0), 0);
+}
+
+/** Aplikasi dari sumber luar (belum diverifikasi) wajib ditinjau dan disetujui eksplisit sebelum dipasang. */
+export const needsReview = (a: AppInfo): boolean => !a.verified;
+
+export function canConfirmInstall(a: AppInfo, accepted: boolean, picked: string | null): boolean {
+  return !!picked && (!needsReview(a) || accepted);
+}
+
+export interface AppInspect {
+  id: string;
+  name: string;
+  verified: boolean;
+  source: string;
+  env_names: string[];
+  services: { name: string; image: string; ports: string[]; volumes: string[] }[];
+  policy_errors?: string[];
+}
+
+export interface CatalogSource {
+  id: string;
+  url: string;
+  synced: number;
+  apps: string[];
+  rejected: { file: string; why: string }[];
+}
+
+/** Cermin pola Go/Python: hanya https, tanpa kredensial, bukan IP mentah atau localhost. */
+const SRC_URL = /^https:\/\/[A-Za-z0-9][A-Za-z0-9.-]{0,100}\.[a-z]{2,}(:[0-9]{1,5})?\/[A-Za-z0-9._~/-]{1,200}$/;
+export function validSourceUrl(u: string): boolean {
+  if (!SRC_URL.test(u) || u.includes("@") || u.includes("..")) return false;
+  const host = u.split("/")[2].split(":")[0];
+  return !/^[0-9.]+$/.test(host) && host !== "localhost";
+}

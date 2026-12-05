@@ -1,0 +1,21 @@
+{
+  "id": "pgadmin",
+  "kind": "image",
+  "dir": "pgadmin",
+  "min_free_gb": 3,
+  "name": "pgAdmin",
+  "category": "database",
+  "ram_mb": 300,
+  "site": "pgadmin",
+  "port": 8805,
+  "tags": [
+    "9"
+  ],
+  "wait_tries": 90,
+  "desc": "Antarmuka web untuk PostgreSQL: jelajah tabel, jalankan query, kelola role.",
+  "notes": "Login memakai PGADMIN_DEFAULT_EMAIL dan PGADMIN_DEFAULT_PASSWORD di berkas .env aplikasi. Saat menambah server, host: host.docker.internal, port 5432.",
+  "env": [
+    "PGADMIN_DEFAULT_EMAIL=admin@example.com",
+    "PGADMIN_DEFAULT_PASSWORD={random}"
+  ]
+}

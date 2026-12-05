@@ -1,0 +1,17 @@
+{
+  "id": "gitea",
+  "kind": "image",
+  "dir": "gitea",
+  "min_free_gb": 3,
+  "name": "Gitea",
+  "category": "developer",
+  "ram_mb": 150,
+  "site": "git",
+  "port": 8802,
+  "tags": [
+    "1"
+  ],
+  "desc": "Layanan Git pribadi ringan: repositori, issue, pull request. SSH Git tersedia di 127.0.0.1:2222.",
+  "notes": "Buka halaman awal, biarkan database SQLite, lalu buat akun admin sendiri. Alamat dasar sudah https://git.lab/.",
+  "env": []
+}

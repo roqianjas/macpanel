@@ -1,0 +1,21 @@
+{
+  "id": "vaultwarden",
+  "kind": "image",
+  "dir": "vaultwarden",
+  "min_free_gb": 3,
+  "name": "Vaultwarden",
+  "category": "productivity",
+  "ram_mb": 40,
+  "site": "vault",
+  "port": 8808,
+  "tags": [
+    "1.37.5",
+    "1.37.4"
+  ],
+  "desc": "Pengelola password pribadi kompatibel Bitwarden: simpan password dan catatan, sinkron ke ekstensi dan aplikasi Bitwarden.",
+  "notes": "Buat akun sendiri di halaman awal. Setelah akun jadi, matikan pendaftaran dengan mengubah SIGNUPS_ALLOWED=false di .env lalu jalankan ulang. Wajib lewat HTTPS (sudah: https://vault.lab).",
+  "env": [
+    "DOMAIN=https://vault.lab",
+    "SIGNUPS_ALLOWED=true"
+  ]
+}

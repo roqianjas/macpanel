@@ -669,3 +669,5 @@ textarea.mono { width: 100%; }
 .vol-meter { height: 10px; border-radius: 999px; background: var(--raised); overflow: hidden; margin: 8px 0 4px; }
 .vol-fill { display: block; height: 100%; border-radius: 999px; background: var(--ok); }
 .vol-warn { background: var(--warn); } .vol-bad { background: var(--bad); }
+
+.app-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: var(--s4); align-items: start; }

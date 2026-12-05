@@ -1,0 +1,18 @@
+{
+  "id": "mailpit",
+  "kind": "image",
+  "dir": "mailpit",
+  "min_free_gb": 3,
+  "name": "Mailpit",
+  "category": "developer",
+  "ram_mb": 30,
+  "site": "mail",
+  "port": 8803,
+  "tags": [
+    "v1.34.1",
+    "v1.33.1"
+  ],
+  "desc": "Penangkap email untuk development: aplikasi mengirim ke SMTP lokal, email tampil di kotak masuk web tanpa terkirim keluar.",
+  "notes": "Arahkan aplikasi ke SMTP 127.0.0.1 port 1025 (tanpa login, tanpa TLS).",
+  "env": []
+}

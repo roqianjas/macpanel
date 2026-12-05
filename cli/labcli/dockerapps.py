@@ -21,8 +21,8 @@ from labcli.core import OPS, ROOT, die
 MANIFESTS = Path(__file__).parent / "dockerapps"
 GIT = "/usr/bin/git"
 MARKER = ".macpanel-app.json"
-ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,29}$")
-REF_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,60}$")
+ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,29}\Z")
+REF_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,60}\Z")
 RETRIES = 5
 
 
@@ -30,12 +30,30 @@ def www():
     return (ROOT / "wwwroot").resolve()
 
 
-def manifests():
+def _valid_common(m, stem):
+    return isinstance(m, dict) and ID_RE.match(str(m.get("id", ""))) and m["id"] == stem
+
+
+def builtin_manifests():
     out = {}
     for f in sorted(MANIFESTS.glob("*.json")):
         m = json.loads(f.read_text())
-        if ID_RE.match(m["id"]) and m["id"] == f.stem:
+        if _valid_common(m, f.stem):
+            m.setdefault("kind", "git")
+            m["verified"] = True
+            m["source"] = "builtin"
+            m["_dir"] = str(MANIFESTS)
             out[m["id"]] = m
+    return out
+
+
+def manifests():
+    """Katalog bawaan (terkurasi) + manifest dari sumber Git tambahan. Bawaan tidak bisa ditimpa sumber luar."""
+    from labcli import catalogsrc
+
+    out = builtin_manifests()
+    for mid, m in catalogsrc.external_manifests(set(out)).items():
+        out[mid] = m
     return out
 
 
@@ -96,11 +114,18 @@ def containers(m):
     return len(st), sum(1 for x in st if x == "running")
 
 
+def is_image(m):
+    return m.get("kind") == "image"
+
+
 def status(m):
     d = app_dir(m)
     mk = marker(d) if d.is_dir() else {}
     total, up = (0, 0)
-    has = d.is_dir() and dkr.compose_file(d) is not None and remote_ok(d, m)
+    if is_image(m):
+        has = d.is_dir() and dkr.compose_file(d) is not None and mk.get("id") == m["id"]
+    else:
+        has = d.is_dir() and dkr.compose_file(d) is not None and remote_ok(d, m)
     if not has:
         state = "not_installed"
     elif mk.get("state") == "removed":
@@ -115,16 +140,26 @@ def status(m):
         name=m["name"],
         desc=m["desc"],
         state=state,
-        ref=(mk.get("ref") or current_ref(d)) if has else "",
+        ref=(mk.get("ref") or ("" if is_image(m) else current_ref(d))) if has else "",
         site=f"{m['site']}.lab" if has and site_exists(m) else "",
         containers=total,
         running=up,
         data_kept=state == "removed",
+        kind=m.get("kind", "git"),
+        category=m.get("category", "other"),
+        ram_mb=int(m.get("ram_mb", 0) or 0),
+        verified=bool(m.get("verified", False)),
+        source=m.get("source", "builtin"),
+        notes=m.get("notes", ""),
+        open_path=m.get("open_path", ""),
     )
 
 
 def refs(m):
-    """Daftar versi yang boleh dipilih: tag sesuai pola (terbaru dulu) + cabang utama. Tertutup: tidak menerima ref bebas."""
+    """Daftar versi yang boleh dipilih: tag sesuai pola (terbaru dulu) + cabang utama. Tertutup: tidak menerima ref bebas.
+    Aplikasi berjenis image: daftar tag tetap dari manifest (tanpa jaringan)."""
+    if is_image(m):
+        return [dict(ref=t, kind="tag") for t in m["tags"]]
     r = git("ls-remote", "--tags", "--refs", m["repo"], timeout=90)
     if r.returncode:
         die("tidak bisa membaca daftar versi dari GitHub: " + (r.stderr or r.stdout).strip()[-200:])
@@ -186,6 +221,8 @@ def compose_up(d, log=print):
 
 
 def wait_http(port, tries=40):
+    """Sehat bila ada jawaban HTTP apa pun di bawah 500. Kode 4xx (mis. 401 atau 404 sebelum setup awal) berarti aplikasi hidup."""
+    import urllib.error
     import urllib.request
 
     for _ in range(tries):
@@ -193,6 +230,9 @@ def wait_http(port, tries=40):
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5) as r:
                 if r.status < 500:
                     return True
+        except urllib.error.HTTPError as e:
+            if e.code < 500:
+                return True
         except Exception:
             pass
         time.sleep(3)
@@ -217,8 +257,102 @@ def free_gb(path):
     return shutil.disk_usage(path).free / 1e9
 
 
+def render_compose(m, tag):
+    src = Path(m["_dir"]) / f"{m['id']}.compose.yml"
+    if not src.is_file() or src.is_symlink() or src.stat().st_size > 65536:
+        die(f"compose bawaan {m['id']} tidak ada atau terlalu besar")
+    return src.read_text().replace("{tag}", tag).replace("{port}", str(m["port"]))
+
+
+def write_new_file(path, body, mode):
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
+    with os.fdopen(fd, "w") as h:
+        h.write(body)
+
+
+def install_image(a, m, log=print):
+    if a.ref not in {r["ref"] for r in refs(m)}:
+        die(f"versi '{a.ref}' tidak ada di daftar manifest")
+    if not m.get("verified") and not getattr(a, "accept_unverified", False):
+        die(f"{m['name']} berasal dari sumber katalog yang belum diverifikasi; tinjau isinya lalu ulangi dengan --accept-unverified")
+    d = app_dir(m)
+    st = status(m)["state"]
+    if st in ("running", "stopped"):
+        die(f"{m['name']} sudah terpasang; hapus dulu bila ingin memasang versi lain")
+    if d.exists() and st != "removed" and any(d.iterdir()):
+        die(f"folder {d.name} sudah ada tetapi bukan {m['name']}; tidak ditimpa")
+    need = m.get("min_free_gb", 3)
+    if free_gb(www()) < need:
+        die(f"ruang disk kurang dari {need} GB")
+    log(f"[1/4] menyiapkan {m['name']} {a.ref}")
+    d.mkdir(exist_ok=True)
+    (d / "docker-compose.yml").write_text(render_compose(m, a.ref))  # ditimpa: compose bawaan adalah sumber kebenaran (tanpa data di dalamnya)
+    log("[2/4] menyiapkan .env" + (" (baru, rahasia acak)" if write_env(d, m) else " (yang ada dipakai, tidak diubah)"))
+    log("[3/4] mengunduh image dan menyalakan container")
+    compose_up_image(d, log)
+    log("[4/4] membuat situs nginx dan menguji")
+    site_add(m)
+    write_marker(d, id=m["id"], ref=a.ref, state="installed")
+    if not wait_http(m["port"], tries=m.get("wait_tries", 60)):
+        die(f"container jalan tetapi 127.0.0.1:{m['port']} belum menjawab; lihat log proyek")
+    print(f"OK: {m['name']} {a.ref} terpasang di https://{m['site']}.lab")
+    if m.get("notes"):
+        print("Catatan:", m["notes"])
+
+
+def compose_up_image(d, log=print):
+    f = dkr.compose_file(d)
+    errs = dkr.policy_errors(dkr.compose_cfg(d, f))
+    if errs:
+        die("ditolak oleh kebijakan keamanan: " + "; ".join(errs))
+    for i in range(1, RETRIES + 1):
+        if dkr.dk(*compose_base(d, f), "up", "-d", "--pull", "missing", "--remove-orphans", stream=True) == 0:
+            return
+        log(f"percobaan {i}/{RETRIES} gagal (biasanya jaringan memutus unduhan); lapisan yang sudah terunduh tersimpan")
+        time.sleep(5)
+    die("pengunduhan atau penyalaan gagal setelah beberapa percobaan; jalankan lagi, kemajuan tersimpan")
+
+
+def inspect_app(m):
+    """Ringkasan yang ditinjau pengguna sebelum memasang: image, port, volume, nama variabel .env. Dari compose yang SUDAH dirender."""
+    import tempfile
+
+    tag = m["tags"][0] if is_image(m) else ""
+    out = dict(
+        id=m["id"],
+        name=m["name"],
+        verified=bool(m.get("verified")),
+        source=m.get("source", "builtin"),
+        services=[],
+        env_names=[ln.split("=", 1)[0] for ln in m.get("env", []) if ln and not ln.startswith("#") and "=" in ln],
+    )
+    if not is_image(m):
+        return out
+    dkr.need_running()
+    with tempfile.TemporaryDirectory() as td:
+        f = Path(td) / "docker-compose.yml"
+        f.write_text(render_compose(m, tag))
+        cfg = dkr.compose_cfg(Path(td), f)
+    for name, sv in (cfg.get("services") or {}).items():
+        out["services"].append(
+            dict(
+                name=name,
+                image=str(sv.get("image", "")),
+                ports=[f"{p.get('host_ip', '')}:{p.get('published', '')}->{p.get('target', '')}" for p in sv.get("ports") or [] if isinstance(p, dict)],
+                volumes=[str(v.get("source", "")) + ":" + str(v.get("target", "")) for v in sv.get("volumes") or [] if isinstance(v, dict)],
+            )
+        )
+    out["policy_errors"] = dkr.policy_errors(cfg)
+    return out
+
+
 def install(a, log=print):
     m = manifest(a.id)
+    if is_image(m):
+        dkr.need_running()
+        if not REF_RE.match(a.ref or ""):
+            die("versi tidak valid")
+        return install_image(a, m, log)
     dkr.need_running()
     if not REF_RE.match(a.ref or ""):
         die("versi tidak valid")
@@ -275,12 +409,13 @@ def remove(a, log=print):
         f = dkr.compose_file(d)
         base = compose_base(d, f)
         log("menghentikan dan menghapus container" + (" beserta volume data" if a.delete_data else " (data disimpan)"))
-        if dkr.dk(*base, "down", *(["-v"] if a.delete_data else []), stream=True) != 0:
+        extra = (["-v", "--rmi", "all"] if is_image(m) else ["-v"]) if a.delete_data else []
+        if dkr.dk(*base, "down", *extra, stream=True) != 0:
             die("compose down gagal")
         site_remove(m)
         write_marker(d, state="removed")
     if a.delete_data:
-        if dkr.running():
+        if dkr.running() and not is_image(m):
             dkr.dk("image", "rm", "-f", f"{m['id']}:local")
         if d.resolve().parent != www() or d.is_symlink() or d.name != m["dir"]:
             die("folder aplikasi tidak aman untuk dihapus")
@@ -296,8 +431,14 @@ def cmd_app(a):
     elif a.act == "versions":
         m = manifest(a.id)
         d = app_dir(m)
-        cur = marker(d).get("ref") or (current_ref(d) if d.is_dir() else "")
+        cur = marker(d).get("ref") or (current_ref(d) if d.is_dir() and not is_image(m) else "")
         print(json.dumps(dict(refs=refs(m), current=cur)))
+    elif a.act == "inspect":
+        print(json.dumps(inspect_app(manifest(a.id))))
+    elif a.act == "source":
+        from labcli import catalogsrc
+
+        catalogsrc.cmd_source(a)
     elif a.act == "install":
         install(a)
     elif a.act == "remove":

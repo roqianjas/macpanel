@@ -1,0 +1,10 @@
+services:
+  app:
+    image: redis/redisinsight:{tag}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:{port}:5540"
+    volumes:
+      - data:/data
+volumes:
+  data:

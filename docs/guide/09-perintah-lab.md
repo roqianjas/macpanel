@@ -94,7 +94,9 @@ lab db active [mesin] [bin|formula|version]   # versi aktif tiap mesin database
 lab db rehearse <mesin> <versi> [--json]      # latihan pindah versi mayor pada data live: HANYA MEMBACA, dump dihapus setelahnya
 lab docker app list                           # katalog aplikasi Docker dan statusnya (JSON)
 lab docker app versions <id>                  # versi yang bisa dipilih (rilis dan cabang)
-lab docker app install <id> --ref <versi>     # pasang dari daftar versi
+lab docker app inspect <id>                  # tinjau image, port, volume, nama variabel .env sebelum memasang
+lab docker app install <id> --ref <versi> [--accept-unverified]   # pasang; bendera wajib untuk aplikasi dari sumber luar
+lab docker app source list|add <url>|sync <id>|remove <id>   # sumber katalog tambahan dari repo Git
 lab docker app remove <id> [--delete-data --yes]   # hapus; data disimpan kecuali --delete-data
 lab service autostart docker on|off|status   # Docker (Colima) naik sendiri saat login/reboot; tidak menyalakan/mematikan VM
 lab db versions <mesin>                       # versi tersedia dan terpasang (JSON)

@@ -102,7 +102,7 @@ def ops(w):
 
 
 def test_manifests_are_valid_and_ids_match_filenames():
-    ms = da.manifests()
+    ms = {i: m for i, m in da.manifests().items() if m["kind"] == "git"}
     assert "scopeweaver" in ms
     for i, m in ms.items():
         assert da.ID_RE.match(i) and m["repo"].startswith("https://github.com/") and 1024 < m["port"] < 65536
@@ -369,7 +369,7 @@ def test_status_running_vs_stopped(w):
 
 def test_cli_list_and_versions_are_json(w, capsys):
     da.cmd_app(types.SimpleNamespace(act="list"))
-    assert json.loads(capsys.readouterr().out)["apps"][0]["id"] == "scopeweaver"
+    assert "scopeweaver" in [x["id"] for x in json.loads(capsys.readouterr().out)["apps"]]
     da.cmd_app(types.SimpleNamespace(act="versions", id="scopeweaver"))
     out = json.loads(capsys.readouterr().out)
     assert out["refs"][-1] == {"ref": "main", "kind": "branch"} and "current" in out

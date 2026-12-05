@@ -1086,6 +1086,28 @@
         "x-token": true
       }
     },
+    "/api/docker/apps/{id}/inspect": {
+      "get": {
+        "operationId": "get_api_docker_apps_id_inspect",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
     "/api/docker/apps/{id}/install": {
       "post": {
         "operationId": "post_api_docker_apps_id_install",
@@ -1137,6 +1159,58 @@
           {
             "in": "path",
             "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
+    "/api/docker/catalog/sources": {
+      "get": {
+        "operationId": "get_api_docker_catalog_sources",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      },
+      "post": {
+        "operationId": "post_api_docker_catalog_sources",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
+    "/api/docker/catalog/sources/{id}/{action}": {
+      "post": {
+        "operationId": "post_api_docker_catalog_sources_id_action",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "action",
             "required": true,
             "schema": {
               "type": "string"

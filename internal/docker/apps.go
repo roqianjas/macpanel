@@ -3,6 +3,7 @@ package docker
 import (
 	"net/http"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/roqianjas/macpanel/internal/core"
@@ -16,6 +17,11 @@ var (
 	appRefRE  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]{0,60}$`)
 	appSiteRE = regexp.MustCompile(`^([a-z0-9][a-z0-9.-]{0,60})?$`)
 	appStates = map[string]bool{"not_installed": true, "stopped": true, "running": true, "removed": true}
+	appKinds  = map[string]bool{"git": true, "image": true}
+	appCats   = map[string]bool{"monitoring": true, "database": true, "developer": true, "productivity": true, "network": true, "storage": true, "media": true, "other": true}
+	appPathRE = regexp.MustCompile(`^(/[A-Za-z0-9._~/-]{0,100})?$`)
+	srcIDRE   = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,19}$`)
+	srcURLRE  = regexp.MustCompile(`^https://[A-Za-z0-9][A-Za-z0-9.-]{0,100}\.[a-z]{2,}(:[0-9]{1,5})?/[A-Za-z0-9._~/-]{1,200}$`)
 )
 
 type AppInfo struct {
@@ -28,6 +34,13 @@ type AppInfo struct {
 	Containers int    `json:"containers"`
 	Running    int    `json:"running"`
 	DataKept   bool   `json:"data_kept"`
+	Kind       string `json:"kind"`
+	Category   string `json:"category"`
+	RAMMB      int    `json:"ram_mb"`
+	Verified   bool   `json:"verified"`
+	Source     string `json:"source"`
+	Notes      string `json:"notes"`
+	OpenPath   string `json:"open_path"`
 }
 
 type AppRef struct {
@@ -71,7 +84,22 @@ func DockerApps(a *core.App, w http.ResponseWriter, r *http.Request, _ *store.Se
 		if x.Ref != "" && !appRefRE.MatchString(x.Ref) {
 			x.Ref = ""
 		}
-		x.Name, x.Desc = clip(x.Name, 60), clip(x.Desc, 400)
+		x.Name, x.Desc, x.Notes = clip(x.Name, 60), clip(x.Desc, 400), clip(x.Notes, 400)
+		if !appKinds[x.Kind] {
+			x.Kind = "git"
+		}
+		if !appCats[x.Category] {
+			x.Category = "other"
+		}
+		if !appPathRE.MatchString(x.OpenPath) || strings.Contains(x.OpenPath, "..") || strings.Contains(x.OpenPath, "//") {
+			x.OpenPath = ""
+		}
+		if x.RAMMB < 0 || x.RAMMB > 65536 {
+			x.RAMMB = 0
+		}
+		if x.Source != "builtin" && !srcIDRE.MatchString(x.Source) {
+			x.Source = "builtin"
+		}
 		if x.Containers < 0 || x.Running < 0 {
 			x.Containers, x.Running = 0, 0
 		}
@@ -112,7 +140,8 @@ func DockerAppInstall(a *core.App, w http.ResponseWriter, r *http.Request, ss *s
 		return
 	}
 	var in struct {
-		Ref string `json:"ref"`
+		Ref              string `json:"ref"`
+		AcceptUnverified bool   `json:"accept_unverified"`
 	}
 	if !core.DecodeJSON(w, r, &in) {
 		return
@@ -124,7 +153,11 @@ func DockerAppInstall(a *core.App, w http.ResponseWriter, r *http.Request, ss *s
 	if !a.RequireStepUp(w, ss) {
 		return
 	}
-	core.RespondAsync(w, a.StartAsync(ss, a.ClientIP(r), "docker_app_install", id, []string{"docker", "app", "install", id, "--ref", in.Ref}, ""))
+	args := []string{"docker", "app", "install", id, "--ref", in.Ref}
+	if in.AcceptUnverified {
+		args = append(args, "--accept-unverified")
+	}
+	core.RespondAsync(w, a.StartAsync(ss, a.ClientIP(r), "docker_app_install", id, args, ""))
 }
 
 func DockerAppRemove(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Session) {
@@ -153,4 +186,66 @@ func DockerAppRemove(a *core.App, w http.ResponseWriter, r *http.Request, ss *st
 		kind = "docker_app_remove_data"
 	}
 	core.RespondAsync(w, a.StartAsync(ss, a.ClientIP(r), kind, id, args, ""))
+}
+
+// DockerAppInspect: ringkasan yang ditinjau sebelum memasang (image, port, volume, nama variabel .env), dari compose yang sudah dirender.
+func DockerAppInspect(a *core.App, w http.ResponseWriter, r *http.Request, _ *store.Session) {
+	id, ok := appID(w, r)
+	if !ok {
+		return
+	}
+	core.LabJSON(a, w, []string{"docker", "app", "inspect", id}, 90*time.Second, "gagal meninjau aplikasi")
+}
+
+// Sumber katalog tambahan (repo Git). Isinya dari pihak lain: lab memvalidasi ketat, panel hanya meneruskan nilai yang lolos pola.
+func CatalogSources(a *core.App, w http.ResponseWriter, r *http.Request, _ *store.Session) {
+	core.LabJSON(a, w, []string{"docker", "app", "source", "list"}, 40*time.Second, "gagal membaca sumber katalog")
+}
+
+func CatalogSourceAdd(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Session) {
+	var in struct {
+		URL string `json:"url"`
+		ID  string `json:"id"`
+	}
+	if !core.DecodeJSON(w, r, &in) {
+		return
+	}
+	if !srcURLRE.MatchString(in.URL) || strings.Contains(in.URL, "@") || strings.Contains(in.URL, "..") {
+		core.WriteError(w, 400, "URL tidak valid: wajib https, tanpa kredensial")
+		return
+	}
+	args := []string{"docker", "app", "source", "add", in.URL}
+	if in.ID != "" {
+		if !srcIDRE.MatchString(in.ID) {
+			core.WriteError(w, 400, "id sumber tidak valid")
+			return
+		}
+		args = append(args, "--id", in.ID)
+	}
+	if !a.RequireStepUp(w, ss) {
+		return
+	}
+	a.Mu.Lock()
+	res := a.RunLabTimeout(args, "", 330*time.Second)
+	a.Mu.Unlock()
+	a.Record(w, ss, a.ClientIP(r), "catalog_source_add", in.URL, res)
+}
+
+func CatalogSourceAction(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Session) {
+	id, act := r.PathValue("id"), r.PathValue("action")
+	if !srcIDRE.MatchString(id) || (act != "sync" && act != "remove") {
+		core.WriteError(w, 400, "permintaan tidak valid")
+		return
+	}
+	var in struct{}
+	if !core.DecodeJSON(w, r, &in) {
+		return
+	}
+	if !a.RequireStepUp(w, ss) {
+		return
+	}
+	a.Mu.Lock()
+	res := a.RunLabTimeout([]string{"docker", "app", "source", act, id}, "", 330*time.Second)
+	a.Mu.Unlock()
+	a.Record(w, ss, a.ClientIP(r), "catalog_source_"+act, id, res)
 }

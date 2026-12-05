@@ -1,0 +1,14 @@
+services:
+  app:
+    image: adguard/adguardhome:{tag}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:{port}:3000"
+      - "127.0.0.1:5300:53/tcp"
+      - "127.0.0.1:5300:53/udp"
+    volumes:
+      - work:/opt/adguardhome/work
+      - conf:/opt/adguardhome/conf
+volumes:
+  work:
+  conf:

@@ -22,7 +22,9 @@ export type GetPath =
   | `/api/dbcfg/${string}/slow`
   | "/api/docker"
   | "/api/docker/apps"
+  | `/api/docker/apps/${string}/inspect`
   | `/api/docker/apps/${string}/versions`
+  | "/api/docker/catalog/sources"
   | `/api/docker/compose/${string}/logs`
   | `/api/docker/compose/${string}/ps`
   | `/api/docker/containers/${string}/logs`
@@ -123,6 +125,8 @@ export type PostPath =
   | `/api/dbroot/${string}/passwd`
   | `/api/docker/apps/${string}/install`
   | `/api/docker/apps/${string}/remove`
+  | "/api/docker/catalog/sources"
+  | `/api/docker/catalog/sources/${string}/${string}`
   | `/api/docker/compose/${string}/${string}`
   | `/api/docker/containers/${string}/${string}`
   | "/api/docker/images/prune"

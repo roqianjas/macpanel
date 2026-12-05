@@ -1,0 +1,21 @@
+{
+  "id": "rustfs",
+  "kind": "image",
+  "dir": "rustfs",
+  "min_free_gb": 3,
+  "name": "RustFS",
+  "category": "storage",
+  "ram_mb": 100,
+  "site": "s3",
+  "port": 8804,
+  "tags": [
+    "1.0.7"
+  ],
+  "desc": "Penyimpanan objek kompatibel S3 untuk development: bucket lokal untuk uji upload file tanpa layanan cloud. Pengganti MinIO, yang image resminya sudah dihentikan.",
+  "notes": "Konsol web di alamat situs, API S3 di 127.0.0.1:9000. Kunci akses ada di berkas .env aplikasi (RUSTFS_ACCESS_KEY dan RUSTFS_SECRET_KEY).",
+  "env": [
+    "RUSTFS_ACCESS_KEY=rustfsadmin",
+    "RUSTFS_SECRET_KEY={random}"
+  ],
+  "open_path": "/rustfs/console/index.html"
+}

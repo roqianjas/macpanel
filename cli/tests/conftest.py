@@ -38,3 +38,13 @@ def _isolate_proxy_registry(tmp_path, monkeypatch):
     monkeypatch.setattr(proxysrc, "DIR", tmp_path / "px")
     monkeypatch.setattr(proxysrc, "REG", tmp_path / "px" / "sources.json")
     monkeypatch.setattr(proxysrc, "SECRETS", tmp_path / "px" / "secrets")
+
+
+@pytest.fixture(autouse=True)
+def _isolate_catalog(tmp_path, monkeypatch):
+    """Tes tidak boleh membaca atau menulis sumber katalog Docker milik mesin ini."""
+    from labcli import catalogsrc
+
+    monkeypatch.setattr(catalogsrc, "DIR", tmp_path / "cat")
+    monkeypatch.setattr(catalogsrc, "REG", tmp_path / "cat" / "sources.json")
+    monkeypatch.setattr(catalogsrc, "CLONES", tmp_path / "cat" / "clones")

@@ -9,10 +9,25 @@
   "site": "scopeweaver",
   "port": 8787,
   "min_free_gb": 8,
-  "proxy": {"kind": "pg_setting", "service": "postgres", "app_service": "scopeweaver", "key": "global_proxy"},
+  "proxy": {
+    "kind": "pg_setting",
+    "service": "postgres",
+    "app_service": "scopeweaver",
+    "key": "global_proxy"
+  },
   "patches": [
-    {"file": "docker-compose.yml", "from": "- \"8787:8787\"", "to": "- \"127.0.0.1:8787:8787\"", "why": "upstream membuka port ke semua antarmuka; kebijakan panel menolaknya"},
-    {"file": "Dockerfile", "from": "RUN npm ci\n", "to": "RUN npm ci --maxsockets=2 --fetch-retries=6 --fetch-retry-mintimeout=3000 --fetch-retry-maxtimeout=60000\n", "why": "jaringan sering memutus unduhan npm"}
+    {
+      "file": "docker-compose.yml",
+      "from": "- \"8787:8787\"",
+      "to": "- \"127.0.0.1:8787:8787\"",
+      "why": "upstream membuka port ke semua antarmuka; kebijakan panel menolaknya"
+    },
+    {
+      "file": "Dockerfile",
+      "from": "RUN npm ci\n",
+      "to": "RUN npm ci --maxsockets=2 --fetch-retries=6 --fetch-retry-mintimeout=3000 --fetch-retry-maxtimeout=60000\n",
+      "why": "jaringan sering memutus unduhan npm"
+    }
   ],
   "env": [
     "POSTGRES_USER=scopeweaver",
@@ -25,5 +40,8 @@
     "SCOPEWEAVER_LLM_MODEL=cbai/glm-5.2",
     "# Isi sendiri dengan API key dari dashboard 9Router (jangan kirim lewat chat), lalu: lab docker compose up scopeweaver",
     "OPENAI_API_KEY="
-  ]
+  ],
+  "category": "developer",
+  "ram_mb": 350,
+  "notes": "Agar bisa memakai model, isi API key 9Router di berkas .env aplikasi (OPENAI_API_KEY), lalu jalankan ulang lewat tab Proyek Compose. Jangan kirim kunci lewat chat."
 }

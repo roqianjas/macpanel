@@ -1,0 +1,18 @@
+{
+  "id": "adguard-home",
+  "kind": "image",
+  "dir": "adguard-home",
+  "min_free_gb": 3,
+  "name": "AdGuard Home",
+  "category": "network",
+  "ram_mb": 80,
+  "site": "adguard",
+  "port": 8810,
+  "tags": [
+    "v1.0.1",
+    "v0.107.80"
+  ],
+  "desc": "Pemblokir iklan dan pelacak tingkat DNS dengan dasbor. Di panel ini hanya antarmuka web dan DNS uji di 127.0.0.1:5300; tidak mengganti DNS Mac.",
+  "notes": "Pada langkah pertama wizard, ubah port Admin Web Interface menjadi 3000 (bukan 80), lalu selesaikan wizard. Port DNS 53 sengaja tidak dipublikasikan.",
+  "env": []
+}

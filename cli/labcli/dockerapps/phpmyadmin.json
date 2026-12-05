@@ -1,0 +1,18 @@
+{
+  "id": "phpmyadmin",
+  "kind": "image",
+  "dir": "phpmyadmin",
+  "min_free_gb": 3,
+  "name": "phpMyAdmin",
+  "category": "database",
+  "ram_mb": 60,
+  "site": "pma",
+  "port": 8806,
+  "tags": [
+    "5.2.3",
+    "5.2.2"
+  ],
+  "desc": "Antarmuka web klasik untuk MariaDB dan MySQL: tabel, query, impor dan ekspor.",
+  "notes": "Pilih server MariaDB (3306) atau MySQL 8.4 (3307) di halaman login, lalu masuk dengan akun database Anda.",
+  "env": []
+}

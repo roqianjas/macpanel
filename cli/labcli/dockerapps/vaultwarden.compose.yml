@@ -1,0 +1,13 @@
+services:
+  app:
+    image: vaultwarden/server:{tag}
+    restart: unless-stopped
+    environment:
+      - DOMAIN=${DOMAIN}
+      - SIGNUPS_ALLOWED=${SIGNUPS_ALLOWED}
+    ports:
+      - "127.0.0.1:{port}:80"
+    volumes:
+      - data:/data
+volumes:
+  data:

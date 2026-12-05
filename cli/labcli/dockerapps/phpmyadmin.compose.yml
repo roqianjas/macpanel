@@ -1,0 +1,11 @@
+services:
+  app:
+    image: phpmyadmin:{tag}
+    restart: unless-stopped
+    environment:
+      - PMA_HOSTS=host.docker.internal,host.docker.internal
+      - PMA_PORTS=3306,3307
+      - PMA_VERBOSES=MariaDB (3306),MySQL 8.4 (3307)
+      - UPLOAD_LIMIT=64M
+    ports:
+      - "127.0.0.1:{port}:80"

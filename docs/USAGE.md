@@ -617,7 +617,9 @@ lab db active [mesin] [bin|formula|version]   # versi aktif tiap mesin database
 lab db rehearse <mesin> <versi> [--json]      # latihan pindah versi mayor pada data live: HANYA MEMBACA, dump dihapus setelahnya
 lab docker app list                           # katalog aplikasi Docker dan statusnya (JSON)
 lab docker app versions <id>                  # versi yang bisa dipilih (rilis dan cabang)
-lab docker app install <id> --ref <versi>     # pasang dari daftar versi
+lab docker app inspect <id>                  # tinjau image, port, volume, nama variabel .env sebelum memasang
+lab docker app install <id> --ref <versi> [--accept-unverified]   # pasang; bendera wajib untuk aplikasi dari sumber luar
+lab docker app source list|add <url>|sync <id>|remove <id>   # sumber katalog tambahan dari repo Git
 lab docker app remove <id> [--delete-data --yes]   # hapus; data disimpan kecuali --delete-data
 lab service autostart docker on|off|status   # Docker (Colima) naik sendiri saat login/reboot; tidak menyalakan/mematikan VM
 lab db versions <mesin>                       # versi tersedia dan terpasang (JSON)
@@ -905,14 +907,45 @@ Tab **Image**: tarik image (nama huruf kecil, mis. `nginx:1.27`), hapus image, d
 ## Pemecahan masalah
 ## Aplikasi (katalog)
 
-Tab **Aplikasi** berisi aplikasi Docker siap pasang yang dikelola panel. Tiap aplikasi didefinisikan satu berkas manifest, sehingga menambah aplikasi baru cukup menambah manifest.
+Tab **Aplikasi** adalah katalog aplikasi Docker siap pasang, mirip toko aplikasi di panel hosting. Cari berdasarkan nama atau fungsi, saring per kategori (pemantauan, database, developer, produktivitas, jaringan, penyimpanan), atau lihat hanya yang sudah terpasang. Tiap kartu menampilkan estimasi RAM dari manifest (perkiraan, bukan ukuran nyata) supaya Anda tahu sebelum memasang; di Mac dengan RAM terbatas, tidak semua aplikasi sebaiknya berjalan bersamaan.
 
-- **Pasang**: pilih versi (daftar rilis dibaca dari GitHub, bawaan rilis terbaru; cabang `main` ditandai belum diuji), lalu panel mengambil kode, memasang tambalan keamanan (port diikat ke `127.0.0.1`), membuat `.env` dengan kata sandi database acak, membangun dan menyalakan container, dan membuat situs `https://<nama>.lab` yang hanya terbuka lewat tailnet. Pertama kali bisa 10 sampai 20 menit dan sekitar 3 GB. Bila jaringan memutus unduhan, panel mengulang otomatis dan lapisan yang sudah jadi tersimpan.
-- **Hapus**: container dan situs dihapus, tetapi **data, `.env`, volume, dan image disimpan** supaya bisa dipasang lagi dengan cepat dan database lama tetap terbaca. Centang **Hapus juga semua data** (wajib mengetik ulang id aplikasi) untuk menghapus volume, image, dan folder secara permanen.
+**Tidak ada yang berjalan sebelum Anda menekan Pasang.** Katalog hanya daftar; memasang adalah tindakan terpisah.
+
+### Isi katalog bawaan (dikurasi)
+
+| Kategori | Aplikasi |
+|---|---|
+| Pemantauan | Uptime Kuma |
+| Database | pgAdmin, phpMyAdmin, Redis Insight |
+| Developer | Gitea, Mailpit |
+| Penyimpanan | RustFS (S3 lokal) |
+| Produktivitas | Vaultwarden, n8n |
+| Jaringan | AdGuard Home |
+
+Semua memakai image jadi, port hanya di `127.0.0.1`, dan situs `https://<nama>.lab` yang hanya terbuka lewat tailnet. Kata sandi dan kunci dibuat acak saat pemasangan dan ditulis ke `.env` aplikasi (mode 600). Catatan khusus tiap aplikasi (login pertama, port tambahan) tampil di dialog Pasang dan di kartu setelah berjalan.
+
+Yang sengaja **tidak** ada: aplikasi yang butuh akses socket Docker (mis. Portainer, Dozzle) karena setara akses root; kebijakan keamanan panel menolak mount `docker.sock`. Daftar dan log container sudah ada di tab Container. MinIO juga tidak ada karena image resminya sudah dihentikan pembuatnya; RustFS dipakai sebagai penggantinya.
+
+### Pasang dan hapus
+
+- **Pasang**: pilih versi dari daftar tertutup di manifest (versi dipin, bukan `latest`), lalu panel menyiapkan compose, `.env`, mengunduh image, menyalakan container, membuat situs nginx, dan menguji bahwa aplikasinya menjawab. Bila jaringan memutus unduhan, panel mengulang otomatis. Aplikasi berbasis kode sumber (mis. ScopeWeaver) mengambil rilis dari GitHub dan membangunnya; itu bisa 10 sampai 20 menit dan sekitar 3 GB.
+- **Hapus**: container dan situs dihapus, tetapi **data, `.env`, dan volume disimpan** supaya bisa dipasang lagi dengan cepat. Centang **Hapus juga semua data** (wajib mengetik ulang id aplikasi) untuk menghapus volume, image, dan folder secara permanen.
 - Kunci API (misalnya kunci 9Router) diisi sendiri di berkas `.env` aplikasi, tidak lewat panel dan tidak lewat chat. Setelah diisi, jalankan ulang dari tab Proyek Compose.
 - Hanya pasang aplikasi keamanan seperti ScopeWeaver untuk menguji sistem milik sendiri atau yang Anda punya izin tertulis.
 
-Dari terminal: `lab docker app list|versions|install|remove`.
+### Sumber katalog tambahan
+
+Anda bisa menambah repo Git berisi aplikasi lain (kartu **Sumber katalog tambahan** di bawah daftar). Tiap aplikasi adalah dua berkas: `<id>.json` (nama, deskripsi, kategori, port, daftar tag, variabel `.env`) dan `<id>.compose.yml` (memakai `{tag}` dan `{port}`). Karena isinya dari pihak lain, aturannya ketat:
+
+- Alamat wajib `https`, tanpa nama pengguna atau password, bukan IP mentah.
+- Hanya jenis **image** (tanpa kode untuk dibangun dan tanpa tambalan). Aplikasi bawaan tidak bisa ditimpa.
+- Folder dan situs dipaksa sama dengan id, port 1024 sampai 65535, nama variabel dibatasi, ukuran berkas dibatasi. Entri yang melanggar ditolak dan ditampilkan alasannya.
+- Aplikasinya ditandai **belum diverifikasi**. Sebelum memasang, dialog menampilkan image, port, volume, dan nama variabel `.env`, dan Anda harus mencentang persetujuan. Kebijakan keamanan panel tetap diperiksa saat memasang (port hanya `127.0.0.1`, tanpa privileged, tanpa `docker.sock`).
+- Menghapus sumber tidak menyentuh aplikasi yang sudah terpasang darinya.
+
+Percayai hanya repo yang Anda kenal atau sudah Anda baca isinya. Image yang dipanggil manifest tetap berasal dari registry publik.
+
+Dari terminal: `lab docker app list|versions|inspect|install|remove|source`.
 
 ## Tabel dan tombol
 

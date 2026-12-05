@@ -1,0 +1,17 @@
+{
+  "id": "redisinsight",
+  "kind": "image",
+  "dir": "redisinsight",
+  "min_free_gb": 3,
+  "name": "Redis Insight",
+  "category": "database",
+  "ram_mb": 300,
+  "site": "redisinsight",
+  "port": 8807,
+  "tags": [
+    "3.10.2"
+  ],
+  "desc": "Penjelajah visual untuk Redis: lihat key, jalankan perintah, pantau memori.",
+  "notes": "Tambah database: host host.docker.internal, port 6379, password sesuai konfigurasi Redis Anda.",
+  "env": []
+}

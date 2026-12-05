@@ -112,10 +112,11 @@ func payload(kinds map[string]map[string]bool, val string, preferStr bool) strin
 
 // validVals: nilai wajar per kunci supaya permintaan dasar lolos validasi dan mencapai lab; satu kunci lalu diganti nilai buruk.
 var routeVals = map[string]map[string]string{
-	"/api/installer":      {"kind": `"laravel"`, "runtime": `"node"`},
-	"/api/backups/extras": {"kind": `"db"`},
-	"/api/redis/get":      {"db": `0`},
-	"/api/redis/del":      {"db": `0`},
+	"/api/installer":                               {"kind": `"laravel"`, "runtime": `"node"`},
+	"/api/docker/catalog/sources":                  {"url": `"https://github.com/user/katalog"`},
+	"/api/backups/extras":                          {"kind": `"db"`},
+	"/api/redis/get":                               {"db": `0`},
+	"/api/redis/del":                               {"db": `0`},
 	"/api/db/{engine}/{name}/dbusers/{user}/privs": {"privs": `"ro"`},
 	"/api/docker/images/remove":                    {"confirm": `"nginx:1.27"`},
 	"/api/dbroot/{engine}/passwd":                  {"confirm": `"mysql"`},
@@ -378,6 +379,8 @@ func TestFuzzPostRoutesRejectHostileInput(t *testing.T) {
 						return "install"
 					case strings.Contains(rt.Path, "/ext/"):
 						return "enable"
+					case strings.HasPrefix(rt.Path, "/api/docker/catalog"):
+						return "sync"
 					case strings.HasPrefix(rt.Path, "/api/docker/compose"):
 						return "up"
 					case strings.HasPrefix(rt.Path, "/api/docker/containers"):

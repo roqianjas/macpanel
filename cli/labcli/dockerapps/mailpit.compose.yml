@@ -1,0 +1,13 @@
+services:
+  app:
+    image: axllent/mailpit:{tag}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:{port}:8025"
+      - "127.0.0.1:1025:1025"
+    volumes:
+      - data:/data
+    environment:
+      - MP_DATABASE=/data/mailpit.db
+volumes:
+  data:

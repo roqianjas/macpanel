@@ -1,0 +1,21 @@
+{
+  "id": "n8n",
+  "kind": "image",
+  "dir": "n8n",
+  "min_free_gb": 3,
+  "name": "n8n",
+  "category": "productivity",
+  "ram_mb": 400,
+  "site": "n8n",
+  "port": 8809,
+  "tags": [
+    "1.114.4",
+    "1.114.3"
+  ],
+  "wait_tries": 90,
+  "desc": "Otomasi alur kerja visual (mirip Zapier): hubungkan API, webhook, database, dan email tanpa menulis banyak kode.",
+  "notes": "Buat akun pemilik di halaman awal. Kunci enkripsi kredensial ada di .env (N8N_ENCRYPTION_KEY); simpan, karena tanpanya kredensial tersimpan tidak bisa dipulihkan dari backup.",
+  "env": [
+    "N8N_ENCRYPTION_KEY={random}"
+  ]
+}
