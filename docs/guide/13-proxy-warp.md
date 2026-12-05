@@ -91,3 +91,17 @@ lab egress install-tool tor | custom    # pasang tor atau gost lewat Homebrew
 - Firefox dan aplikasi yang punya pengaturan proxy sendiri tidak mengikuti proxy sistem; arahkan manual ke alamat proxy di kartu.
 - Proxy sistem hanya berlaku untuk lalu lintas yang menghormati pengaturan macOS. Aplikasi yang membuka koneksi langsung tidak ikut.
 - Penghematan data dan kecepatan WARP bergantung pada jaringan Anda; panel tidak mengukurnya.
+
+## DNS terenkripsi
+
+Menyembunyikan IP belum cukup bila DNS masih bocor. DNS biasa (port 53) tidak terenkripsi, dan sebagian operator jaringan **mencegatnya lalu mengalihkannya ke resolver mereka sendiri**, bahkan saat komputer bertanya ke `1.1.1.1`. Akibatnya situs pemeriksa masih menampilkan resolver ISP, walau IP web sudah lewat WARP. Mode `proxy` WARP menyelesaikan nama situs lewat resolver sistem, jadi nama itu ikut dicegat.
+
+Kartu **DNS terenkripsi** (paling bawah di tab Proxy) memasang rantai lokal: resolver macOS, lalu dnsmasq, lalu `dnscrypt-proxy` yang berbicara DNS-over-HTTPS ke penyedia pilihan (Cloudflare, Quad9, atau Google). DoH tidak bisa dibelokkan seperti DNS biasa.
+
+- **Menyalakan:** pilih penyedia, ketik password login Mac di panel, tekan **Nyalakan**. Password dipakai sekali untuk satu langkah `sudo` (memulai ulang dnsmasq) dan tidak disimpan. Panel memasang `dnscrypt-proxy` lewat Homebrew bila belum ada.
+- **Aman dari salah pasang:** DNS sistem baru diganti setelah rantai terbukti menjawab dan nama `*.lab` tetap terjawab. Bila ada tahap yang gagal, semua diurungkan dan DNS sistem tidak disentuh.
+- **Penjaga dan cadangan:** dnsmasq mencoba DoH lebih dulu dan hanya jatuh ke DNS biasa penyedia yang sama bila DoH tidak menjawab (mis. setelah reboot, sebelum login, saat agen DoH belum berjalan), supaya internet dan Tailscale tidak putus. Bila seluruh rantai mati, DNS sistem dikembalikan otomatis ke nilai semula dalam hitungan detik. Selama jalur cadangan dipakai, DNS tidak terenkripsi dan kartu menampilkan "Menyala, tidak menjawab".
+- **Mematikan:** satu tombol, tanpa password. DNS tiap layanan jaringan dikembalikan persis seperti semula (termasuk "otomatis").
+- **Uji pencegatan:** membandingkan resolver yang terlihat situs luar lewat DNS biasa dan lewat DoH. Berbeda berarti DNS Anda dicegat. Bila salah satu jalur tidak menjawab, hasilnya "belum bisa disimpulkan", bukan tebakan.
+
+Batas yang perlu diketahui: operator tetap bisa melihat bahwa Anda memakai DNS terenkripsi, hanya namanya yang tidak terbaca; penyedia DoH yang Anda pilih bisa melihat nama yang dicari; dan dnsmasq yang sudah ada kini juga meneruskan nama non-`.lab` ke DoH bagi perangkat yang memakainya sebagai DNS lewat tailnet. Situs uji bisa menampilkan resolver lama beberapa saat karena cache. Dari terminal: `lab doh status`, `lab doh on`, `lab doh off`, `lab doh test`.

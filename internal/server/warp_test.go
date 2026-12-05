@@ -317,3 +317,117 @@ func TestEgressInstallToolOnlyTorAndCustom(t *testing.T) {
 		t.Fatalf("tor: %s", o.Calls())
 	}
 }
+
+// ---------------------------------------------------------------- DNS terenkripsi (lab doh)
+
+func TestDohProvidersMatchLab(t *testing.T) {
+	if !reflect.DeepEqual(warp.DohProviders, []string{"cloudflare", "quad9", "google"}) {
+		t.Fatalf("DohProviders berubah tanpa disengaja: %v", warp.DohProviders)
+	}
+}
+
+func TestDohStatusPassesThrough(t *testing.T) {
+	o := testenv.NewWarpEnv(t)
+	c, b := o.GetJSON("/api/doh")
+	if c != 200 || !strings.Contains(b, `"providers":["cloudflare","quad9","google"]`) || !strings.Contains(o.Calls(), "CALL:[doh][status]") {
+		t.Fatalf("%d %s", c, b)
+	}
+}
+
+func TestDohOnNeedsStepUpValidPasswordAndKnownProvider(t *testing.T) {
+	resetSudoLimiter()
+	o := testenv.NewWarpEnv(t)
+	before := o.Calls()
+	if c, _ := o.Post("/api/doh/on", `{"password":"Sandi-Rahasia-123","provider":"cloudflare"}`); c == 200 || o.Calls() != before {
+		t.Fatalf("tanpa step-up harus ditolak: %d", c)
+	}
+	o.Stepup()
+	for _, p := range []string{"", "Cloudflare", "evil.example", "cloudflare;id", "../x", "--password-stdin", " cloudflare", "1.1.1.1"} {
+		body, _ := json.Marshal(map[string]string{"password": "Sandi-Rahasia-123", "provider": p})
+		if c, _ := o.Post("/api/doh/on", string(body)); c != 400 {
+			t.Errorf("penyedia %q harus 400, dapat %d", p, c)
+		}
+	}
+	if c, _ := o.Post("/api/doh/on", `{"password":"","provider":"cloudflare"}`); c != 400 {
+		t.Errorf("password kosong harus 400, dapat %d", c)
+	}
+	if o.Calls() != before {
+		t.Fatalf("masukan tak sah tidak boleh sampai ke lab: %s", o.Calls())
+	}
+}
+
+func TestDohOnSendsPasswordOnlyViaStdinAndMasksIt(t *testing.T) {
+	resetSudoLimiter()
+	o := testenv.NewWarpEnv(t)
+	o.Stepup()
+	c, b := o.Post("/api/doh/on", `{"password":"Sandi-Rahasia-123","provider":"quad9"}`)
+	if c != 200 {
+		t.Fatalf("%d %s", c, b)
+	}
+	if !strings.Contains(o.Calls(), "CALL:[doh][on][--provider][quad9][--password-stdin]") {
+		t.Fatalf("argumen salah: %s", o.Calls())
+	}
+	if strings.Contains(strings.SplitN(o.Calls(), " STDIN=", 2)[0], "Sandi-Rahasia-123") {
+		t.Fatal("password tidak boleh ada di argumen proses")
+	}
+	if strings.Contains(b, "Sandi-Rahasia-123") || !strings.Contains(b, "[disembunyikan]") {
+		t.Fatalf("password harus disamarkan dari jawaban: %s", b)
+	}
+}
+
+func TestDohOnWrongPasswordIsRejectedAndSharesTheLockout(t *testing.T) {
+	resetSudoLimiter()
+	o := testenv.NewWarpEnv(t)
+	o.Stepup()
+	for i := 0; i < 3; i++ {
+		if c, _ := o.Post("/api/doh/on", `{"password":"salah","provider":"cloudflare"}`); c != 403 {
+			t.Fatalf("percobaan %d: harus 403, dapat %d", i+1, c)
+		}
+	}
+	for i := 0; i < 2; i++ {
+		if c, _ := o.Post("/api/warp/install", `{"password":"salah"}`); c != 403 {
+			t.Fatalf("warp percobaan %d: harus 403, dapat %d", i+1, c)
+		}
+	}
+	n := strings.Count(o.Calls(), "--password-stdin")
+	if c, _ := o.Post("/api/doh/on", `{"password":"Sandi-Benar","provider":"cloudflare"}`); c != 429 {
+		t.Fatalf("setelah 5 salah gabungan harus 429, dapat %d", c)
+	}
+	if strings.Count(o.Calls(), "--password-stdin") != n {
+		t.Fatal("saat dikunci, password tidak boleh diteruskan ke sudo")
+	}
+	resetSudoLimiter()
+}
+
+func TestDohOffNeedsStepUpButNoPassword(t *testing.T) {
+	o := testenv.NewWarpEnv(t)
+	before := o.Calls()
+	if c, _ := o.Post("/api/doh/off", `{}`); c == 200 || o.Calls() != before {
+		t.Fatalf("tanpa step-up harus ditolak: %d", c)
+	}
+	o.Stepup()
+	if c, b := o.Post("/api/doh/off", `{}`); c != 200 {
+		t.Fatalf("%d %s", c, b)
+	}
+	if !strings.Contains(o.Calls(), "CALL:[doh][off]") || strings.Contains(o.Calls(), "--password-stdin") {
+		t.Fatalf("mematikan tidak boleh meminta password: %s", o.Calls())
+	}
+}
+
+func TestDohTestValidatesProviderAndPassesThrough(t *testing.T) {
+	o := testenv.NewWarpEnv(t)
+	before := o.Calls()
+	for _, p := range []string{"evil", "cloudflare;id", "--x", "CLOUDFLARE"} {
+		body, _ := json.Marshal(map[string]string{"provider": p})
+		if c, _ := o.Post("/api/doh/test", string(body)); c != 400 {
+			t.Errorf("penyedia %q harus 400, dapat %d", p, c)
+		}
+	}
+	if o.Calls() != before {
+		t.Fatalf("penyedia tak sah tidak boleh sampai ke lab: %s", o.Calls())
+	}
+	c, b := o.Post("/api/doh/test", `{"provider":"google"}`)
+	if c != 200 || !strings.Contains(b, `"intercepted":true`) || !strings.Contains(o.Calls(), "CALL:[doh][test][--provider][google]") {
+		t.Fatalf("%d %s | %s", c, b, o.Calls())
+	}
+}

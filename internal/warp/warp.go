@@ -99,7 +99,13 @@ func sudoAction(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.S
 	if !core.DecodeJSON(w, r, &in) {
 		return
 	}
-	if !core.ValidPassword(in.Password) {
+	runSudo(a, w, r, ss, "warp_"+act, []string{"warp", act, "--password-stdin"}, in.Password, timeout)
+	in.Password = "" // tidak disimpan di struct permintaan setelah dipakai
+}
+
+// runSudo: bagian bersama semua aksi yang butuh password sudo (WARP, DNS terenkripsi): validasi password, step-up, pembatas, stdin.
+func runSudo(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Session, audit string, args []string, password string, timeout time.Duration) {
+	if !core.ValidPassword(password) {
 		core.WriteError(w, 400, "password tidak valid")
 		return
 	}
@@ -108,21 +114,20 @@ func sudoAction(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.S
 	}
 	now := a.Now()
 	if core.SudoPass.Locked(ss.User, now) {
-		a.Store.Audit(ss.User, "warp_"+act, "diblokir sementara: terlalu banyak password salah", a.ClientIP(r), now)
+		a.Store.Audit(ss.User, audit, "diblokir sementara: terlalu banyak password salah", a.ClientIP(r), now)
 		core.WriteError(w, 429, "terlalu banyak password salah; coba lagi dalam 10 menit")
 		return
 	}
-	res := a.RunLabTimeout([]string{"warp", act, "--password-stdin"}, in.Password+"\n", timeout)
-	res.Out = strings.ReplaceAll(res.Out, in.Password, "[disembunyikan]")
-	in.Password = ""
+	res := a.RunLabTimeout(args, password+"\n", timeout)
+	res.Out = strings.ReplaceAll(res.Out, password, "[disembunyikan]")
 	if res.Code == core.ExitBadPassword {
 		core.SudoPass.Fail(ss.User, now)
-		a.Store.Audit(ss.User, "warp_"+act, "password salah", a.ClientIP(r), now)
+		a.Store.Audit(ss.User, audit, "password salah", a.ClientIP(r), now)
 		core.WriteError(w, 403, "password salah")
 		return
 	}
 	core.SudoPass.Reset(ss.User)
-	a.Record(w, ss, a.ClientIP(r), "warp_"+act, "-", res)
+	a.Record(w, ss, a.ClientIP(r), audit, "-", res)
 }
 
 // Install memasang WARP (unduh resmi, installer, daftar, mode proxy). Tidak menyambung.

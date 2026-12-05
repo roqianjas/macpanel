@@ -1338,6 +1338,54 @@
         "x-token": true
       }
     },
+    "/api/doh": {
+      "get": {
+        "operationId": "get_api_doh",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
+    "/api/doh/off": {
+      "post": {
+        "operationId": "post_api_doh_off",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
+    "/api/doh/on": {
+      "post": {
+        "operationId": "post_api_doh_on",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
+    "/api/doh/test": {
+      "post": {
+        "operationId": "post_api_doh_test",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
     "/api/egress": {
       "get": {
         "operationId": "get_api_egress",

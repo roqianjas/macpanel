@@ -56,6 +56,8 @@ from labcli.public import public
 from labcli.redis import redis_cmd
 from labcli.regproxy import proxy_cmd
 from labcli.runtime import runtime
+from labcli.securedns import PROVIDERS as DOH_PROVIDERS
+from labcli.securedns import doh_cmd
 from labcli.services import app, service
 from labcli.site import site
 from labcli.sysinfo import sysx
@@ -323,6 +325,16 @@ def reg_dev(top):
         wi = wp.add_parser(nm, help=hp)
         wi.add_argument("--password-stdin", dest="password_stdin", action="store_true", help="baca password sudo dari baris pertama stdin (dipakai panel; jangan lewat argumen)")
         wi.add_argument("--dry-run", dest="dry_run", action="store_true", help="tampilkan rencana tanpa mengubah apa pun")
+    dh = top.add_parser("doh", help="DNS terenkripsi (DoH): menembus pencegatan DNS port 53 oleh operator jaringan").add_subparsers(dest="act", required=True)
+    dh.add_parser("status", help="rantai DNS terenkripsi dan DNS tiap layanan jaringan")
+    dh.add_parser("test", help="bandingkan resolver yang terlihat situs luar: DNS biasa vs DoH (berbeda = dicegat)").add_argument("--provider", choices=sorted(DOH_PROVIDERS), default=None)
+    dh.add_parser("guard", help="dipanggil LaunchAgent: kembalikan DNS sistem bila rantai tidak menjawab")
+    don = dh.add_parser("on", help="pasang dan nyalakan; butuh sudo satu kali (mulai ulang dnsmasq)")
+    don.add_argument("--provider", choices=sorted(DOH_PROVIDERS), default="cloudflare")
+    doff = dh.add_parser("off", help="kembalikan DNS sistem ke semula (tanpa sudo); dengan --password-stdin terusan dnsmasq ikut dihapus")
+    for q in (don, doff):
+        q.add_argument("--password-stdin", dest="password_stdin", action="store_true", help="baca password sudo dari baris pertama stdin (dipakai panel; jangan lewat argumen)")
+    don.add_argument("--dry-run", dest="dry_run", action="store_true", help="tampilkan rencana tanpa mengubah apa pun")
     px = top.add_parser("egress", help="sumber proxy keluar: WARP, Tor, VPS sendiri (SSH), proxy kustom; pilih yang aktif").add_subparsers(dest="pact", required=True)
     px.add_parser("status", help="semua sumber dan mana yang aktif")
     pxa = px.add_parser("add", help="daftarkan sumber (belum dijalankan)")
@@ -524,6 +536,7 @@ HANDLERS = {
     "clean": clean_cmd,
     "tailscale": tailscale_cmd,
     "warp": warp_cmd,
+    "doh": doh_cmd,
     "proxy": proxy_cmd,
     "mem": mem_cmd,
     "uninstall": uninstall_cmd,

@@ -61,6 +61,9 @@ const fakeWarp = `case "$1 $2" in
 "warp ip") printf '{"direct":{"ip":"109.123.*.*","colo":"SIN","warp":"off","error":""},"proxy":{"ip":"104.28.*.*","colo":"SIN","warp":"on","error":""},"hidden":true,"at":1700000000}';;
 "firewall install") if [ "$line" = "salah" ]; then echo "lab: password sudo salah" >&2; exit 3; fi; echo "OK terpasang";;
 "warp install"|"warp uninstall") if [ "$line" = "salah" ]; then echo "lab: password sudo salah" >&2; exit 3; fi; echo "OK $2, pw=$line";;
+"doh status") printf '{"installed":true,"enabled":false,"provider":"","providers":["cloudflare","quad9","google"],"agent":false,"guard":false,"snippet":false,"upstream_ok":false,"system_ok":false,"services":[{"name":"Wi-Fi","dns":[],"ours":false}]}';;
+"doh test") printf '{"provider":"cloudflare","plain":"182.0.*.*","doh":"104.22.*.*","system":"","intercepted":true,"system_uses_doh":false}';;
+"doh on"|"doh off") if [ "$line" = "salah" ]; then echo "lab: password sudo salah" >&2; exit 3; fi; echo "OK $2, pw=$line";;
 "warp connect") echo "OK: WARP tersambung";;
 "warp disconnect") echo "OK: WARP diputus";;
 "warp mode") echo "OK: mode";;
