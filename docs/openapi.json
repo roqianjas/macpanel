@@ -1714,6 +1714,18 @@
         "x-token": true
       }
     },
+    "/api/laravel": {
+      "get": {
+        "operationId": "get_api_laravel",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
     "/api/me": {
       "get": {
         "operationId": "get_api_me",

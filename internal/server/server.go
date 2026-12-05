@@ -261,6 +261,7 @@ func Routes() []core.Route {
 		{Method: "POST", Path: "/api/runtime/{tool}/{version}/install", Level: core.Full, H: phpruntime.RuntimeInstall},
 		{Method: "POST", Path: "/api/runtime/{tool}/{version}/use", Level: core.Full, H: phpruntime.RuntimeUse},
 		{Method: "POST", Path: "/api/runtime/{tool}/{version}/remove", Level: core.Full, H: phpruntime.RuntimeRemove},
+		{Method: "GET", Path: "/api/laravel", Level: core.Full, H: tasks.Laravel},
 		{Method: "GET", Path: "/api/tasks/{kind}", Level: core.Full, H: tasks.TasksList},
 		{Method: "POST", Path: "/api/tasks/{kind}", Level: core.Full, H: tasks.TaskAdd},
 		{Method: "POST", Path: "/api/tasks/{kind}/{name}/restart", Level: core.Full, H: tasks.TaskRestart},

@@ -3,6 +3,7 @@ import { Plus, RotateCw, Trash2 } from "lucide-react";
 import { errText, get, post } from "../api";
 import { FilterTabs, ListSearch, Pager, useListView } from "../features/list/ListTools";
 import AddTask, { TypeIcon } from "../features/tasks/AddTask";
+import LaravelHints from "../features/tasks/LaravelHints";
 import { describe } from "../features/tasks/schedule";
 import { Alert, Card, Chip, ConfirmDialog, Modal, PageHead, State, Tabs, statusTone, useLoad } from "../ui";
 import { useT } from "../i18n";
@@ -54,6 +55,7 @@ export default function Tasks({ sub = "" }: { sub?: string }) {
           </button>
         }
       />
+      <LaravelHints onChanged={reload} />
       <Tabs
         label={t("dev.task.kinds")}
         value={kind}

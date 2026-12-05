@@ -709,3 +709,10 @@ textarea.mono { width: 100%; }
 .job-out { margin: 0; max-height: 50vh; overflow: auto; background: var(--bg); padding: var(--s3); border-radius: var(--r-s); font: var(--t-xs)/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .job-table th[scope=row] { min-width: 220px; }
 @media (max-width: 760px) { .job-table th[scope=row] { min-width: 0; } .job-table .col-low { display: none; } }
+
+/* Saran Laravel */
+.lv-why { display: block; font-weight: 400; margin: var(--s2) 0; max-width: 56ch; }
+.lv-table td, .lv-table th[scope=row] { vertical-align: top; }
+.lv-table td .btn { margin-top: var(--s1); }
+.lv-table th[scope=row] { min-width: 150px; }
+@media (max-width: 760px) { .lv-table { min-width: 0; } }

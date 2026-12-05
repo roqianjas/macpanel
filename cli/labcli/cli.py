@@ -48,6 +48,7 @@ from labcli.ext import ext_act, ext_list
 from labcli.firewall import firewall_cmd
 from labcli.ini import ini_get, ini_set
 from labcli.install import app_install, site_clone
+from labcli.laravel import run as laravel_run
 from labcli.nginx import nginx
 from labcli.php import php
 from labcli.phpdefault import php_default
@@ -132,6 +133,11 @@ def reg_db(top):
     p.add_argument("--engine", choices=ENGINES, required=True)
     p.add_argument("--password-stdin", action="store_true")
     p.set_defaults(f=cmd_root_passwd)
+
+
+def reg_laravel(top):
+    s = top.add_parser("laravel", help="proyek Laravel: deteksi dan saran cron scheduler / worker queue (hanya membaca)").add_subparsers(dest="act", required=True)
+    s.add_parser("detect", help="daftar proyek Laravel di nginx beserta saran (JSON)")
 
 
 def reg_worker(top):
@@ -478,6 +484,7 @@ def build_parser():
     top = ap.add_subparsers(dest="mod", required=True)
     reg_db(top)
     reg_worker(top)
+    reg_laravel(top)
     reg_sys(top)
     reg_dev(top)
     reg_docker(top)
@@ -523,6 +530,7 @@ HANDLERS = {
     "db": lambda a: a.f(a),
     "worker": lambda a: run("worker", a),
     "job": lambda a: run("job", a),
+    "laravel": laravel_run,
     "site": site,
     "php": lambda a: php_default(a) if a.act in ("default", "which", "status", "shims") else php(a),
     "runtime": runtime,

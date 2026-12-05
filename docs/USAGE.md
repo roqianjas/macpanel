@@ -697,6 +697,21 @@ Dua batas yang sengaja ditolak, bukan diterjemahkan diam-diam, karena launchd be
 
 Zona waktu mengikuti Mac mini. Daftar `lab job list` memisahkan jadwal dan perintah dengan tab.
 
+**Saran untuk proyek Laravel**
+
+```
+lab laravel detect      # JSON: proyek Laravel di nginx dan saran scheduler/worker (hanya membaca)
+```
+
+Di menu **Worker dan cron**, kartu **Proyek Laravel** memakai hasil perintah ini. Proyek dikenali dari situs nginx yang `root`-nya folder `public/` di bawah `~/MacPanel/wwwroot` dan punya `artisan`. Saran dibuat dari isi proyek, bukan tebakan:
+
+| Bagian | Disarankan bila | Tidak perlu bila |
+|---|---|---|
+| Scheduler (cron `php artisan schedule:run` tiap menit) | Kode punya tugas terjadwal (`$schedule->command(...)` di `app/Console/Kernel.php` atau `Schedule::command(...)` di `routes/console.php`; baris yang dikomentari tidak dihitung) dan belum ada cron job-nya | Tidak ada tugas terjadwal |
+| Worker queue (`php artisan queue:work`, atau `horizon` bila `laravel/horizon` terpasang) | `QUEUE_CONNECTION` bukan `sync`/`null` **dan** ada kode yang mengirim job (`ShouldQueue`, `dispatch`) | `QUEUE_CONNECTION=sync` (job jalan langsung di request), atau tidak ada kode yang mengirim job |
+
+Bila kode mengirim job tetapi `.env` tidak punya `QUEUE_CONNECTION`, statusnya **Periksa**. Dari `.env` hanya nilai `QUEUE_CONNECTION` yang dibaca. Tombol **Buat scheduler** / **Buat worker** membuka dialog yang menampilkan nama, folder, perintah, dan jadwal sebelum dibuat (memakai `lab job add` / `lab worker add` yang sama); **Tetap buat** tersedia juga untuk yang tidak disarankan. Tidak ada yang dibuat otomatis.
+
 ## Aplikasi dan Docker
 
 ```

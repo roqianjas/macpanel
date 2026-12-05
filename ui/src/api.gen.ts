@@ -39,6 +39,7 @@ export type GetPath =
   | "/api/jobs"
   | "/api/jobs/active"
   | `/api/jobs/${string}`
+  | "/api/laravel"
   | "/api/me"
   | "/api/me/2fa"
   | "/api/me/devices"

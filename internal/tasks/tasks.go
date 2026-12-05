@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/roqianjas/macpanel/internal/core"
 	"github.com/roqianjas/macpanel/internal/store"
@@ -337,4 +338,9 @@ func TaskLogs(a *core.App, w http.ResponseWriter, r *http.Request, _ *store.Sess
 		return
 	}
 	core.WriteJSON(w, 200, map[string]any{"name": n, "log": res.Out})
+}
+
+// Laravel: proyek Laravel di nginx beserta saran cron scheduler / worker queue (hanya membaca; pembuatan lewat POST /api/tasks/{kind}).
+func Laravel(a *core.App, w http.ResponseWriter, _ *http.Request, _ *store.Session) {
+	core.LabJSON(a, w, []string{"laravel", "detect"}, 30*time.Second, "gagal mendeteksi proyek Laravel")
 }
