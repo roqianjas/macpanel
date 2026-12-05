@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Table wrapper no longer capped at 100% width (the negative side margins were ignored, so every table ended short of the card edge on the right). Docker install dialog: version list rows keep their top and bottom padding inside the bordered box.
+
 - Table row hover highlight now has horizontal padding on the first and last cell (all tables), so text and buttons no longer touch the edge of the highlight.
 
 - Docker app list is now a table (name and description, status, category, RAM estimate, actions) with search, one-row category tabs that scroll sideways, and pagination (8 per page), same pattern as the Websites list; on phones each row stacks. The Docker page now opens on the Apps tab instead of Containers.

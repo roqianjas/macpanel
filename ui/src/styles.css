@@ -189,7 +189,7 @@ select { padding-right: 8px; }
 .kv dt { color: var(--muted); font-size: var(--t-s); font-weight: 600; }
 .sysinfo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
 .sysinfo dt { color: var(--muted); font-size: var(--t-xs); font-weight: 600; } .sysinfo dd { font-size: var(--t-m); font-weight: 700; overflow-wrap: anywhere; }
-.tbl-wrap { overflow-x: auto; max-width: 100%; position: relative; margin: 0 calc(var(--s4) * -1); padding: 0 var(--s4); }
+.tbl-wrap { overflow-x: auto; max-width: none; position: relative; margin: 0 calc(var(--s4) * -1); padding: 0 var(--s4); }
 .tbl { width: 100%; border-collapse: collapse; font-size: var(--t-s); }
 .tbl th { text-align: left; font-size: var(--t-xs); font-weight: 700; color: var(--muted); padding: 10px var(--s3) 10px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .tbl td { padding: 12px var(--s3) 12px 0; border-bottom: 1px solid var(--line-soft); vertical-align: middle; }
@@ -693,3 +693,7 @@ textarea.mono { width: 100%; }
 .tbl th:last-child, .tbl td:last-child { padding-right: var(--s3); }
 .tbl tbody tr:hover { border-radius: var(--r2, 8px); }
 @media (max-width: 760px) { .tbl.app-table { margin-inline: 0; width: 100%; } .app-table tbody th:first-child, .app-table tbody td:first-child, .app-table tbody td:last-child { padding-inline: 0; } }
+
+/* Daftar versi ada di dalam kotak ber-border: baris pertama/terakhir tetap perlu padding (aturan .list-row:first/last-child menghapusnya untuk daftar tanpa kotak) */
+.ver-list .ver-row, .ver-list .ver-row:first-child, .ver-list .ver-row:last-child { padding: var(--s3) 0; }
+.ver-list { padding-block: var(--s1); }
