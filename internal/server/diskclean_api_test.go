@@ -220,3 +220,107 @@ func TestCleanPreviewDetectedNeedsNoAck(t *testing.T) {
 		t.Fatalf("pratinjau tidak boleh menghapus: %q", o.Calls())
 	}
 }
+
+func TestCleanDockerBuildAllNeedsTypedAndConfirmCareful(t *testing.T) {
+	o := testenv.NewOpsEnv(t, testenv.FakeSys)
+	for _, b := range []string{`{"ids":["docker-build-all"]}`, `{"ids":["docker-build-all"],"typed":"docker"}`, `{"ids":["docker-build-all","go-build"],"typed":"docker-build-all"}`} {
+		if code, _ := o.As(o.Cookie, o.Csrf, "POST", "/api/clean/run", b); code != 400 {
+			t.Errorf("harus 400: %s -> %d", b, code)
+		}
+	}
+	if strings.Contains(o.Calls(), "[clean][run]") {
+		t.Fatalf("tidak boleh ada panggilan: %q", o.Calls())
+	}
+	o.Stepup()
+	if code, body := o.As(o.Cookie, o.Csrf, "POST", "/api/clean/run", `{"ids":["docker-build-all"],"typed":"docker-build-all"}`); code != 202 {
+		t.Fatalf("valid: %d %s", code, body)
+	}
+	if !waitCall(t, o, "[clean][run][docker-build-all][--confirm-careful][--apply]") {
+		t.Fatalf("argumen salah: %q", o.Calls())
+	}
+}
+
+func TestCleanHistoryAndWhitelistReadEndpoints(t *testing.T) {
+	o := testenv.NewOpsEnv(t, testenv.FakeSys)
+	code, body := o.As(o.Cookie, o.Csrf, "GET", "/api/clean/history", "")
+	if code != 200 || !strings.Contains(body, `"total_freed":3000`) || !strings.Contains(body, `"entries"`) {
+		t.Fatalf("history: %d %s", code, body)
+	}
+	code, body = o.As(o.Cookie, o.Csrf, "GET", "/api/clean/whitelist", "")
+	if code != 200 || !strings.Contains(body, `"ids":["go-build"]`) {
+		t.Fatalf("whitelist: %d %s", code, body)
+	}
+	if !strings.Contains(o.Calls(), "[clean][history]") || !strings.Contains(o.Calls(), "[clean][whitelist][list]") {
+		t.Fatalf("argumen: %q", o.Calls())
+	}
+}
+
+func TestCleanProtectAddNeedsNoStepupRemoveDoes(t *testing.T) {
+	o := testenv.NewOpsEnv(t, testenv.FakeSys)
+	if code, body := o.As(o.Cookie, o.Csrf, "POST", "/api/clean/whitelist", `{"id":"go-build","protect":true}`); code != 200 {
+		t.Fatalf("tambah perlindungan: %d %s", code, body)
+	}
+	if !strings.Contains(o.Calls(), "[clean][whitelist][add][go-build]") {
+		t.Fatalf("argumen tambah: %q", o.Calls())
+	}
+	if code, _ := o.As(o.Cookie, o.Csrf, "POST", "/api/clean/whitelist", `{"id":"go-build","protect":false}`); code != 403 {
+		t.Fatalf("cabut tanpa step-up harus 403, dapat %d", code)
+	}
+	if strings.Contains(o.Calls(), "[whitelist][remove]") {
+		t.Fatalf("tidak boleh ada panggilan cabut: %q", o.Calls())
+	}
+	o.Stepup()
+	if code, body := o.As(o.Cookie, o.Csrf, "POST", "/api/clean/whitelist", `{"id":"go-build","protect":false}`); code != 200 {
+		t.Fatalf("cabut dengan step-up: %d %s", code, body)
+	}
+	if !strings.Contains(o.Calls(), "[clean][whitelist][remove][go-build]") {
+		t.Fatalf("argumen cabut: %q", o.Calls())
+	}
+	au := o.Do("GET", "/api/audit", "", o.Cookie, "", nil).Body.String()
+	if !strings.Contains(au, "clean_protect") || !strings.Contains(au, "clean_unprotect") {
+		t.Fatalf("audit harus mencatat kedua aksi: %.300s", au)
+	}
+}
+
+func TestCleanProtectRejectsBadIDs(t *testing.T) {
+	o := testenv.NewOpsEnv(t, testenv.FakeSys)
+	o.Stepup()
+	for _, id := range []string{"", "../etc", "a b", "-x", "a/b", "x;rm", strings.Repeat("a", 200)} {
+		for _, p := range []string{"true", "false"} {
+			b := `{"id":` + testenv.JsonStr(id) + `,"protect":` + p + `}`
+			if code, _ := o.As(o.Cookie, o.Csrf, "POST", "/api/clean/whitelist", b); code != 400 {
+				t.Errorf("harus 400: %s -> %d", b, code)
+			}
+		}
+	}
+	if strings.Contains(o.Calls(), "[whitelist][") {
+		t.Fatalf("id tidak sah tidak boleh sampai ke lab: %q", o.Calls())
+	}
+}
+
+func TestCleanProtectNeedsAdminAndAuth(t *testing.T) {
+	o := testenv.NewOpsEnv(t, testenv.FakeSys)
+	if code, _ := o.As("", "", "POST", "/api/clean/whitelist", `{"id":"go-build","protect":true}`); code != 401 {
+		t.Fatalf("tanpa login harus 401, dapat %d", code)
+	}
+	if code, _ := o.As("", "", "GET", "/api/clean/history", ""); code != 401 {
+		t.Fatalf("history tanpa login harus 401, dapat %d", code)
+	}
+	if code, _ := o.As("", "", "GET", "/api/clean/whitelist", ""); code != 401 {
+		t.Fatalf("whitelist tanpa login harus 401, dapat %d", code)
+	}
+}
+
+func TestCleanProtectBlockedForViewer(t *testing.T) {
+	o := testenv.NewOpsEnv(t, testenv.FakeSys)
+	o.App.Store.DB.Exec("UPDATE users SET role='viewer'")
+	o.Stepup()
+	for _, b := range []string{`{"id":"go-build","protect":true}`, `{"id":"go-build","protect":false}`} {
+		if code, _ := o.As(o.Cookie, o.Csrf, "POST", "/api/clean/whitelist", b); code != 403 {
+			t.Errorf("viewer %s -> %d, harus 403", b, code)
+		}
+	}
+	if strings.Contains(o.Calls(), "[whitelist][add]") || strings.Contains(o.Calls(), "[whitelist][remove]") {
+		t.Fatalf("viewer memicu lab: %q", o.Calls())
+	}
+}

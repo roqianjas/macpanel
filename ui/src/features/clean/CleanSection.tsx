@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Eraser, Eye, HardDrive, Lock, ScanSearch, ShieldCheck, Trash2, TriangleAlert } from "lucide-react";
 import { errText, get, post } from "../../api";
 import { cleanCost, cleanLabel, cleanWhy } from "../../serverText";
@@ -6,8 +6,10 @@ import { fmtBytes } from "../../lib";
 import { useT } from "../../i18n";
 import { trackJob } from "../../jobs";
 import { Alert, Card, ConfirmDialog, State, useLoad } from "../../ui";
+import { CleanHistory } from "./CleanHistory";
 import { DetectedSection } from "./DetectedSection";
-import { ageLabel, estimate, group, isBusy, isStale, parseRun, runSummary, scanAge, sizeLabel, type RunResult, type Scan, type ScanRow } from "./model";
+import { ProtectButton } from "./ProtectButton";
+import { ageLabel, estimate, group, isBusy, isStale, parseRun, runSummary, scanAge, sizeLabel, skipList, tierBytes, type RunResult, type Scan, type ScanRow } from "./model";
 
 // Ikon: ScanSearch = analisis, ShieldCheck = aman, TriangleAlert = perlu persetujuan, Eye = hanya ditampilkan, Trash2 = hapus, Eraser = bersihkan pilihan.
 
@@ -28,6 +30,10 @@ export default function CleanSection() {
   const [note, setNote] = useState<{ tone: "ok" | "warn" | "bad"; text: string } | null>(null);
   const [review, setReview] = useState<Review | null>(null);
   const [careful, setCareful] = useState<ScanRow | null>(null);
+  const wlq = useLoad(() => get<{ ids: string[] }>("/api/clean/whitelist"));
+  const wl = useMemo(() => new Set(Array.isArray(wlq.data?.ids) ? wlq.data.ids : []), [wlq.data]);
+  const wlBad = !!scan?.whitelist_error || !!wlq.error;
+  const [hk, setHk] = useState(0);
   const g = group(scan);
   const now = Math.floor(Date.now() / 1000);
 
@@ -48,7 +54,19 @@ export default function CleanSection() {
       });
   };
 
+  const setProtect = async (id: string, on: boolean) => {
+    setErr("");
+    try {
+      await post("/api/clean/whitelist", { id, protect: on });
+      if (on) setPicked((p) => new Set([...p].filter((x) => x !== id)));
+      wlq.reload();
+    } catch (e) {
+      setErr(t("system.cl.wlFail", { err: errText(e) }));
+    }
+  };
+
   const afterRun = (output: string) => {
+    setHk((k) => k + 1);
     setNote(runSummary(parseRun(output)));
     rescan();
   };
@@ -74,7 +92,7 @@ export default function CleanSection() {
     }
   };
 
-  const busyIds = new Set((scan?.rows ?? []).filter(isBusy).map((r) => r.id));
+  const busyIds = new Set([...(scan?.rows ?? []).filter(isBusy).map((r) => r.id), ...wl]);
   const eff = new Set([...picked].filter((id) => !busyIds.has(id)));
   const est = estimate(scan, eff);
 
@@ -99,11 +117,12 @@ export default function CleanSection() {
             <>
               <ul className="list">
                 <li className="list-row"><span>{t("system.cl.free")}</span><span className="mono">{fmtBytes(scan.disk_free)}</span></li>
-                <li className="list-row"><span>{t("system.cl.safeTotal")}</span><span className="mono">{fmtBytes(scan.safe_bytes)}</span></li>
-                <li className="list-row"><span>{t("system.cl.carefulTotal")}</span><span className="mono">{fmtBytes(scan.careful_bytes)}</span></li>
+                <li className="list-row"><span>{t("system.cl.safeTotal")}</span><span className="mono">{fmtBytes(tierBytes(scan, "safe", wl))}</span></li>
+                <li className="list-row"><span>{t("system.cl.carefulTotal")}</span><span className="mono">{fmtBytes(tierBytes(scan, "careful", wl))}</span></li>
               </ul>
               <p className="small muted">{t("system.cl.analyzed", { age: scanAge(scan.at, now) })}</p>
               {isStale(scan.at, now) && <Alert tone="warn">{t("system.cl.stale")}</Alert>}
+              {wlBad && <Alert tone="bad">{t("system.cl.wlError")}</Alert>}
             </>
           )}
           {err && <Alert>{err}</Alert>}
@@ -128,9 +147,9 @@ export default function CleanSection() {
                 <>
                   <ul className="cgrid">
                     {filled.map((r) => (
-                      <li key={r.id} className="crow">
-                        <label className={`clean-pick ${isBusy(r) ? "is-locked" : ""}`}>
-                          <input type="checkbox" checked={picked.has(r.id) && !isBusy(r)} disabled={isBusy(r)} onChange={() => toggle(r.id)} aria-label={t("system.cl.pick", { label: cleanLabel(r) })} />
+                      <li key={r.id} className="crow crow-act">
+                        <label className={`clean-pick ${isBusy(r) || wl.has(r.id) ? "is-locked" : ""}`}>
+                          <input type="checkbox" checked={picked.has(r.id) && !isBusy(r) && !wl.has(r.id)} disabled={isBusy(r) || wl.has(r.id)} onChange={() => toggle(r.id)} aria-label={t("system.cl.pick", { label: cleanLabel(r) })} />
                           <span>
                             <span className="clean-name">{cleanLabel(r)}</span>
                             <span className="small muted block">{cleanWhy(r)} {cleanCost(r)}</span>
@@ -139,9 +158,11 @@ export default function CleanSection() {
                                 <Lock aria-hidden="true" size={12} /> {t("system.cl.busy", { procs: (r.busy ?? []).join(", ") })}
                               </span>
                             )}
+                            {wl.has(r.id) && <span className="small block muted">{t("system.cl.protNote")}</span>}
                           </span>
                         </label>
                         <span className="mono csize">{sizeLabel(r)}</span>
+                        <ProtectButton label={cleanLabel(r)} on={wl.has(r.id)} onToggle={() => setProtect(r.id, !wl.has(r.id))} />
                       </li>
                     ))}
                   </ul>
@@ -158,17 +179,17 @@ export default function CleanSection() {
             <div className="sticky-bar">
               <span className="small" aria-live="polite">{eff.size === 0 ? t("system.cl.noneSel") : t("system.cl.sel", { n: eff.size, size: fmtBytes(est) })}</span>
               <span className="row-end">
-                <button className="btn" onClick={() => setPicked(new Set(g.safe.filter((r) => r.bytes > 0 && !isBusy(r)).map((r) => r.id)))} disabled={busy}>
+                <button className="btn" onClick={() => setPicked(new Set(g.safe.filter((r) => r.bytes > 0 && !isBusy(r) && !wl.has(r.id)).map((r) => r.id)))} disabled={busy}>
                   {t("system.cl.selAll")}
                 </button>
-                <button className="btn btn-primary" onClick={openReview} disabled={busy || eff.size === 0}>
+                <button className="btn btn-primary" onClick={openReview} disabled={busy || wlBad || eff.size === 0}>
                   <Eraser aria-hidden="true" size={16} /> {t("system.cl.review")}
                 </button>
               </span>
             </div>
           </Card>
 
-          <DetectedSection rows={g.detected} onDone={afterRun} />
+          <DetectedSection rows={g.detected} onDone={afterRun} wl={wl} wlBad={wlBad} onProtect={setProtect} />
 
           <Card
             title={
@@ -191,9 +212,12 @@ export default function CleanSection() {
                         <p className="small muted">{r.items ? `${ageLabel(r.age_days)} · ${it.length ? `${it.slice(0, 3).join(", ")}${it.length > 3 ? ` ${t("system.cl.more", { n: it.length - 3 })}` : ""}` : t("system.cl.emptyWord")}` : `${cleanWhy(r)} ${cleanCost(r)}`}</p>
                       </div>
                       <span className="mono csize">{sizeLabel(r)}</span>
-                      <button className="btn btn-danger" onClick={() => setCareful(r)} disabled={busy}>
-                        <Trash2 aria-hidden="true" size={16} /> {t("system.cl.del")}
-                      </button>
+                      <span className="row">
+                        <ProtectButton label={r.items ? shortId(r.id) : cleanLabel(r)} on={wl.has(r.id)} onToggle={() => setProtect(r.id, !wl.has(r.id))} />
+                        <button className="btn btn-danger" onClick={() => setCareful(r)} disabled={busy || wlBad || wl.has(r.id)}>
+                          <Trash2 aria-hidden="true" size={16} /> {t("system.cl.del")}
+                        </button>
+                      </span>
                     </li>
                   );
                 })}
@@ -223,6 +247,8 @@ export default function CleanSection() {
             </ul>
             <p className="small muted">{t("system.cl.fda")}</p>
           </Card>
+
+          <CleanHistory key={hk} />
         </>
       )}
 
@@ -239,7 +265,7 @@ export default function CleanSection() {
                 {review.preview.items.map((i) => <li key={i.id}>{cleanLabel(i)}: {fmtBytes(i.bytes)}</li>)}
               </ul>
               {review.preview.skipped.length > 0 && (
-                <Alert tone="warn">{t("system.cl.skipped", { list: review.preview.skipped.map((s) => `${s.id} (${s.reason})`).join("; ") })}</Alert>
+                <Alert tone="warn">{t("system.cl.skipped", { list: skipList(review.preview.skipped) })}</Alert>
               )}
               <p className="small muted">{t("system.cl.reauth")}</p>
             </div>

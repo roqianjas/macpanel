@@ -1,5 +1,6 @@
 import os
 import time
+from pathlib import Path
 
 import pytest
 from labcli import clean
@@ -447,3 +448,220 @@ def test_brew_busy_and_nothing_to_clean_and_failure(env, monkeypatch):
     assert clean.entry_size(_entry(cat, "homebrew-old")) == (0, True), "tidak ada yang dibersihkan: 0 byte, tetap lengkap"
     monkeypatch.setattr(clean, "sh", lambda cmd, **kw: _Cp("", "brew rusak", 1))
     assert clean.entry_size(_entry(cat, "homebrew-old")) == (0, False), "gagal mengukur: ditandai tidak pasti, bukan 0 yang dipercaya"
+
+
+# ---------------------------------------------------------------- daftar perlindungan (whitelist)
+
+
+def _wl(tmp_path, body):
+    p = tmp_path / "wl.json"
+    p.write_text(body)
+    return p
+
+
+def test_whitelist_missing_is_empty_and_valid_roundtrip(tmp_path):
+    assert clean.load_whitelist(tmp_path / "tidak-ada.json") == []
+    p = tmp_path / "wl.json"
+    clean.save_whitelist(["b", "a", "a"], p)
+    assert clean.load_whitelist(p) == ["a", "b"]
+    assert oct(p.stat().st_mode & 0o777) == "0o600"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "{rusak",
+        "[]",
+        "null",
+        '"teks"',
+        '{"ids": "go-build"}',
+        '{"ids": [1]}',
+        '{"ids": ["../etc"]}',
+        '{"ids": ["a/b"]}',
+        '{"ids": ["-x"]}',
+        '{"ids": ["a b"]}',
+        '{"ids": ["x"]}'.replace('"x"', '"' + "a" * 91 + '"'),
+        '{"ids": [' + ",".join(f'"id{i}"' for i in range(201)) + "]}",
+    ],
+)
+def test_whitelist_corrupt_or_invalid_fails_closed(tmp_path, body):
+    with pytest.raises(clean.CleanError, match="daftar perlindungan"):
+        clean.load_whitelist(_wl(tmp_path, body))
+
+
+def test_whitelist_unreadable_fails_closed(tmp_path):
+    p = _wl(tmp_path, '{"ids": []}')
+    os.chmod(p, 0)
+    try:
+        if os.access(p, os.R_OK):
+            pytest.skip("berjalan sebagai root: izin tidak ditegakkan")
+        with pytest.raises(clean.CleanError, match="tidak terbaca"):
+            clean.load_whitelist(p)
+    finally:
+        os.chmod(p, 0o600)
+
+
+def test_run_skips_whitelisted_in_preview_and_apply_and_still_cleans_others(env, tmp_path):
+    h, r, cat = env
+    wl = tmp_path / "wl.json"
+    clean.save_whitelist(["go-build"], wl)
+    for apply in (False, True):
+        res = clean.run(["go-build", "homebrew-cache"], apply, False, cat, wl_path=wl, history_path=tmp_path / "hi.jsonl")
+        assert [x["id"] for x in res["skipped"]] == ["go-build"] and "dilindungi" in res["skipped"][0]["reason"]
+        assert [x["id"] for x in res["items"]] == ["homebrew-cache"]
+    assert (h / "Library/Caches/go-build/a").exists(), "yang dilindungi tidak boleh tersentuh"
+    assert not (h / "Library/Caches/Homebrew/b").exists(), "yang tidak dilindungi tetap dibersihkan"
+
+
+def test_run_with_corrupt_whitelist_stops_before_touching_anything(env, tmp_path):
+    h, r, cat = env
+    wl = _wl(tmp_path, "{rusak")
+    with pytest.raises(clean.CleanError, match="dihentikan"):
+        clean.run(["go-build", "homebrew-cache"], True, False, cat, wl_path=wl, history_path=tmp_path / "hi.jsonl")
+    assert (h / "Library/Caches/go-build/a").exists() and (h / "Library/Caches/Homebrew/b").exists()
+    assert not (tmp_path / "hi.jsonl").exists()
+
+
+def test_whitelist_add_remove_rules(env, tmp_path):
+    h, r, cat = env
+    wl = tmp_path / "wl.json"
+    assert clean.whitelist_add("go-build", cat, wl) == ["go-build"]
+    assert clean.whitelist_add("go-build", cat, wl) == ["go-build"], "ganda tidak menambah"
+    assert clean.whitelist_add("lc:com.acme.tool", cat, wl) == ["go-build", "lc:com.acme.tool"]
+    for bad, msg in (("wwwroot", "hanya ditampilkan"), ("tidak-ada", "tidak ada di katalog"), ("../etc", "tidak sah"), ("", "tidak sah"), ("a/b", "tidak sah"), ("lc:../x", "tidak sah")):
+        with pytest.raises(clean.CleanError, match=msg):
+            clean.whitelist_add(bad, cat, wl)
+    assert clean.whitelist_remove("go-build", wl) == ["lc:com.acme.tool"]
+    with pytest.raises(clean.CleanError, match="tidak ada di daftar"):
+        clean.whitelist_remove("go-build", wl)
+
+
+def test_whitelist_add_limit(env, tmp_path):
+    h, r, cat = env
+    wl = tmp_path / "wl.json"
+    clean.save_whitelist([f"lc:app{i}" for i in range(clean.WL_MAX)], wl)
+    with pytest.raises(clean.CleanError, match="penuh"):
+        clean.whitelist_add("go-build", cat, wl)
+
+
+def test_scan_marks_protected_and_excludes_them_from_totals(env, monkeypatch, tmp_path):
+    h, r, cat = env
+    wl = tmp_path / "w.json"
+    clean.save_whitelist(["go-build"], wl)
+    monkeypatch.setattr(clean, "WHITELIST_FILE", wl)
+    d = clean.scan(cat)
+    row = {x["id"]: x for x in d["rows"]}
+    assert row["go-build"]["protected"] is True and row["homebrew-cache"]["protected"] is False
+    assert d["whitelist_error"] == ""
+    safe_all = sum(x["bytes"] for x in d["rows"] if x["tier"] == "safe")
+    assert d["safe_bytes"] == safe_all - row["go-build"]["bytes"] and row["go-build"]["bytes"] > 0
+
+
+def test_scan_with_corrupt_whitelist_reports_error_and_does_not_crash(env, monkeypatch, tmp_path):
+    h, r, cat = env
+    monkeypatch.setattr(clean, "WHITELIST_FILE", _wl(tmp_path, "{rusak"))
+    d = clean.scan(cat)
+    assert "daftar perlindungan" in d["whitelist_error"] and all(x["protected"] is False for x in d["rows"])
+
+
+# ---------------------------------------------------------------- riwayat
+
+
+def test_history_records_only_real_runs_with_bytes_and_skips(env, tmp_path):
+    h, r, cat = env
+    hp = tmp_path / "hi.jsonl"
+    clean.run(["go-build"], False, False, cat, wl_path=tmp_path / "x.json", history_path=hp)
+    assert not hp.exists(), "pratinjau tidak dicatat"
+    res = clean.run(["go-build", "bk:migrasi-x-bot", "tidak-ada"], True, False, cat, wl_path=tmp_path / "x.json", history_path=hp)
+    hist = clean.load_history(path=hp)
+    assert hist["runs"] == 1 and hist["total_freed"] == res["bytes"] > 0
+    e = hist["entries"][0]
+    assert e["ids"] == ["go-build", "bk:migrasi-x-bot", "tidak-ada"] and [i["id"] for i in e["items"]] == ["go-build"]
+    assert {s["id"] for s in e["skipped"]} == {"bk:migrasi-x-bot", "tidak-ada"}
+    assert oct(hp.stat().st_mode & 0o777) == "0o600"
+    assert str(h) not in hp.read_text(), "riwayat tidak boleh memuat jalur rumah"
+
+
+def test_history_excludes_failed_items_from_freed_total(tmp_path):
+    hp = tmp_path / "hi.jsonl"
+    res = dict(items=[dict(id="a", bytes=100, error=None), dict(id="b", bytes=900, error="gagal")], skipped=[])
+    assert clean.record_history(res, ["a", "b"], now=1000, path=hp)
+    assert clean.load_history(path=hp)["total_freed"] == 100
+
+
+def test_history_rotation_order_limit_and_corrupt_lines(tmp_path):
+    hp = tmp_path / "hi.jsonl"
+    for i in range(clean.HISTORY_KEEP + 30):
+        clean.record_history(dict(items=[dict(id="a", bytes=1, error=None)], skipped=[]), ["a"], now=i, path=hp)
+    h = clean.load_history(path=hp)
+    assert h["runs"] == clean.HISTORY_KEEP and h["entries"][0]["at"] == clean.HISTORY_KEEP + 29, "terbaru dulu, yang lama dibuang"
+    assert len(clean.load_history(3, path=hp)["entries"]) == 3
+    assert len(clean.load_history(10**6, path=hp)["entries"]) == clean.HISTORY_KEEP
+    assert len(clean.load_history(-5, path=hp)["entries"]) == 1
+    with hp.open("a") as f:
+        f.write("{rusak\n[1]\n" + '{"at": "x", "bytes": 1}\n')
+    assert clean.load_history(path=hp)["runs"] == clean.HISTORY_KEEP, "baris rusak/tak sah dilewati"
+    assert clean.load_history(path=tmp_path / "tidak-ada")["runs"] == 0
+
+
+def test_history_write_failure_does_not_fail_the_cleanup(env, tmp_path):
+    h, r, cat = env
+    blocker = tmp_path / "file"
+    blocker.write_text("x")
+    res = clean.run(["go-build"], True, False, cat, wl_path=tmp_path / "x.json", history_path=blocker / "hi.jsonl")
+    assert res["bytes"] > 0 and not (h / "Library/Caches/go-build/a").exists()
+    assert clean.record_history(res, ["go-build"], path=blocker / "hi.jsonl") is False
+
+
+# ---------------------------------------------------------------- pengaman penghapusan
+
+
+def test_forbidden_roots(tmp_path, monkeypatch):
+    monkeypatch.setattr(clean, "HOME", tmp_path / "a" / "b" / "home")
+    (tmp_path / "a" / "b" / "home").mkdir(parents=True)
+    assert clean._forbidden_root(Path("/")) and clean._forbidden_root(Path("/Users")) and clean._forbidden_root(Path("/Users/x"))
+    assert clean._forbidden_root(tmp_path / "a" / "b" / "home")
+    assert not clean._forbidden_root(tmp_path / "a" / "b" / "home" / "Library" / "Caches" / "go-build")
+
+
+def test_entry_pointing_at_home_or_root_is_refused_before_anything_is_touched(env, monkeypatch):
+    h, r, cat = env
+    monkeypatch.setattr(clean, "HOME", h)
+    (h / "keep.txt").write_text("penting")
+    monkeypatch.setattr(clean, "entry_size", lambda e: pytest.fail("ukuran tidak boleh dihitung untuk jalur terlarang"))
+    for kind in ("dirs", "tree", "logs"):
+        for bad in (h, Path("/")):
+            e = clean.E("zz", "ZZ", "safe", [bad], "x", "", [])
+            e["kind"] = kind
+            for apply in (False, True):  # pratinjau pun ditolak
+                with pytest.raises(clean.CleanError, match="terlalu dekat ke akar"):
+                    clean.clean_entry(e, apply)
+    assert (h / "keep.txt").read_text() == "penting"
+
+
+def test_safe_child_checks(env, tmp_path):
+    h, r, cat = env
+    d = h / "Library/Caches/go-build"
+    assert clean._safe_child(d, d / "a")
+    other = tmp_path / "lain"
+    other.mkdir()
+    (other / "x").write_text("x")
+    assert not clean._safe_child(d, other / "x")
+    link = d / "tautan"
+    link.symlink_to(other)
+    assert clean._safe_child(d, link), "symlink anak dihapus sebagai tautan"
+    clean.clean_entry(clean.E("zz", "ZZ", "safe", [d], "x", "", []), True)
+    assert (other / "x").exists() and not link.exists() and not (d / "a").exists()
+
+
+def test_child_outside_entry_dir_is_skipped_not_deleted(env, tmp_path, monkeypatch):
+    h, r, cat = env
+    d = h / "Library/Caches/go-build"
+    other = tmp_path / "lain"
+    other.mkdir()
+    (other / "x").write_text("jangan hapus")
+    real = Path.iterdir
+    monkeypatch.setattr(Path, "iterdir", lambda self: iter([other / "x"]) if self == d else real(self))
+    size, err = clean.clean_entry(clean.E("zz", "ZZ", "safe", [d], "x", "", []), True)
+    assert (other / "x").read_text() == "jangan hapus"
+    assert err and "bukan langsung di bawah folder entri" in err

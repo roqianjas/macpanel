@@ -22,6 +22,11 @@ from labcli import cleandetect
 from labcli.core import HOME, ROOT, die, sh
 
 SCAN_FILE = HOME / ".config/macminiops/clean-scan.json"
+WHITELIST_FILE = HOME / ".config/macminiops/clean-whitelist.json"
+HISTORY_FILE = HOME / ".config/macminiops/clean-history.jsonl"
+HISTORY_KEEP = 200
+WL_MAX = 200
+WL_ID = re.compile(r"^(?:bk:|cx:|lc:|xc:)?[A-Za-z0-9][A-Za-z0-9._-]{0,89}$")
 LOG_DIR = HOME / "Library/Logs"
 LOG_AGE_DAYS = 14
 CAREFUL_BK = re.compile(r"^(migrasi-[A-Za-z0-9._-]{1,80}|unduh-mac|pre-macpanel-[0-9-]{1,30})$")
@@ -29,7 +34,15 @@ MAX_ITEMS = 8
 
 
 class CleanError(Exception):
-    pass
+    """Galat pembersihan. `code`/`args` (opsional) stabil untuk diterjemahkan UI; teks Indonesia tetap jadi cadangan dan untuk CLI."""
+
+    def __init__(self, msg, code="", **args):
+        super().__init__(msg)
+        self.code, self.args_ = code, args
+
+
+def skip(id_, reason, code, **args):
+    return dict(id=id_, reason=reason, code=code, args=args)
 
 
 def db_data_dirs(var="/opt/homebrew/var"):
@@ -332,6 +345,11 @@ def scan(cat=None, out=None):
     detect = cat is None
     cat = cat or catalog()
     rows = []
+    wl_err = ""
+    try:
+        wl = set(load_whitelist())
+    except CleanError as x:
+        wl, wl_err = set(), str(x)
     for e in cat:
         size, ok = entry_size(e)
         row = dict(id=e["id"], label=e["label"], tier=e["tier"], bytes=size, complete=ok, why=e["why"], cost=e["cost"], paths=[p.replace(str(HOME), "~") for p in e["paths"]])
@@ -344,12 +362,14 @@ def scan(cat=None, out=None):
     if detect:
         covered = cleandetect.covered(p for e in cat for p in e["paths"])
         rows.extend(cleandetect.scan_rows(HOME, covered, lambda p: du_bytes(p, timeout=60)))
+    for r in rows:
+        r["protected"] = r["id"] in wl
     rows.sort(key=lambda r: ({"safe": 0, "careful": 1, "show": 2, "detected": 3}[r["tier"]], -r["bytes"]))
-    safe = sum(r["bytes"] for r in rows if r["tier"] == "safe")
-    careful = sum(r["bytes"] for r in rows if r["tier"] == "careful")
-    detected = sum(r["bytes"] for r in rows if r["tier"] == "detected" and r["cls"] != "terkunci")
+    safe = sum(r["bytes"] for r in rows if r["tier"] == "safe" and not r["protected"])
+    careful = sum(r["bytes"] for r in rows if r["tier"] == "careful" and not r["protected"])
+    detected = sum(r["bytes"] for r in rows if r["tier"] == "detected" and r["cls"] != "terkunci" and not r["protected"])
     free = shutil.disk_usage("/System/Volumes/Data" if os.path.exists("/System/Volumes/Data") else "/").free
-    return dict(at=int(time.time()), rows=rows, safe_bytes=safe, careful_bytes=careful, detected_bytes=detected, disk_free=free)
+    return dict(at=int(time.time()), rows=rows, safe_bytes=safe, careful_bytes=careful, detected_bytes=detected, disk_free=free, whitelist_error=wl_err)
 
 
 def save_scan(data, path=None):
@@ -368,7 +388,125 @@ def load_scan(path=None):
         return None
 
 
+# ------------------------------------------------------------------ daftar perlindungan (whitelist)
+
+
+def load_whitelist(path=None):
+    """Id entri yang tidak boleh disentuh pembersihan. GAGAL-TERTUTUP: berkas ada tetapi tidak terbaca, rusak, atau tidak sah
+    membuat pembersihan berhenti, bukan berjalan tanpa perlindungan. Berkas tidak ada = daftar kosong."""
+    p = Path(path or WHITELIST_FILE)
+    try:
+        raw = p.read_text()
+    except FileNotFoundError:
+        return []
+    except OSError as x:
+        raise CleanError(f"daftar perlindungan tidak terbaca ({x.strerror or x}); pembersihan dihentikan") from None
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        raise CleanError(f"daftar perlindungan rusak ({p.name}); pembersihan dihentikan. Perbaiki atau hapus berkas itu") from None
+    ids = data.get("ids") if isinstance(data, dict) else None
+    if not isinstance(ids, list) or len(ids) > WL_MAX or any(not isinstance(i, str) or not WL_ID.match(i) or ".." in i for i in ids):
+        raise CleanError(f"daftar perlindungan tidak sah ({p.name}); pembersihan dihentikan. Perbaiki atau hapus berkas itu")
+    return sorted(set(ids))
+
+
+def save_whitelist(ids, path=None):
+    p = Path(path or WHITELIST_FILE)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(dict(ids=sorted(set(ids)))))
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, p)
+
+
+def whitelist_add(id_, cat=None, path=None):
+    """Lindungi satu entri. Id harus entri katalog yang bisa dihapus, atau cache terdeteksi (lc:/xc:) yang bentuknya sah."""
+    if not WL_ID.match(id_ or "") or ".." in id_:
+        raise CleanError("id tidak sah")
+    by = {e["id"]: e for e in (cat or catalog())}
+    if id_ in by:
+        if by[id_]["tier"] == "show":
+            raise CleanError("entri ini hanya ditampilkan dan memang tidak pernah dihapus; tidak perlu dilindungi")
+    elif not re.match(r"^(lc|xc):", id_):
+        raise CleanError("id tidak ada di katalog")
+    ids = load_whitelist(path)
+    if id_ not in ids:
+        if len(ids) >= WL_MAX:
+            raise CleanError(f"daftar perlindungan penuh (maksimal {WL_MAX})")
+        ids.append(id_)
+        save_whitelist(ids, path)
+    return sorted(ids)
+
+
+def whitelist_remove(id_, path=None):
+    ids = load_whitelist(path)
+    if id_ not in ids:
+        raise CleanError("id tidak ada di daftar perlindungan")
+    ids.remove(id_)
+    save_whitelist(ids, path)
+    return sorted(ids)
+
+
+# ------------------------------------------------------------------ riwayat pembersihan
+
+
+def record_history(res, ids, now=None, path=None):
+    """Catat satu eksekusi nyata (bukan pratinjau). Hanya id, byte, dan galat; tidak ada jalur. Gagal menulis tidak menggagalkan pembersihan."""
+    p = Path(path or HISTORY_FILE)
+    entry = dict(
+        at=int(now if now is not None else time.time()),
+        ids=list(ids),
+        bytes=sum(i["bytes"] for i in res["items"] if not i.get("error")),
+        items=[dict(id=i["id"], bytes=i["bytes"], error=(i.get("error") or "")[:160]) for i in res["items"]],
+        skipped=[dict(id=s["id"], reason=s["reason"][:160], code=s.get("code", "")) for s in res["skipped"]],
+    )
+    try:
+        lines = p.read_text().splitlines() if p.exists() else []
+        lines = (lines + [json.dumps(entry)])[-HISTORY_KEEP:]
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_suffix(".tmp")
+        tmp.write_text("\n".join(lines) + "\n")
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, p)
+    except OSError:
+        return False
+    return True
+
+
+def load_history(limit=50, path=None):
+    """Riwayat terbaru dulu + total ruang yang pernah dibebaskan. Baris rusak dilewati, bukan menggagalkan."""
+    limit = max(1, min(int(limit), HISTORY_KEEP))
+    p = Path(path or HISTORY_FILE)
+    rows = []
+    try:
+        for ln in p.read_text().splitlines():
+            try:
+                d = json.loads(ln)
+            except ValueError:
+                continue
+            if isinstance(d, dict) and isinstance(d.get("at"), int) and isinstance(d.get("bytes"), int):
+                rows.append(d)
+    except OSError:
+        pass
+    return dict(runs=len(rows), total_freed=sum(r["bytes"] for r in rows), entries=list(reversed(rows))[:limit])
+
+
 # ------------------------------------------------------------------ hapus
+
+
+def _forbidden_root(d):
+    """Folder entri yang tidak boleh dikosongkan walau katalog salah: akar disk, folder rumah, atau terlalu dangkal."""
+    r = Path(os.path.realpath(d))
+    return r == Path("/") or r == Path(os.path.realpath(HOME)) or len(r.parts) <= 3
+
+
+def _safe_child(d, child):
+    """Dicek ulang tepat sebelum menghapus: anak harus benar-benar langsung di bawah folder entri (setelah symlink diselesaikan).
+    Symlink anak sendiri boleh dihapus (yang terhapus tautannya, bukan targetnya)."""
+    if child.is_symlink():
+        return child.parent.resolve() == d.resolve()
+    return os.path.realpath(child.parent) == os.path.realpath(d) and os.path.dirname(os.path.realpath(child)) == os.path.realpath(d)
 
 
 def _rm_child(child):
@@ -381,17 +519,21 @@ def _rm_child(child):
 def clean_entry(e, apply):
     """Mengembalikan (byte_yang_dihapus_atau_akan_dihapus, galat). Hanya jalur entri; isi direktori, bukan direktori induknya, kecuali tipe tree."""
     if e["tier"] == "show":
-        raise CleanError("entri ini hanya ditampilkan, tidak pernah dihapus")
+        raise CleanError("entri ini hanya ditampilkan, tidak pernah dihapus", "show_only")
     busy = running(e["busy"])
     if busy:
-        raise CleanError(f"proses terkait sedang berjalan: {', '.join(busy)}")
+        raise CleanError(f"proses terkait sedang berjalan: {', '.join(busy)}", "busy", procs=", ".join(busy))
+    if e["kind"] not in ("docker", "docker-all", "brew"):
+        for p in e["paths"]:
+            if _forbidden_root(Path(p)):  # sebelum menyentuh apa pun, termasuk menghitung ukuran dan pratinjau
+                raise CleanError("folder entri terlalu dekat ke akar; ditolak demi keamanan", "too_close")
     size, _ = entry_size(e)
     if not apply:
         return size, None
     errs = []
     if e["kind"] == "docker":
         if not docker_ready():
-            raise CleanError("Docker tidak berjalan; nyalakan dulu dari halaman Docker")
+            raise CleanError("Docker tidak berjalan; nyalakan dulu dari halaman Docker", "docker_down")
         for cmd in (["docker", "image", "prune", "-f"], ["docker", "builder", "prune", "-f", "--filter", "until=168h"]):
             r = sh(cmd)
             if r.returncode:
@@ -399,7 +541,7 @@ def clean_entry(e, apply):
         return size, ("; ".join(errs[:2]) if errs else None)
     if e["kind"] == "docker-all":
         if not docker_ready():
-            raise CleanError("Docker tidak berjalan; nyalakan dulu dari halaman Docker")
+            raise CleanError("Docker tidak berjalan; nyalakan dulu dari halaman Docker", "docker_down")
         r = sh(["docker", "builder", "prune", "-a", "-f"])
         return size, ((r.stderr or r.stdout).strip()[-120:] if r.returncode else None)
     if e["kind"] == "brew":
@@ -414,7 +556,7 @@ def clean_entry(e, apply):
     elif e["kind"] == "tree":
         p = Path(e["paths"][0])
         if p.is_symlink() or not p.is_dir():
-            raise CleanError("bukan folder biasa")
+            raise CleanError("bukan folder biasa", "not_folder")
         shutil.rmtree(p)
     else:
         for p in e["paths"]:
@@ -423,6 +565,9 @@ def clean_entry(e, apply):
                 continue
             for child in d.iterdir():
                 try:
+                    if not _safe_child(d, child):
+                        errs.append(f"{child.name}: dilewati (bukan langsung di bawah folder entri)")
+                        continue
                     _rm_child(child)
                 except OSError as x:
                     errs.append(f"{child.name}: {x.strerror or x}")
@@ -430,45 +575,52 @@ def clean_entry(e, apply):
     return max(size - after, 0), ("; ".join(errs[:3]) if errs else None)
 
 
-def run(ids, apply, confirm_careful, cat=None, confirm_review=False):
+def run(ids, apply, confirm_careful, cat=None, confirm_review=False, wl_path=None, history_path=None):
     cat = cat or catalog()
     by = {e["id"]: e for e in cat}
     apps = comms = None
     items, skipped, total = [], [], 0
     if not ids:
         raise CleanError("sebutkan id entri (lihat: lab clean scan)")
+    wl = set(load_whitelist(wl_path))  # gagal-tertutup: berkas rusak menghentikan pembersihan
     for i in ids:
+        if i in wl:
+            skipped.append(skip(i, "dilindungi daftar perlindungan", "protected"))
+            continue
         e = by.get(i)
         if e is None and re.match(r"^(lc|xc):", i or ""):
             if apps is None:
                 apps, comms = cleandetect.installed_apps(HOME), cleandetect.running_comms()
             e = detected_entry(i, apps=apps, comms=comms)
             if e is None:
-                skipped.append(dict(id=i, reason="folder tidak ada atau bukan subfolder langsung yang sah"))
+                skipped.append(skip(i, "folder tidak ada atau bukan subfolder langsung yang sah", "bad_folder"))
                 continue
             if e["cls"] == "terkunci":
-                skipped.append(dict(id=i, reason=f"terkunci: {e['why']}"))
+                skipped.append(skip(i, f"terkunci: {e['why']}", "locked"))
                 continue
             if e["cls"] == "tinjau" and apply and not confirm_review:
-                skipped.append(dict(id=i, reason="cache yang perlu ditinjau butuh --confirm-review"))
+                skipped.append(skip(i, "cache yang perlu ditinjau butuh --confirm-review", "need_review"))
                 continue
         if e is None:
-            skipped.append(dict(id=i, reason="id tidak ada di katalog"))
+            skipped.append(skip(i, "id tidak ada di katalog", "not_in_catalog"))
             continue
         if e["tier"] == "show":
-            skipped.append(dict(id=i, reason="hanya ditampilkan, tidak pernah dihapus"))
+            skipped.append(skip(i, "hanya ditampilkan, tidak pernah dihapus", "show_only"))
             continue
         if e["tier"] == "careful" and apply and not confirm_careful:
-            skipped.append(dict(id=i, reason="tingkat Hati-hati butuh --confirm-careful"))
+            skipped.append(skip(i, "tingkat Hati-hati butuh --confirm-careful", "need_careful"))
             continue
         try:
             b, err = clean_entry(e, apply)
         except CleanError as x:
-            skipped.append(dict(id=i, reason=str(x)))
+            skipped.append(skip(i, str(x), x.code or "refused", **x.args_))
             continue
         total += b
         items.append(dict(id=i, label=e["label"], tier=e["tier"], bytes=b, error=err))
-    return dict(dry_run=not apply, items=items, skipped=skipped, bytes=total)
+    res = dict(dry_run=not apply, items=items, skipped=skipped, bytes=total)
+    if apply:
+        record_history(res, ids, path=history_path)
+    return res
 
 
 # ------------------------------------------------------------------ memori
@@ -637,6 +789,22 @@ def clean_cmd(a):
         return None
     if a.cact == "last":
         print(json.dumps(load_scan()))
+        return None
+    if a.cact == "history":
+        print(json.dumps(load_history(a.limit)))
+        return None
+    if a.cact == "whitelist":
+        try:
+            if a.wact == "add":
+                ids = whitelist_add(a.id)
+            elif a.wact == "remove":
+                ids = whitelist_remove(a.id)
+            else:
+                ids = load_whitelist()
+        except CleanError as x:
+            print("lab:", x, file=sys.stderr)
+            return 1
+        print(json.dumps(dict(ids=ids)))
         return None
     try:
         res = run(a.ids, a.apply, a.confirm_careful, confirm_review=a.confirm_review)

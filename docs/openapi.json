@@ -428,6 +428,18 @@
         "x-token": true
       }
     },
+    "/api/clean/history": {
+      "get": {
+        "operationId": "get_api_clean_history",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
     "/api/clean/preview": {
       "post": {
         "operationId": "post_api_clean_preview",
@@ -455,6 +467,28 @@
     "/api/clean/scan": {
       "post": {
         "operationId": "post_api_clean_scan",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": false
+      }
+    },
+    "/api/clean/whitelist": {
+      "get": {
+        "operationId": "get_api_clean_whitelist",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      },
+      "post": {
+        "operationId": "post_api_clean_whitelist",
         "responses": {
           "200": {
             "description": "OK"

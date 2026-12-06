@@ -12,6 +12,8 @@ export type GetPath =
   | "/api/backups/ls"
   | "/api/backups/prune-preview"
   | "/api/clean"
+  | "/api/clean/history"
+  | "/api/clean/whitelist"
   | "/api/composer"
   | "/api/db"
   | `/api/db/${string}/versions`
@@ -112,6 +114,7 @@ export type PostPath =
   | "/api/clean/preview"
   | "/api/clean/run"
   | "/api/clean/scan"
+  | "/api/clean/whitelist"
   | `/api/composer/${string}`
   | "/api/db"
   | `/api/db/${string}/upgrade`
@@ -230,6 +233,7 @@ export const TOKEN_BLOCKED: readonly string[] = [
   "POST /api/clean/preview",
   "POST /api/clean/run",
   "POST /api/clean/scan",
+  "POST /api/clean/whitelist",
   "POST /api/db/{engine}/{name}/creds",
   "POST /api/db/{engine}/{name}/dbusers",
   "POST /api/db/{engine}/{name}/dbusers/{user}/passwd",

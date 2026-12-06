@@ -34,10 +34,14 @@ func validIDs(ids []string) (string, bool) {
 	return "", true
 }
 
+// carefulStatic: id katalog tetap (bukan folder bk:/cx:) yang berada di tingkat Hati-hati pada cli/labcli/clean.py.
+// Dijaga tes (TestCarefulStaticMatchesCatalog) agar daftar ini tidak menyimpang dari katalog.
+var carefulStatic = map[string]bool{"docker-build-all": true}
+
 func careful(ids []string) []string {
 	var out []string
 	for _, id := range ids {
-		if strings.HasPrefix(id, "bk:") || strings.HasPrefix(id, "cx:") {
+		if strings.HasPrefix(id, "bk:") || strings.HasPrefix(id, "cx:") || carefulStatic[id] {
 			out = append(out, id)
 		}
 	}
@@ -158,4 +162,45 @@ func Mem(a *core.App, w http.ResponseWriter, _ *http.Request, _ *store.Session) 
 		return
 	}
 	core.WriteJSON(w, 200, raw)
+}
+
+// History: GET /api/clean/history. Riwayat pembersihan nyata (terbaru dulu) dan total ruang yang pernah dibebaskan.
+func History(a *core.App, w http.ResponseWriter, _ *http.Request, _ *store.Session) {
+	raw, ok := pass(w, a.RunLab([]string{"clean", "history"}, ""), "tidak bisa membaca riwayat pembersihan")
+	if !ok {
+		return
+	}
+	core.WriteJSON(w, 200, raw)
+}
+
+// Whitelist: GET /api/clean/whitelist. Id entri yang dilindungi dari pembersihan.
+func Whitelist(a *core.App, w http.ResponseWriter, _ *http.Request, _ *store.Session) {
+	raw, ok := pass(w, a.RunLab([]string{"clean", "whitelist", "list"}, ""), "tidak bisa membaca daftar perlindungan")
+	if !ok {
+		return
+	}
+	core.WriteJSON(w, 200, raw)
+}
+
+// Protect: POST /api/clean/whitelist. Menambah perlindungan tidak butuh step-up (hanya menambah keamanan); mencabutnya butuh.
+func Protect(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Session) {
+	var in struct {
+		ID      string `json:"id"`
+		Protect bool   `json:"protect"`
+	}
+	if !core.DecodeJSON(w, r, &in) || !core.AdminOnly(w, ss) {
+		return
+	}
+	if msg, ok := validIDs([]string{in.ID}); !ok {
+		core.WriteError(w, 400, msg)
+		return
+	}
+	if in.Protect {
+		a.Record(w, ss, a.ClientIP(r), "clean_protect", in.ID, a.Mutate([]string{"clean", "whitelist", "add", in.ID}, ""))
+		return
+	}
+	if !a.RequireStepUp(w, ss) {
+		return
+	}
+	a.Record(w, ss, a.ClientIP(r), "clean_unprotect", in.ID, a.Mutate([]string{"clean", "whitelist", "remove", in.ID}, ""))
 }

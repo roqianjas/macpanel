@@ -462,10 +462,11 @@ textarea.mono { width: 100%; }
 .cgrid { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .crow { display: grid; grid-template-columns: minmax(0, 1fr) 120px; gap: var(--s3); align-items: center; padding: 10px 0; border-top: 1px solid var(--line-soft); }
 .crow:first-child { border-top: 0; }
-.crow-act { grid-template-columns: minmax(0, 1fr) 120px auto; }
+.crow-act { grid-template-columns: minmax(0, 1fr) minmax(96px, 140px) auto; }
+.crow-act .csize { white-space: normal; min-width: 0; overflow-wrap: anywhere; } /* teks seperti "≥ 0 B (sebagian tidak terbaca)" membungkus, bukan tertimpa tombol */
 .csize { text-align: right; white-space: nowrap; }
 .sticky-bar { position: sticky; bottom: 0; display: flex; justify-content: space-between; align-items: center; gap: var(--s3); flex-wrap: wrap; margin-top: var(--s3); padding: var(--s3); background: var(--surface); border: 1px solid var(--line-soft); border-radius: 12px; }
-@media (max-width: 640px) { .crow, .crow-act { grid-template-columns: minmax(0, 1fr) auto; } .crow-act .btn { grid-column: 1 / -1; } }
+@media (max-width: 640px) { .crow, .crow-act { grid-template-columns: minmax(0, 1fr) fit-content(38%); } .crow-act .btn { grid-column: 1 / -1; } }
 
 /* Tab filter daftar */
 .ftabs { display: flex; flex-wrap: nowrap; gap: var(--s1); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; margin-bottom: var(--s3); border-bottom: 1px solid var(--line); }
@@ -866,3 +867,8 @@ textarea.mono { width: 100%; }
 .dep-name { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 .dep-sites { grid-column: 2; display: inline-flex; align-items: flex-start; gap: 6px; min-width: 0; overflow-wrap: anywhere; color: var(--muted); }
 .dep-sites svg { flex: none; margin-top: 2px; }
+.prot { min-height: 36px; min-width: 120px; white-space: nowrap; } /* lebar sama di dua keadaan agar kolom ukuran tidak bergeser */
+.prot[aria-pressed="true"] { border-color: var(--primary); color: var(--on-tint); background: var(--tint); font-weight: 600; } /* pasangan token dengan kontras terjamin di kedua tema */
+.crow-act .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+@media (pointer: coarse) { .prot { min-height: 44px; } }
+@media (max-width: 640px) { .crow-act .prot, .crow-act .row { grid-column: 1 / -1; } .crow-act .row .btn { flex: 1 1 0; } }

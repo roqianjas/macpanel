@@ -822,6 +822,9 @@ Also available in the panel: **System → Space and memory**.
 - `lab clean last`: shows the most recent analysis result.
 - The catalog also has **All Docker build cache** (Careful tier; can free several GB, the next build is slower) and **Old Homebrew package versions** (same as `brew cleanup`). Both are measured before deletion; Docker must be running.
 - `lab clean run <id> [<id> ...]`: **previews** what would be cleaned. Add `--apply` to actually delete. Entries at the Careful level also need `--confirm-careful`. Detected caches of the Review class need `--confirm-review`; the Locked class (Apple system caches, apps that are currently running, not fully readable) is never deleted.
+- `lab clean whitelist list|add <id>|remove <id>`: the **protection** list. A protected entry is never cleaned, even if selected or named directly in `lab clean run` (it is skipped with the reason "protected"). Only entries that can be deleted can be protected (a "shown only" entry is never deleted anyway). In the panel: a **Protect** button on every row. A protection file (`clean-whitelist.json`, mode 0600) that is corrupt or unreadable **stops** cleanup instead of being treated as empty; fix or delete that file.
+- `lab clean history [--limit N]`: the history of real cleanups (previews are not recorded) with the total space freed. Only entry ids, sizes and skip reasons are stored, never file paths; the last 200 records are kept. In the panel: the **Cleanup history** card.
+- Deletion safeguards: an entry folder too close to the disk root, or equal to the home folder, is refused before its size is even measured, and every child is re-checked right before it is deleted. A symlink only loses the link, never its target.
 - `lab mem top`: a memory summary, the biggest consumers per service, and saving suggestions.
 
 Three levels, set by the catalog in code (not a free path taken from input):

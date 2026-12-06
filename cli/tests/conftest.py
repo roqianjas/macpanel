@@ -48,3 +48,13 @@ def _isolate_catalog(tmp_path, monkeypatch):
     monkeypatch.setattr(catalogsrc, "DIR", tmp_path / "cat")
     monkeypatch.setattr(catalogsrc, "REG", tmp_path / "cat" / "sources.json")
     monkeypatch.setattr(catalogsrc, "CLONES", tmp_path / "cat" / "clones")
+
+
+@pytest.fixture(autouse=True)
+def _isolate_clean_state(tmp_path, monkeypatch):
+    """Tes tidak boleh membaca atau menulis hasil analisis, daftar perlindungan, atau riwayat pembersihan milik mesin ini."""
+    from labcli import clean
+
+    monkeypatch.setattr(clean, "SCAN_FILE", tmp_path / "cl" / "scan.json")
+    monkeypatch.setattr(clean, "WHITELIST_FILE", tmp_path / "cl" / "whitelist.json")
+    monkeypatch.setattr(clean, "HISTORY_FILE", tmp_path / "cl" / "history.jsonl")

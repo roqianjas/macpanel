@@ -24,6 +24,8 @@ export interface ScanRow {
   loc?: string;
   /** Nama proses terkait yang sedang berjalan; baris ini dilewati panel sampai prosesnya ditutup. */
   busy?: string[];
+  /** Foto saat analisis; UI memakai daftar perlindungan langsung (GET /api/clean/whitelist), bukan ini. */
+  protected?: boolean;
 }
 
 export interface Scan {
@@ -33,6 +35,8 @@ export interface Scan {
   careful_bytes: number;
   detected_bytes?: number;
   disk_free: number;
+  /** Terisi bila daftar perlindungan rusak/tidak terbaca: pembersihan dihentikan sampai diperbaiki. */
+  whitelist_error?: string;
 }
 
 export interface RunItem {
@@ -46,8 +50,52 @@ export interface RunItem {
 export interface RunResult {
   dry_run: boolean;
   items: RunItem[];
-  skipped: { id: string; reason: string }[];
+  skipped: Skip[];
   bytes: number;
+}
+
+export interface Skip {
+  id: string;
+  reason: string;
+  /** Kode stabil dari CLI; teks Indonesia di `reason` hanya cadangan. */
+  code?: string;
+  args?: Record<string, string>;
+}
+
+/** Kode alasan dilewati yang punya terjemahan (dijaga tes terhadap cli/labcli/clean.py). "refused" = teks CLI apa adanya. */
+export const SKIP_CODES = ["bad_folder", "busy", "docker_down", "locked", "need_careful", "need_review", "not_folder", "not_in_catalog", "protected", "show_only", "too_close"] as const;
+
+export function skipReason(s: Skip): string {
+  if (s.code && (SKIP_CODES as readonly string[]).includes(s.code)) return t(`system.cl.skip.${s.code}` as never, s.args);
+  return s.reason;
+}
+
+export const skipList = (skipped: Skip[]) => skipped.map((s) => `${s.id} (${skipReason(s)})`).join("; ");
+
+/** Jumlah byte satu tingkat tanpa baris yang dilindungi (daftar perlindungan langsung). */
+export function tierBytes(scan: Scan | null, tier: Tier, wl: ReadonlySet<string>): number {
+  return (scan?.rows ?? []).filter((r) => r.tier === tier && !wl.has(r.id)).reduce((a, r) => a + r.bytes, 0);
+}
+
+export interface HistoryEntry {
+  at: number;
+  ids: string[];
+  bytes: number;
+  items: { id: string; bytes: number; error: string }[];
+  skipped: Skip[];
+}
+
+export interface History {
+  runs: number;
+  total_freed: number;
+  entries: HistoryEntry[];
+}
+
+/** Jawaban dengan bentuk salah dianggap tidak terbaca (null), jangan menebak. */
+export function parseHistory(v: unknown): History | null {
+  const h = v as History | null;
+  if (!h || !Array.isArray(h.entries) || !Number.isFinite(h.runs) || !Number.isFinite(h.total_freed)) return null;
+  return h;
 }
 
 export function group(scan: Scan | null): Record<Tier, ScanRow[]> {
@@ -107,11 +155,11 @@ export function runSummary(r: RunResult | null): { tone: "ok" | "warn" | "bad"; 
   const errs = r.items.filter((i) => i.error).length;
   const done = r.items.length - errs;
   if (done === 0 && r.skipped.length && !errs) {
-    return { tone: "warn", text: t("system.cl.nothing", { n: r.skipped.length, reasons: r.skipped.map((s) => s.reason).join("; ") }) };
+    return { tone: "warn", text: t("system.cl.nothing", { n: r.skipped.length, reasons: r.skipped.map(skipReason).join("; ") }) };
   }
   const parts = [t("system.cl.freed", { size: fmtBytes(r.bytes), n: done })];
   if (errs) parts.push(t("system.cl.failed", { n: errs }));
-  if (r.skipped.length) parts.push(t("system.cl.skippedN", { n: r.skipped.length, reasons: r.skipped.map((s) => s.reason).join("; ") }));
+  if (r.skipped.length) parts.push(t("system.cl.skippedN", { n: r.skipped.length, reasons: r.skipped.map(skipReason).join("; ") }));
   return { tone: errs || r.skipped.length ? "warn" : "ok", text: parts.join(", ") + "." };
 }
 

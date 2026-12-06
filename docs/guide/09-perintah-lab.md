@@ -239,6 +239,9 @@ Tersedia juga di panel: **Sistem → Ruang dan memori**.
 - `lab clean last`: menampilkan hasil analisis terakhir.
 - Katalog juga memuat **Semua cache build Docker** (tingkat Hati-hati; bisa membebaskan beberapa GB, build berikutnya lebih lambat) dan **Versi lama paket Homebrew** (setara `brew cleanup`). Keduanya dihitung ukurannya sebelum dihapus; Docker harus hidup.
 - `lab clean run <id> [<id> ...]`: **pratinjau** apa yang akan dibersihkan. Tambahkan `--apply` untuk benar-benar menghapus. Entri tingkat Hati-hati juga butuh `--confirm-careful`. Cache terdeteksi berkelas Tinjau butuh `--confirm-review`; kelas Terkunci (cache sistem Apple, aplikasinya sedang berjalan, tidak terbaca penuh) tidak pernah dihapus.
+- `lab clean whitelist list|add <id>|remove <id>`: daftar **perlindungan**. Entri yang dilindungi tidak pernah dibersihkan, walau dipilih atau disebut langsung di `lab clean run` (dilewati dengan alasan "dilindungi"). Hanya entri yang bisa dihapus yang bisa dilindungi (entri "hanya ditampilkan" memang tidak pernah dihapus). Di panel: tombol **Lindungi** di tiap baris. Berkas daftar (`clean-whitelist.json`, izin 0600) yang rusak atau tidak terbaca **menghentikan** pembersihan, bukan dianggap kosong; perbaiki atau hapus berkas itu.
+- `lab clean history [--limit N]`: riwayat pembersihan nyata (pratinjau tidak dicatat) beserta total ruang yang dibebaskan. Hanya id entri, ukuran, dan alasan dilewati yang disimpan, tidak pernah jalur berkas; 200 catatan terakhir. Di panel: kartu **Riwayat pembersihan**.
+- Pengaman penghapusan: folder entri yang terlalu dekat ke akar disk atau sama dengan folder rumah ditolak sebelum ukurannya dihitung, dan tiap anak dicek ulang tepat sebelum dihapus. Symlink hanya dihapus tautannya, tidak targetnya.
 - `lab mem top`: ringkasan memori, pemakai terbesar per layanan, dan saran penghematan.
 
 Tiga tingkat, ditetapkan oleh katalog di kode (bukan jalur bebas dari masukan):

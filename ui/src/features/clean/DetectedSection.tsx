@@ -6,7 +6,8 @@ import { useT } from "../../i18n";
 import { trackJob } from "../../jobs";
 import { Alert, Card, ConfirmDialog } from "../../ui";
 import { FilterTabs, ListSearch, Pager, useListView } from "../list/ListTools";
-import { DETECTED_FACETS, SMALL_BYTES, canPick, pickableIds, whyKey, sizeLabel, sumBytes, type RunResult, type ScanRow } from "./model";
+import { ProtectButton } from "./ProtectButton";
+import { DETECTED_FACETS, SMALL_BYTES, canPick, pickableIds, skipList, whyKey, sizeLabel, sumBytes, type RunResult, type ScanRow } from "./model";
 
 const SRC: Record<string, "system.cl.det.srcApple" | "system.cl.det.srcApp" | "system.cl.det.srcOther"> = { apple: "system.cl.det.srcApple", app: "system.cl.det.srcApp", lainnya: "system.cl.det.srcOther" } as const;
 
@@ -15,7 +16,7 @@ interface Review {
   preview: RunResult;
 }
 
-export function DetectedSection({ rows, onDone }: { rows: ScanRow[]; onDone: (output: string) => void }) {
+export function DetectedSection({ rows, onDone, wl, wlBad, onProtect }: { rows: ScanRow[]; onDone: (output: string) => void; wl: ReadonlySet<string>; wlBad: boolean; onProtect: (id: string, on: boolean) => void }) {
   const t = useT();
   const [showSmall, setShowSmall] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -28,7 +29,7 @@ export function DetectedSection({ rows, onDone }: { rows: ScanRow[]; onDone: (ou
   const facets = DETECTED_FACETS.map((f) => ({ ...f, label: t(`system.cl.det.f.${f.id}`) }));
   const lv = useListView(shown, (r) => `${r.label} ${r.loc ?? ""} ${r.cls ?? ""} ${r.src ?? ""}`, 8, facets);
   const visibleIds = new Set(shown.map((r) => r.id));
-  const sel = [...picked].filter((id) => visibleIds.has(id));
+  const sel = [...picked].filter((id) => visibleIds.has(id) && !wl.has(id));
   const selBytes = sumBytes(rows, sel);
 
   const toggle = (id: string) =>
@@ -80,9 +81,10 @@ export function DetectedSection({ rows, onDone }: { rows: ScanRow[]; onDone: (ou
       ) : (
         <ul className="cgrid">
           {lv.view.rows.map((r) => {
-            const locked = !canPick(r);
+            const prot = wl.has(r.id);
+            const locked = !canPick(r) || prot;
             return (
-              <li key={r.id} className="crow">
+              <li key={r.id} className="crow crow-act">
                 <label className={`clean-pick ${locked ? "is-locked" : ""}`}>
                   <input type="checkbox" checked={picked.has(r.id)} disabled={locked} onChange={() => toggle(r.id)} aria-label={t("system.cl.pick", { label: r.label })} />
                   <span>
@@ -91,9 +93,11 @@ export function DetectedSection({ rows, onDone }: { rows: ScanRow[]; onDone: (ou
                       {locked && <Lock aria-hidden="true" size={12} />} {t(`system.cl.det.c.${r.cls}`)} · {t(SRC[r.src ?? "lainnya"])} · {r.loc}
                     </span>
                     <span className="small muted block">{t(`system.cl.det.w.${whyKey(r)}`)}</span>
+                    {prot && <span className="small block muted">{t("system.cl.protNote")}</span>}
                   </span>
                 </label>
                 <span className="mono csize">{sizeLabel(r)}</span>
+                <ProtectButton label={r.label} on={prot} onToggle={() => onProtect(r.id, !prot)} />
               </li>
             );
           })}
@@ -104,11 +108,11 @@ export function DetectedSection({ rows, onDone }: { rows: ScanRow[]; onDone: (ou
       <div className="sticky-bar">
         <span className="small" aria-live="polite">{sel.length === 0 ? t("system.cl.noneSel") : t("system.cl.sel", { n: sel.length, size: fmtBytes(selBytes) })}</span>
         <span className="row-end">
-          <button className="btn" onClick={() => setPicked(new Set(pickableIds(lv.filtered)))} disabled={busy || pickableIds(lv.filtered).length === 0}>
-            {t("system.cl.det.selFiltered", { n: pickableIds(lv.filtered).length })}
+          <button className="btn" onClick={() => setPicked(new Set(pickableIds(lv.filtered).filter((id) => !wl.has(id))))} disabled={busy || pickableIds(lv.filtered).filter((id) => !wl.has(id)).length === 0}>
+            {t("system.cl.det.selFiltered", { n: pickableIds(lv.filtered).filter((id) => !wl.has(id)).length })}
           </button>
           <button className="btn" onClick={() => setPicked(new Set())} disabled={busy || picked.size === 0}>{t("system.cl.det.clear")}</button>
-          <button className="btn btn-primary" onClick={openReview} disabled={busy || sel.length === 0}>
+          <button className="btn btn-primary" onClick={openReview} disabled={busy || wlBad || sel.length === 0}>
             <Eraser aria-hidden="true" size={16} /> {t("system.cl.review")}
           </button>
         </span>
@@ -126,7 +130,7 @@ export function DetectedSection({ rows, onDone }: { rows: ScanRow[]; onDone: (ou
                 {review.preview.items.map((i) => <li key={i.id}>{i.label}: {fmtBytes(i.bytes)}</li>)}
               </ul>
               {review.preview.skipped.length > 0 && (
-                <Alert tone="warn">{t("system.cl.skipped", { list: review.preview.skipped.map((s) => `${s.id} (${s.reason})`).join("; ") })}</Alert>
+                <Alert tone="warn">{t("system.cl.skipped", { list: skipList(review.preview.skipped) })}</Alert>
               )}
               {needsAck && (
                 <>
