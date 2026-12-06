@@ -12,7 +12,7 @@
     "2",
     "1"
   ],
-  "desc": "Pemantau uptime situs dan layanan dengan notifikasi (Telegram, email, webhook). Cocok memantau situs .lab dan server produksi.",
+  "desc": "Pemantau uptime situs dan layanan dengan notifikasi (Telegram, email, webhook). Cocok memantau situs .{tld} dan server produksi.",
   "notes": "Saat pertama dibuka, buat akun admin sendiri di halaman awal.",
   "env": []
 }

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const rows = (o: Record<number, string>) =>
@@ -84,5 +85,15 @@ describe("ProcessMenu", () => {
     fireEvent.keyDown(first, { key: "ArrowRight" });
     expect(screen.getByRole("tab", { name: /Berjalan|Running/ }).getAttribute("aria-selected")).toBe("true");
     expect(first.getAttribute("tabindex")).toBe("-1");
+  });
+
+  it("pembungkus .proc adalah flex, jika tidak tombol Proses lebih pendek dari tetangganya di header", () => {
+    const css = readFileSync("src/styles.css", "utf8");
+    const rule = /^\.proc\s*\{([^}]*)\}/m.exec(css);
+    expect(rule, ".proc harus punya aturan CSS").toBeTruthy();
+    expect(rule![1]).toMatch(/display:\s*flex/);
+    // .top-actions memakai align-items bawaan (stretch); jangan diganti center karena tombol akan berbeda tinggi
+    const top = /^\.top-actions\s*\{([^}]*)\}/m.exec(css)![1];
+    expect(top).not.toMatch(/align-items:\s*(center|flex-start|flex-end)/);
   });
 });

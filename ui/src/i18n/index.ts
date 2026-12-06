@@ -49,8 +49,24 @@ export function setLang(l: string) {
   subs.forEach((f) => f());
 }
 
+// Akhiran domain lokal global (.lab, .test, ...). Sumbernya server (/api/me); sebelum masuk ditebak dari alamat panel.<akhiran>.
+let tldMem = "";
+const TLD_OK = /^[a-z]([a-z0-9-]{0,18}[a-z0-9])?(\.[a-z]([a-z0-9-]{0,18}[a-z0-9])?){0,2}$/;
+const guessTld = () => {
+  const m = typeof location === "undefined" ? null : /^panel\.(.+)$/.exec(location.hostname);
+  return m && TLD_OK.test(m[1]) ? m[1] : "lab";
+};
+export const currentTld = () => tldMem || guessTld();
+export function setTld(v: string | undefined | null) {
+  if (v && TLD_OK.test(v) && v !== tldMem) {
+    tldMem = v;
+    subs.forEach((f) => f());
+  }
+}
+
+/** Ganti {nama} dari vars; {tld} terisi otomatis dengan akhiran domain lokal yang berlaku bila tidak diberikan. */
 export function format(msg: string, vars?: Record<string, string | number>): string {
-  return vars ? msg.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m)) : msg;
+  return msg.replace(/\{(\w+)\}/g, (m, k) => (vars && k in vars ? String(vars[k]) : k === "tld" ? currentTld() : m));
 }
 
 /** Jamak: bila vars.n angka dan ada kunci "<key>.one", bentuk itu dipakai saat Intl.PluralRules(bahasa) menyebut "one". Bahasa lain boleh menambah ".few"/".many". */

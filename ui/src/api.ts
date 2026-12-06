@@ -1,4 +1,5 @@
 import type { GetUrl, PostUrl } from "./api.gen";
+import { localeTag } from "./i18n";
 
 export class ApiError extends Error {
   status: number;
@@ -91,5 +92,5 @@ export function errText(e: unknown): string {
 
 export function fmtTime(unix: number): string {
   if (!unix) return "-";
-  return new Date(unix * 1000).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" });
+  return new Date(unix * 1000).toLocaleString(localeTag(), { dateStyle: "medium", timeStyle: "short" });
 }

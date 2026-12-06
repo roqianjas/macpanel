@@ -76,7 +76,7 @@ func main() {
 	dbPath := fs.String("db", defaultDB(), "path database")
 	svc := fs.String("key-service", "panel-totp-key", "nama item Keychain")
 	addr := fs.String("addr", "127.0.0.1:9100", "alamat listen (harus loopback)")
-	origin := fs.String("origin", "https://panel.lab", "origin yang diizinkan")
+	origin := fs.String("origin", "", "origin yang diizinkan, dipisah koma; kosong = https://panel.<akhiran domain lokal>")
 	uiDir := fs.String("ui", filepath.Join(rootDir(), "server/panel/ui/dist"), "folder hasil build UI")
 	stdin := fs.Bool("password-stdin", false, "baca password dari stdin (otomasi/tes)")
 	role := fs.String("role", "admin", "peran user: admin atau viewer (hanya-baca)")
@@ -115,8 +115,9 @@ func main() {
 			fatal(err.Error())
 		}
 		st.MarkStaleJobs(time.Now())
-		app := server.NewApp(st, key, core.Config{Origins: []string{*origin}})
+		app := server.NewApp(st, key, core.Config{Origins: splitOrigins(*origin, core.ReadTLD(rootDir()))})
 		app.UIDir = *uiDir
+		overview.SetLocalSuffixes(core.ActiveTLDs(app.Root))
 		system.SetCollector(app, system.NewCollector(app))
 		go system.ActiveCollector(app).Run(context.Background())
 		go hardware.Run(context.Background(), app)
@@ -275,4 +276,18 @@ func rootDir() string {
 		return r
 	}
 	return filepath.Join(userHome(), "MacPanel")
+}
+
+// splitOrigins: daftar origin dipisah koma (selama migrasi domain, nama baru dan lama sama-sama sah). Kosong = panel.<akhiran>.
+func splitOrigins(raw, tld string) []string {
+	var out []string
+	for _, o := range strings.Split(raw, ",") {
+		if o = strings.TrimSpace(o); o != "" {
+			out = append(out, o)
+		}
+	}
+	if len(out) == 0 {
+		out = []string{"https://panel." + tld}
+	}
+	return out
 }

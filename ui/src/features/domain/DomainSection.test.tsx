@@ -1,0 +1,188 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+
+const status = {
+  tld: "lab",
+  old: null as string | null,
+  sites: [{ name: "urusin", kind: "managed", hosts: ["urusin.lab"], wildcard: false, cert: true, cert_ours: true, system: false }],
+  other_confs: [],
+  compose_apps: ["gitea"],
+  job_hits: ["job.nightly"],
+  env_hits: [{ site: "app1", file: "app1/.env", key: "APP_URL" }],
+  dns: { conf: true, ip: "100.64.0.1", tlds: ["lab"], resolver: { exists: true, managed_by_tailscale: false } },
+  panel_origins: ["https://panel.lab"],
+  recommended: ["lab", "test", "internal", "home.arpa"],
+};
+let cur = { ...status };
+const posts: { path: string; body: Record<string, unknown> }[] = [];
+let setReply: unknown = { output: 'OK: {"old":"lab","new":"test","backup":"/b","manual":[{"code":"tailscale_dns","tld":"test","ip":"100.64.0.1"},{"code":"relogin","host":"panel.test"}],"warn_certs":[],"panel_restart":true}' };
+let setFail = "";
+vi.mock("../../api", () => ({
+  get: async () => cur,
+  post: async (path: string, body: Record<string, unknown>) => {
+    posts.push({ path, body });
+    if (path === "/api/domain/check") return { ...cur, plan: { old: "lab", new: body.tld, sites: [{ name: "urusin", to: [`urusin.${body.tld}`] }] } };
+    if (path === "/api/domain/set" && setFail) throw new Error(setFail);
+    return setReply;
+  },
+  errText: (e: unknown) => (e instanceof Error ? e.message : String(e)),
+  fmtTime: (n: number) => String(n),
+}));
+
+import DomainSection from "./DomainSection";
+
+const open = async () => {
+  render(<DomainSection />);
+  await waitFor(() => expect(screen.getByText(".lab", { selector: ".dom-now" })).toBeTruthy());
+  fireEvent.click(screen.getByRole("button", { name: /Ganti akhiran|Change suffix/ }));
+};
+const typeCustom = (v: string) => fireEvent.change(screen.getByPlaceholderText(/mis\. test|e\.g\. test/), { target: { value: v } });
+const cont = () => screen.getByRole("button", { name: /^(Lanjut|Continue)$/ }) as HTMLButtonElement;
+
+describe("DomainSection", () => {
+  beforeEach(() => {
+    cur = { ...status };
+    posts.length = 0;
+    setFail = "";
+  });
+  afterEach(cleanup);
+
+  it("menampilkan akhiran sekarang, jumlah situs, dan peringatan .env tanpa nilai", async () => {
+    render(<DomainSection />);
+    await waitFor(() => expect(screen.getByText(".lab", { selector: ".dom-now" })).toBeTruthy());
+    expect(screen.getByText(/1 (situs|sites)/)).toBeTruthy();
+    expect(screen.getByText(/gitea/)).toBeTruthy();
+    expect(screen.getByText("app1/.env · APP_URL")).toBeTruthy();
+    expect(screen.getByText(/job\.nightly/)).toBeTruthy();
+  });
+
+  it("Lanjut mati untuk akhiran sama, ditolak, atau berisiko yang belum disetujui; hidup untuk yang disarankan", async () => {
+    await open();
+    expect(cont().disabled).toBe(true);
+    typeCustom("lab");
+    expect(cont().disabled).toBe(true);
+    for (const bad of ["dev", "local", "a b", "com"]) {
+      typeCustom(bad);
+      expect(cont().disabled, bad).toBe(true);
+    }
+    typeCustom("mycompany");
+    expect(cont().disabled).toBe(true);
+    fireEvent.click(screen.getByRole("checkbox"));
+    expect(cont().disabled).toBe(false);
+    typeCustom("corp");
+    expect(cont().disabled, "persetujuan risiko direset saat akhiran berubah").toBe(true);
+    typeCustom("test");
+    expect(cont().disabled).toBe(false);
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
+  it("memilih saran mengisi isian dan menandai pilihan", async () => {
+    await open();
+    fireEvent.click(screen.getByRole("radio", { name: /\.internal/ }));
+    expect((screen.getByPlaceholderText(/mis\. test|e\.g\. test/) as HTMLInputElement).value).toBe("internal");
+    expect(screen.getByRole("radio", { name: /\.internal/ }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("radio", { name: /\.test/ }).getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("alur penuh: tinjau memanggil check, konfirmasi harus persis, password dikirim sekali lalu dikosongkan", async () => {
+    await open();
+    typeCustom("test");
+    fireEvent.click(cont());
+    await waitFor(() => expect(screen.getByText("urusin.test")).toBeTruthy());
+    expect(posts.map((p) => p.path)).toEqual(["/api/domain/check"]);
+    expect(posts[0].body).toEqual({ tld: "test" });
+    expect(screen.getByText(/Tailscale/)).toBeTruthy();
+    fireEvent.click(cont());
+    const apply = () => screen.getByRole("button", { name: /^(Terapkan|Apply)$/ }) as HTMLButtonElement;
+    const typed = screen.getAllByRole("textbox")[0] as HTMLInputElement;
+    const pw = document.querySelector('input[type="password"]') as HTMLInputElement;
+    fireEvent.change(pw, { target: { value: "Rahasia-1" } });
+    for (const x of ["", "tes", "TEST", " test"]) {
+      fireEvent.change(typed, { target: { value: x } });
+      expect(apply().disabled, `konfirmasi ${JSON.stringify(x)}`).toBe(true);
+    }
+    fireEvent.change(typed, { target: { value: "test" } });
+    expect(apply().disabled).toBe(false);
+    fireEvent.change(pw, { target: { value: "" } });
+    expect(apply().disabled, "tanpa password").toBe(true);
+    fireEvent.change(pw, { target: { value: "Rahasia-1" } });
+    fireEvent.click(apply());
+    await waitFor(() => expect(screen.getByText(/berhasil diganti|Suffix changed/)).toBeTruthy());
+    const set = posts.find((p) => p.path === "/api/domain/set")!;
+    expect(set.body).toEqual({ tld: "test", confirm: "test", password: "Rahasia-1", accept_risk: false });
+    expect(posts.filter((p) => p.path === "/api/domain/set").length).toBe(1);
+    expect(screen.getByRole("link", { name: /panel\.test/ }).getAttribute("href")).toBe("https://panel.test");
+    expect(document.querySelector('input[type="password"]')).toBeNull();
+  });
+
+  it("akhiran berisiko mengirim accept_risk=true", async () => {
+    await open();
+    typeCustom("mycompany");
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(cont());
+    await waitFor(() => expect(screen.getByText("urusin.mycompany")).toBeTruthy());
+    fireEvent.click(cont());
+    fireEvent.change(screen.getAllByRole("textbox")[0], { target: { value: "mycompany" } });
+    fireEvent.change(document.querySelector('input[type="password"]')!, { target: { value: "Rahasia-1" } });
+    fireEvent.click(screen.getByRole("button", { name: /^(Terapkan|Apply)$/ }));
+    await waitFor(() => expect(posts.some((p) => p.path === "/api/domain/set")).toBe(true));
+    expect(posts.find((p) => p.path === "/api/domain/set")!.body.accept_risk).toBe(true);
+  });
+
+  it("kegagalan server ditampilkan, wizard tetap terbuka, password tidak tersisa di layar", async () => {
+    setFail = "password salah";
+    await open();
+    typeCustom("test");
+    fireEvent.click(cont());
+    await waitFor(() => expect(screen.getByText("urusin.test")).toBeTruthy());
+    fireEvent.click(cont());
+    fireEvent.change(screen.getAllByRole("textbox")[0], { target: { value: "test" } });
+    fireEvent.change(document.querySelector('input[type="password"]')!, { target: { value: "salah-1" } });
+    fireEvent.click(screen.getByRole("button", { name: /^(Terapkan|Apply)$/ }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("password salah"));
+    expect((document.querySelector('input[type="password"]') as HTMLInputElement).value).toBe("");
+    expect(screen.queryByText(/berhasil diganti|Suffix changed/)).toBeNull();
+  });
+
+  it("hasil tak terbaca dilaporkan, bukan dianggap sukses", async () => {
+    setReply = { output: "selesai tanpa baris hasil" };
+    await open();
+    typeCustom("test");
+    fireEvent.click(cont());
+    await waitFor(() => expect(screen.getByText("urusin.test")).toBeTruthy());
+    fireEvent.click(cont());
+    fireEvent.change(screen.getAllByRole("textbox")[0], { target: { value: "test" } });
+    fireEvent.change(document.querySelector('input[type="password"]')!, { target: { value: "Rahasia-1" } });
+    fireEvent.click(screen.getByRole("button", { name: /^(Terapkan|Apply)$/ }));
+    await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+    expect(screen.queryByText(/berhasil diganti|Suffix changed/)).toBeNull();
+    setReply = { output: 'OK: {"old":"lab","new":"test","backup":"/b","manual":[],"warn_certs":[],"panel_restart":true}' };
+  });
+
+  it("selama migrasi: tombol Ganti hilang, Selesaikan dan Batalkan tampil dan memanggil API", async () => {
+    cur = { ...status, tld: "test", old: "lab" };
+    render(<DomainSection />);
+    await waitFor(() => expect(screen.getByText(/Migrasi belum selesai|Migration not finished/)).toBeTruthy());
+    expect(screen.queryByRole("button", { name: /Ganti akhiran|Change suffix/ })).toBeNull();
+    fireEvent.click(screen.getAllByRole("button", { name: /Selesaikan|Finish/ })[0]);
+    const pw = () => document.querySelector('input[type="password"]') as HTMLInputElement;
+    const go = () => screen.getAllByRole("button", { name: /Selesaikan|Finish/ }).at(-1) as HTMLButtonElement;
+    expect(go().disabled).toBe(true);
+    fireEvent.change(pw(), { target: { value: "Rahasia-1" } });
+    fireEvent.click(go());
+    await waitFor(() => expect(posts.some((p) => p.path === "/api/domain/finish")).toBe(true));
+    expect(posts.find((p) => p.path === "/api/domain/finish")!.body).toEqual({ password: "Rahasia-1" });
+    await waitFor(() => expect(screen.getByText(/nama lama sudah dimatikan|old name is switched off/)).toBeTruthy());
+    cleanup();
+    posts.length = 0;
+    cur = { ...status, tld: "test", old: "lab" };
+    render(<DomainSection />);
+    await waitFor(() => expect(screen.getByText(/Migrasi belum selesai|Migration not finished/)).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: /Batalkan|Roll back/ }));
+    fireEvent.change(pw(), { target: { value: "Rahasia-2" } });
+    fireEvent.click(screen.getAllByRole("button", { name: /Batalkan|Roll back/ }).at(-1)!);
+    await waitFor(() => expect(posts.some((p) => p.path === "/api/domain/rollback")).toBe(true));
+    expect(posts[0].body).toEqual({ password: "Rahasia-2" });
+  });
+});

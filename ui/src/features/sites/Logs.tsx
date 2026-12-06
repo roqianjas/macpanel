@@ -14,7 +14,7 @@ export function Logs({ name }: { name: string }) {
         <div className="row">
           <select aria-label={t("dev.log.kind")} value={kind} onChange={(e) => setKind(e.target.value)} style={{ width: "auto" }}>
             <option value="access">{t("dev.log.access")}</option>
-            <option value="error">Error</option>
+            <option value="error">{t("dev.log.error")}</option>
           </select>
           <button className="btn" onClick={reload}>{t("common.reload")}</button>
         </div>

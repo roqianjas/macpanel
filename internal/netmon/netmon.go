@@ -193,13 +193,19 @@ func Run(ctx context.Context, a *core.App) {
 }
 
 // Finding: peringatan turunan (overview mengubahnya menjadi Alert).
-type Finding struct{ ID, Level, Title, Detail string }
+// Code + Args: kunci terjemahan stabil untuk UI (Title/Detail tetap Indonesia sebagai cadangan dan untuk notifikasi).
+type Finding struct {
+	ID, Level, Title, Detail string
+	Code                     string
+	Args                     map[string]any
+}
 
 type Inputs struct {
 	Snap   *Snapshot
 	Stale  bool
 	Recent []store.NetqPoint // terbaru dulu
 	Now    time.Time
+	TLD    string // akhiran domain lokal (kosong = lab); hanya untuk teks temuan
 }
 
 func InputsNow(a *core.App) Inputs {
@@ -212,7 +218,7 @@ func InputsNow(a *core.App) Inputs {
 		snap = &c
 	}
 	x.mu.Unlock()
-	in := Inputs{Snap: snap, Recent: a.Store.NetqRecent(SlowWindow), Now: now}
+	in := Inputs{Snap: snap, Recent: a.Store.NetqRecent(SlowWindow), Now: now, TLD: a.TLD}
 	in.Stale = snap != nil && now.Unix()-snap.At > int64(StaleAfter.Seconds())
 	return in
 }
@@ -237,16 +243,16 @@ func Findings(in Inputs) []Finding {
 		return out
 	}
 	if in.Stale {
-		return append(out, Finding{"net-stale", "warn", "Pemantauan konektivitas berhenti", fmt.Sprintf("sampel terakhir %d menit lalu", (in.Now.Unix()-in.Snap.At)/60)})
+		return append(out, Finding{"net-stale", "warn", "Pemantauan konektivitas berhenti", fmt.Sprintf("sampel terakhir %d menit lalu", (in.Now.Unix()-in.Snap.At)/60), "net.stale", map[string]any{"n": (in.Now.Unix() - in.Snap.At) / 60}})
 	}
 	r := in.Recent
 	if lastN(r, TSDownSamples, func(p store.NetqPoint) bool { return p.TSState != "" && p.TSState != "Running" }) {
-		out = append(out, Finding{"net-tailscale", "bad", "Tailscale tidak berjalan", "status: " + r[0].TSState + ". Akses jarak jauh ke mesin ini terputus."})
+		out = append(out, Finding{"net-tailscale", "bad", "Tailscale tidak berjalan", "status: " + r[0].TSState + ". Akses jarak jauh ke mesin ini terputus.", "net.tailscale.down", map[string]any{"state": r[0].TSState}})
 	} else if lastN(r, TSDownSamples, func(p store.NetqPoint) bool { return p.TSState == "Running" && p.TSSelf == 0 }) {
-		out = append(out, Finding{"net-tailscale", "bad", "Tailscale terputus dari jaringan", "berjalan tetapi mesin ini tidak online di tailnet"})
+		out = append(out, Finding{"net-tailscale", "bad", "Tailscale terputus dari jaringan", "berjalan tetapi mesin ini tidak online di tailnet", "net.tailscale.offline", nil})
 	}
 	if lastN(r, InetDownSamples, func(p store.NetqPoint) bool { return !p.InetOK }) {
-		out = append(out, Finding{"net-internet", "warn", "Internet tidak terjangkau", fmt.Sprintf("gagal %d pengukuran berturut-turut", InetDownSamples)})
+		out = append(out, Finding{"net-internet", "warn", "Internet tidak terjangkau", fmt.Sprintf("gagal %d pengukuran berturut-turut", InetDownSamples), "net.internet", map[string]any{"n": InetDownSamples}})
 	} else if len(r) >= SlowWindow {
 		var sum float64
 		n := 0
@@ -257,11 +263,15 @@ func Findings(in Inputs) []Finding {
 			}
 		}
 		if n >= SlowWindow-1 && sum/float64(n) > SlowMS {
-			out = append(out, Finding{"net-slow", "warn", "Internet lambat", fmt.Sprintf("rata-rata %.0f ms (sambung TCP)", sum/float64(n))})
+			out = append(out, Finding{"net-slow", "warn", "Internet lambat", fmt.Sprintf("rata-rata %.0f ms (sambung TCP)", sum/float64(n)), "net.slow", map[string]any{"ms": fmt.Sprintf("%.0f", sum/float64(n))}})
 		}
 	}
 	if lastN(r, DNSDownSamples, func(p store.NetqPoint) bool { return p.DNSLocal == 0 }) {
-		out = append(out, Finding{"net-dns", "warn", "Nama lokal tidak bisa di-resolve", "domain .lab tidak terjawab; akses lewat nama gagal, lewat IP masih bisa"})
+		tld := in.TLD
+		if tld == "" {
+			tld = core.DefaultTLD
+		}
+		out = append(out, Finding{"net-dns", "warn", "Nama lokal tidak bisa di-resolve", "domain ." + tld + " tidak terjawab; akses lewat nama gagal, lewat IP masih bisa", "net.dns", map[string]any{"tld": tld}})
 	}
 	return out
 }

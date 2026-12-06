@@ -6,7 +6,7 @@ import { Skeleton, Alert, Chip, Field, Modal, statusTone } from "./ui";
 import ErrorBoundary from "./ErrorBoundary";
 import { setDevicePref, useAccent, usePanelName, useSkin, useThemePref } from "./settings";
 import { BrandMark, useFavicon } from "./features/appearance/logo";
-import { isLang, setLang, useT, type Key } from "./i18n";
+import { isLang, setLang, setTld, useT, type Key } from "./i18n";
 import GlobalSearch from "./features/search/Search";
 import LanguageSelect from "./features/profile/LanguageSelect";
 import ProfileMenu from "./features/profile/ProfileMenu";
@@ -378,8 +378,8 @@ export default function App() {
     setStepUpHandler(() => new Promise<boolean>((resolve) => setStepUp(() => (ok: boolean) => { setStepUp(null); resolve(ok); })));
     const un = () => setUser(null);
     addEventListener(UNAUTH, un);
-    get<{ user: string; csrf: string; role?: string; must_change?: boolean; display_name?: string; avatar?: string; lang?: string }>("/api/me")
-      .then((r) => { if (r.lang && isLang(r.lang)) setLang(r.lang); setMe({ user: r.user, display_name: r.display_name ?? "", avatar: r.avatar ?? "" }); setMustChange(!!r.must_change); setCsrf(r.csrf); setRole(r.role ?? "admin"); setRoleState(r.role ?? "admin"); setUser(r.user); })
+    get<{ user: string; csrf: string; role?: string; must_change?: boolean; display_name?: string; avatar?: string; lang?: string; tld?: string }>("/api/me")
+      .then((r) => { if (r.lang && isLang(r.lang)) setLang(r.lang); setTld(r.tld); setMe({ user: r.user, display_name: r.display_name ?? "", avatar: r.avatar ?? "" }); setMustChange(!!r.must_change); setCsrf(r.csrf); setRole(r.role ?? "admin"); setRoleState(r.role ?? "admin"); setUser(r.user); })
       .catch(() => setUser(null));
     return () => removeEventListener(UNAUTH, un);
   }, []);
@@ -395,7 +395,7 @@ export default function App() {
     );
   return (
     <ErrorBoundary>
-      {user && mustChange ? <ForcedChange onLogout={logout} /> : user ? <Shell user={user} role={role} onLogout={logout} /> : <Login onDone={(u) => { get<{ role?: string; must_change?: boolean }>("/api/me").then((r) => { setMustChange(!!r.must_change); setRole(r.role ?? "admin"); setRoleState(r.role ?? "admin"); }).catch(() => {}); setUser(u); }} />}
+      {user && mustChange ? <ForcedChange onLogout={logout} /> : user ? <Shell user={user} role={role} onLogout={logout} /> : <Login onDone={(u) => { get<{ role?: string; must_change?: boolean; tld?: string }>("/api/me").then((r) => { setTld(r.tld); setMustChange(!!r.must_change); setRole(r.role ?? "admin"); setRoleState(r.role ?? "admin"); }).catch(() => {}); setUser(u); }} />}
       {stepUp && <StepUpDialog resolve={stepUp} />}
     </ErrorBoundary>
   );

@@ -17,6 +17,7 @@ import (
 	"github.com/roqianjas/macpanel/internal/diskclean"
 	"github.com/roqianjas/macpanel/internal/docker"
 	"github.com/roqianjas/macpanel/internal/docs"
+	"github.com/roqianjas/macpanel/internal/domain"
 	"github.com/roqianjas/macpanel/internal/exposure"
 	"github.com/roqianjas/macpanel/internal/firewall"
 	"github.com/roqianjas/macpanel/internal/hardware"
@@ -65,7 +66,7 @@ func NewApp(st *store.Store, key []byte, cfg core.Config) *core.App {
 		root = filepath.Join(home, "MacPanel")
 	}
 	return &core.App{Store: st, Key: key, Cfg: cfg, Dummy: crypto.HashPassword("dummy-untuk-menyamakan-waktu"), Now: time.Now,
-		LabBin: "/opt/homebrew/bin/lab", Home: home, Root: root, Wwwroot: filepath.Join(root, "wwwroot"), SitesDir: filepath.Join(root, "server/nginx/sites"), ApacheDir: filepath.Join(root, "server/apache/sites"), TLD: "lab", ProbeAddr: core.EnvOr("MACPANEL_PROBE_ADDR", "127.0.0.1:443"), Timeout: 120 * time.Second, LongTimeout: 30 * time.Minute,
+		LabBin: "/opt/homebrew/bin/lab", Home: home, Root: root, Wwwroot: filepath.Join(root, "wwwroot"), SitesDir: filepath.Join(root, "server/nginx/sites"), ApacheDir: filepath.Join(root, "server/apache/sites"), TLD: core.ReadTLD(root), ProbeAddr: core.EnvOr("MACPANEL_PROBE_ADDR", "127.0.0.1:443"), Timeout: 120 * time.Second, LongTimeout: 30 * time.Minute,
 		NginxDir: filepath.Join(root, "server/nginx"), CertDir: "/opt/homebrew/etc/nginx/certs", LogDir: "/opt/homebrew/var/log/nginx/sites", ErrLog: "/opt/homebrew/var/log/nginx/error.log"}
 }
 
@@ -215,6 +216,11 @@ func Routes() []core.Route {
 		{Method: "POST", Path: "/api/warp/mode", Level: core.Full, H: warp.SetMode},
 		{Method: "POST", Path: "/api/warp/sysproxy", Level: core.Full, H: warp.SetSysProxy},
 		{Method: "POST", Path: "/api/warp/ip", Level: core.Full, H: warp.IPCheck},
+		{Method: "GET", Path: "/api/domain", Level: core.Full, H: domain.Status},
+		{Method: "POST", Path: "/api/domain/check", Level: core.Full, H: domain.Check},
+		{Method: "POST", Path: "/api/domain/set", Level: core.Full, H: domain.Set},
+		{Method: "POST", Path: "/api/domain/finish", Level: core.Full, H: domain.Finish},
+		{Method: "POST", Path: "/api/domain/rollback", Level: core.Full, H: domain.Rollback},
 		{Method: "GET", Path: "/api/doh", Level: core.Full, H: warp.DohStatus},
 		{Method: "POST", Path: "/api/doh/test", Level: core.Full, H: warp.DohTest},
 		{Method: "POST", Path: "/api/doh/on", Level: core.Full, H: warp.DohOn},

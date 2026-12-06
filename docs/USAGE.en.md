@@ -1,0 +1,1156 @@
+# Usage
+
+Panel user guide, English (also shown inside the panel under Documentation when the interface is English). Indonesian: USAGE.md.
+
+---
+
+# Introduction
+
+MacPanel is a web panel for managing a Mac as a development server: websites (nginx), PHP versions, databases, runtimes, workers and cron, deploys, backups, and monitoring. It works like aaPanel/cPanel, but runs natively on macOS without Docker.
+
+## How to access
+- Open `https://panel.lab` from a device connected to the private network (Tailscale). From any other network this address is rejected (403).
+- Sign in with your username and password, then the 6-digit code from your authenticator app (or one recovery code).
+- Tick **Trust this device** if you want that device to need only a username and password for 30 days.
+
+## Menu map
+| Group | Menu | Purpose |
+|---|---|---|
+| Overview | Overview | Overall status: CPU, memory, disk, network, services |
+| Overview | Monitor | 1-hour, 24-hour, and 7-day charts, temperatures and fans, memory pressure, SSD health, top processes, bandwidth |
+| Manage | Websites | Add, pause, delete, and configure sites |
+| Manage | Apps | Services and optional apps |
+| Manage | Databases | MariaDB, MySQL, PostgreSQL, Redis |
+| Manage | Runtimes | PHP versions, extensions, Node, Go, Python |
+| Manage | Workers and cron | Background processes and scheduled tasks |
+| System | System | Security, processes, disk, DNS, Docker (view only) |
+| System | Backups | Schedules, archive list, restore, cleanup |
+| System | Updates | Updates for runtimes, services, npm apps, tools, and libraries (tabbed) |
+| System | Activity | Action history |
+| Manage | Docker | Containers, images, and Compose projects (optional, installed from Apps) |
+| System | Settings | Panel name and theme, password, 2FA, trusted devices, API tokens |
+| System | Users | Panel accounts: add, role, deactivate, reset, delete (admin) |
+| System | Documentation | This page |
+
+## Top bar
+
+At the top of every page there are, from left to right:
+- **Search** (`Ctrl K` or `Cmd K`): jump to a page, site, service, database, task, or document.
+- **Warnings**: the number of active warnings; click to open Overview.
+- **Processes**: all background processes (installs, updates, removals, backups). The badge shows how many are queued or running. Click to open a list with tabs **All, Running, Queued, Done, Failed, Timeout** and their counts; click a row to see its details and output. Processes keep running on the server even if you close the tab or reload the page. Details are in the Account and security chapter.
+- **Theme**: light, dark, or follow the system.
+- **Profile**: name, avatar, language, and sign out.
+
+## Documentation page
+
+The **Documentation** menu contains this guide. Each chapter has its own icon so they are easy to tell apart.
+- **Search** in the box above the chapter list: results are ranked (titles first), showing a snippet of the matching sentence and the number of matches.
+- **On this page**: the table of contents of the chapter you are viewing; click to jump to a section (on wide screens it appears on the right and highlights the section you are reading).
+- **Previous** and **Next** below the chapter take you to the adjacent chapter.
+- Command blocks have a **Copy** button.
+- The guide follows the interface language (Indonesian or English).
+
+## Long lists
+
+The lists of websites, databases, workers/cron, and backups have a **Search** box and page buttons (10 rows per page) once they contain enough items (8 or more). Typing several words narrows the results: every word must match, case does not matter, and characters such as `*` or `%` are searched literally. In **Activity**, audit entries and actions are loaded 25 rows at a time; the "Load ... older" button fetches the next batch, and search runs on the server so it covers the whole history, not just the rows already shown.
+
+The page buttons can be used with the keyboard: after you reach the first or last page, focus moves to the opposite button.
+
+## Folder layout
+Everything lives under one root folder (default `~/MacPanel`, which can be changed with the environment variable `MACPANEL_HOME`).
+
+| Folder | Contents |
+|---|---|
+| `wwwroot/<situs>` | Files of each site |
+| `server/` | nginx configuration, the panel, the `lab` script, supporting apps |
+| `backup/` | Database dumps and backup archives |
+| `docs/` | The documentation shown in this menu |
+
+## What is deliberately missing
+A web terminal, a file manager, and actions that need `sudo`. For these the panel shows the command and you run it yourself in Terminal.
+
+# Websites
+
+Every site is served by nginx and reachable at `https://<nama>.lab` with a local certificate. Its files are in `wwwroot/<nama>`.
+
+## Adding a site
+Open the **Websites** menu, then **Add site**. Choose a type:
+- **PHP**: Laravel, WordPress, or plain PHP; choose the PHP version.
+- **Static**: HTML, CSS, JS.
+- **Proxy**: forwards to a local app (Node, Go, Python, container) on a given port.
+
+Site names may contain only lowercase letters, digits, and hyphens. System names (for example `panel`, `db`) cannot be used.
+
+For sites that need `.htaccess`, tick **Serve with Apache** (Apache must already be installed and running in the Apps menu).
+
+## Quick install
+The **Quick install** button creates a complete Laravel or WordPress project: folder, new database, `.env` or `wp-config.php` file, and the site. You can choose MariaDB or MySQL. If it fails midway, everything newly created is cleaned up automatically.
+
+## Go, Python, and Next.js projects
+In **Quick install**, choose **Go**, **Python**, or **Next.js**. The panel creates:
+1. A project folder containing a working app skeleton (Go: `net/http`; Python: a `.venv` virtualenv and `app.py`; Next.js: `create-next-app` with TypeScript, App Router, and pnpm).
+2. A **worker** (a background process under launchd) that runs the app on `127.0.0.1` at an automatically chosen port (3100-3999) or a port you specify, and comes back if it dies or after a restart.
+3. A proxy site `https://<nama>.lab` that forwards to that port.
+
+The runtime version (Go, Python, Node) can be chosen; leaving it empty means the default version from the **Runtimes** menu. The app listens only on `127.0.0.1`; the only way in is nginx. If any step fails (for example the build, or the app does not respond), the newly created folder, worker, and site are cleaned up automatically.
+
+The **Deploy** tab recognizes these projects: Go runs `go build`, Python runs `pip install -r requirements.txt`, Next.js installs and builds with pnpm or npm, and then **Restart app** restarts its worker. Deleting the site also stops and deletes its worker. App logs are in the **Workers and cron** menu.
+
+For an existing project, use **Add site** with the Proxy type and create its worker yourself in **Workers and cron**.
+
+## Local domain (site suffix)
+
+Every site uses one global suffix, `.lab` by default. It is set under **Settings, Local domain** and is the reference for nginx, certificates, local DNS, the panel and this guide (wherever `.lab` is written, read it as your suffix).
+
+To change it, press **Change suffix** and follow three steps:
+
+1. **Choose.** Pick a suggestion (`.lab`, `.test`, `.internal`, `.home.arpa`) or type your own. The panel rates it instantly: *Recommended*, *Careful* (needs an agreement checkbox) or *Rejected*. A suffix is rejected when the system reserves it (`.local` clashes with mDNS, `.localhost` only works on this machine) or when it is a real internet suffix or one browsers force to HTTPS (`.dev`, `.app`, `.com`, country codes).
+2. **Review.** A table shows each site's new name, what is rewritten, the `.env` files and Docker apps you need to adjust, and the split DNS values for Tailscale.
+3. **Confirm.** Retype the new suffix and enter your sudo password (used once for dnsmasq and `/etc/resolver`, not stored).
+
+What happens: the old configuration is backed up, certificates are reissued, nginx and dnsmasq are rewritten, and the panel restarts briefly. During the **transition** the old and new names are served side by side so devices that are not ready are not locked out. If anything fails midway, every file is restored automatically.
+
+Once you are signed in at the new address and every device uses the new suffix, press **Finish** to switch the old name off. While the transition is unfinished, **Roll back** restores the whole configuration from the backup.
+
+Not changed automatically, and reported at the end:
+
+- **Tailscale DNS** for laptops and phones: add split DNS in the Tailscale admin console with the values shown.
+- **Project `.env` files** (e.g. `APP_URL`): the panel only names the file and key, and never reads or shows the values.
+- **Docker apps** that store the domain name: the name in the compose file is replaced, but the app needs a restart.
+
+Login sessions do not carry across domains, so sign in again at the new address.
+
+## Per-site settings
+Click a site name to open its tabs:
+| Tab | Purpose |
+|---|---|
+| General | PHP version, pause or resume, clone |
+| Domain | Extra domains: `name.lab` names get a local certificate; any other host name (e.g. a Tailscale Funnel name) is accepted without a certificate and needs an explicit public-exposure confirmation, because the tailnet-only rule does not stop Funnel traffic |
+| Access | Basic authentication (basic auth) and IP limits |
+| .env | View and edit the `.env` file (requires re-verification) |
+| Traffic | Access log summary: status, pages, and top IPs |
+| Deploy | Pull code from git, composer, npm/pnpm, migrations; also the GitHub webhook |
+| Rewrite | Rewrite and redirect rules |
+| SSL | Certificate status and renewal |
+| nginx config | Configuration editor with version history and a test before applying |
+| Log | Access and error logs |
+
+A configuration that fails `nginx -t` is not applied.
+
+## Pausing and deleting
+- **Pause** disables the site without deleting its files.
+- **Delete** removes the configuration and certificate; the project folder is not deleted. You must retype the site name.
+- System sites cannot be paused or deleted.
+
+## Temporary public access (Public tab)
+To test with people outside the private network, the **Public** tab opens a single site to the internet through a Cloudflare Quick Tunnel (no account and no domain). Install **Cloudflare Tunnel** first from the Apps page.
+- Tick the confirmation, choose a time limit (30 minutes to 24 hours), then **Open to the public**. A random `https://…trycloudflare.com` address appears; copy and share it.
+- Each site has its own local listener, so only that site is exposed. System sites and proxies to internal services are refused. Hidden files (`.env`, `.git`) are always refused.
+- There is no extra login, the address changes every time it is turned on, and there is no availability guarantee. Use test data.
+- It turns off automatically when the time runs out, or press **Turn off now**. It does not come back on after a reboot. Apache sites are not supported yet.
+- The number of sites that can be public at the same time is not limited (one `cloudflared` process each).
+
+## Deploy webhook (GitHub)
+In the Deploy tab, enable the webhook and choose the branch and the deploy steps that are allowed. The panel shows the secret once; save it in the GitHub webhook settings. Every request's signature is verified, and invalid requests are answered with 404. The webhook receiver listens only on loopback; exposing it to the internet (for example through a tunnel) is your decision and is not done automatically.
+
+# Databases
+
+All database servers listen only on `127.0.0.1`; none are exposed to the network.
+
+| Engine | Port | Notes |
+|---|---|---|
+| MariaDB | 3306 | The default MySQL/MariaDB port; the default engine when creating a new database |
+| MySQL | 3307 | Runs alongside MariaDB |
+| PostgreSQL | 5432 | |
+| Redis | 6379 | Loopback only; password optional (see the Redis section) |
+
+Clients that connect via `localhost` use the `/tmp/mysql.sock` socket, which points to MariaDB. For MySQL, use `127.0.0.1` with port 3307.
+
+## Changing the database engine version
+
+The **Database engine versions** card at the top of the page shows PostgreSQL, MariaDB, and MySQL. The **Change version** button opens a list of versions: the one that is **Active**, those that are **Installed**, those that are **Available**, and older ones (not selectable; downgrading is not supported).
+
+Two options:
+
+- **Install and rehearse**: installs the target version if it is not present, then rehearses on a copy of your data. The original data is only read, and the active version does not change. Safe to try at any time.
+- **Install, rehearse and switch**: once the rehearsal passes, the panel freezes writes (apps can only read while the data is copied and verified), swaps the service, then verifies again.
+
+Good to know:
+
+- There is a **write pause** during the copy. Do not shut down the Mac or close MacPanel until it finishes.
+- A failure anywhere (data mismatch, service does not come up) means the old version is automatically started again and the freeze is lifted.
+- The old version's data is **not deleted**. The dump used for the move (it contains password hashes) is kept in `backup/db-switch-*`; delete it yourself once you are sure.
+- The button is always available, but it still asks for re-verification and for you to type the target formula name. **Make a backup first** (Backups page); that backup is still on the same disk, not offsite.
+- After the move, MySQL runs through launchd (`com.macminiops.mysql`), no longer through `brew services`.
+
+If MacPanel or the Mac stops in the middle of a version change, run `lab db recover` in the terminal. Without `--yes` it only diagnoses (stale lock, writes still frozen, service down, configuration pointing to the new version, leftover folders). With `--yes` it restores the old version without deleting anything. If the configuration already points to the new version and the service is **responding**, it deliberately changes nothing and asks for your decision, because automatically rolling back could lose writes made on the new version.
+
+The terminal commands are in the lab commands chapter (`lab db versions`, `lab db upgrade`, `lab db rehearse`, `lab db switch`).
+
+## Creating a database
+Go to the **Databases** menu, then **Create database**. The panel creates a database and a user with the same name, along with a random password. The password is stored in the project's credentials file and is never shown on screen; optionally it is written to the `DB_*` keys in the project's `.env`.
+
+For Laravel, fill in `.env` as follows (change `DB_PORT` to match the engine):
+```
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+```
+The `mysql` driver is used for both MariaDB and MySQL.
+
+## Per-database actions
+- **Dump**: saves `<nama>-<mesin>-<waktu>.sql.gz` in `backup/db`.
+- **Restore**: restores from that database's dump or from a file you upload. Dangerous client commands inside the dump are rejected.
+- **Access**: view credentials (requires re-verification), change the project user's password (random, or one of your choosing), and manage additional database users (see below).
+- **Delete**: deletes the database and its user; a final dump is made first. You must retype the name.
+
+## Additional database users
+In the **Access** dialog, under *Database users*, you can create users other than the project user, for example for a read-only report or a second app.
+- **Privileges** per database: *Read-only* (SELECT), *Read-write* (SELECT, INSERT, UPDATE, DELETE), or *Full* (including changing structure). There are no global privileges.
+- **Host** is only `127.0.0.1` and `localhost`; no user can connect from another machine.
+- The password is **random** (shown once) or **your own** (12-100 characters from letters, digits, and `. _ + = : , @ % ^ -`).
+- Changing the password, changing privileges, and deleting require re-verification; deleting also asks you to type the user name. Only users created from the panel can be changed or deleted here; other accounts are not touched.
+- Deleting a database also deletes its additional users.
+- Not available via API token (the list can only be read).
+
+## Database server root passwords
+The *Database server root passwords* card changes the administrator account of MariaDB, MySQL (`root`), and PostgreSQL (`dev`).
+- Choose random or your own, then type the engine name to confirm (requires re-verification).
+- The panel checks that the old password still matches, changes it, saves it to the secrets file owned by the machine owner, then verifies login with the new password. If verification fails, the file is restored.
+- Update the connection in clients that use the root account (e.g. DBeaver). Projects use their own user and are not affected.
+- Not available via API token.
+
+## Server settings
+The **Server settings** section changes key values for MariaDB and MySQL (`max_connections`, `innodb_buffer_pool_size`, `max_allowed_packet`, slow query log) and Redis (`maxmemory`, eviction policy, AOF, save). The values are stored in a panel-specific file, the server restarts briefly, and if it fails to come up, the change is rolled back automatically.
+
+## Adminer
+`https://db.lab` provides a web interface for MariaDB, MySQL, and PostgreSQL. Choose the matching system and fill in the server and port:
+| System | Server |
+|---|---|
+| MySQL / MariaDB | `127.0.0.1:3306` (MariaDB) or `127.0.0.1:3307` (MySQL) |
+| PostgreSQL | `127.0.0.1:5432` |
+
+Use the project credentials from the Databases menu. The server administrator account password is in the secrets file owned by the machine owner and is not shared through the panel.
+
+## Redis
+The Redis browser on the Databases page lets you search and view keys, and delete them (admin only).
+
+Redis only listens on loopback, but other processes on the same machine can still use it if there is no password. To require a password, run this in the terminal:
+
+```
+lab redis password status     # current state (does not show the password)
+lab redis password enable     # create a random password, set it in redis.conf, restart Redis
+lab redis password disable    # restore the original state
+```
+
+- The password is stored in `~/.config/macminiops/redis.env` (permissions 0600). View and copy it yourself from that file for apps or clients such as DBeaver; do not send it in chat.
+- `lab redis` and the browser in the panel use it automatically; the password never appears in process arguments.
+- Your apps that use Redis must be given that password (in Laravel: `REDIS_PASSWORD` in `.env`). Apps that do not use Redis (`array` cache, `sync` queue, `file` session) are not affected.
+- `enable` makes a timestamped backup of `redis.conf` and verifies that a connection without a password is rejected; if that fails, the configuration is restored automatically. If `redis.conf` already contains a `requirepass` that you set yourself, the command stops without changing anything.
+
+## Other clients
+Apps such as DBeaver can connect directly to `127.0.0.1` on the ports above. From another computer, use an SSH tunnel to this machine.
+
+# Runtimes
+
+## PHP
+Several PHP versions (8.2 to 8.5) can be installed side by side. Each site chooses its own version, and each version has its own PHP-FPM pool.
+
+### PHP version for web and terminal
+- **Web**: set per site (the FPM socket in its configuration). A summary appears on the **Default PHP version** card.
+- **Terminal (CLI)**: the `php` command picks a version through a shim, in this order: a `.php-version` file in that folder or above it, then the MacPanel site whose folder contains that folder (so it matches the web), then the **global default** set on that card.
+- Several versions stay installed side by side; only the `php` command picks one. The `php8.2`, `php8.3`, `php8.4`, `php8.5` commands always use that version.
+- Enable it once in Terminal: `lab php shims` (adds one PATH block to `~/.zshrc` with a backup; undo with `lab php shims --remove`). Then open a new terminal. Check with `lab php which`.
+- Only interactive zsh terminals use the shim. Background processes (cron, workers) use the version you choose explicitly, and non-interactive scripts use Homebrew's default `php`.
+
+The **Runtimes** menu provides:
+- Install or remove PHP versions.
+- **Extensions**: toggles for PECL extensions (redis, apcu, xdebug, imagick, and others). Extensions bundled with Homebrew PHP are already compiled in and cannot be turned off.
+- **php.ini**: change common values such as `memory_limit`, `upload_max_filesize`, `max_execution_time`.
+- **CLI php.ini**: `lab ini` only changes the FPM pool. For CLI limits (e.g. `memory_limit` for a large test suite), create an `.ini` file in `/opt/homebrew/etc/php/<version>/conf.d/` (e.g. `zz-lab-memory.ini`). `php_admin_value` settings on the FPM pool still override it.
+- **FPM pool**: process mode and `pm.max_children` with consistency validation.
+- **Composer**: view and update.
+
+## Runtimes
+Node, pnpm, Go, and Python are managed by `mise`. This menu shows the installed versions and lets you install other versions or change the default. Installation runs in the background; progress appears in the bottom-right corner.
+
+## Workers and cron
+The **Workers and cron** menu replaces Supervisor and crontab, and runs on top of launchd.
+- **Workers**: always-on processes that are restarted automatically (Laravel queues, bots, and the like). Set the folder, command, PHP version, and number of processes.
+- **Cron**: scheduled tasks, either at an interval (for example every 1 minute) or at specific times.
+- The log for each worker and cron job can be viewed from the same page (the **Log** button).
+- The **Type and command** column shows the task type (icon) and its short command, for example `php artisan schedule:run`; hover to see the full path.
+
+### Suggestions for Laravel projects
+
+The **Laravel projects** card below the list inspects your Laravel sites and gives suggestions. Nothing is created automatically.
+- A project is recognized from an nginx site whose folder contains `artisan`. What is read: whether the code has scheduled tasks, the value of `QUEUE_CONNECTION` (only that value is read from `.env`), and whether any code dispatches jobs to a queue.
+- A **Scheduler (cron)** is needed only if the code has scheduled tasks. The **Suggested** status means there are tasks but no `schedule:run` cron every minute yet; the primary button creates it.
+- A **Queue worker** is needed only if `QUEUE_CONNECTION` is not `sync` and some code dispatches jobs. With `sync` or without jobs, the status is **Not needed**.
+- For items marked **Not needed**, a subtle **Create manually** button is available if you still want to create one. **Exists** means a similar task is already registered.
+- Each button opens a confirmation dialog showing the name, folder, command, and schedule; creating requires re-verification. Tasks run through launchd after you log in on the Mac mini.
+
+# Backups
+
+## What a backup contains
+Every backup contains: the files of all sites (`wwwroot`), a dump of every database (MariaDB, MySQL, PostgreSQL), personal configuration files (dotfiles), SSH public keys, and a snapshot of the panel database, plus a `SHA256SUMS` checklist for verifying integrity. If Docker is running, the database dump from the PostgreSQL containers of Docker apps (names ending in `-postgres-N`) is saved as well; if Docker is off, that part is skipped and noted in the log. SSH private keys and the TOTP encryption key are deliberately excluded. Archives are stored in the `backup/` folder.
+
+## Encrypted secrets (optional, strongly recommended)
+Site `.env` files, 9Router data, and `db.env` are **not** included in plain text. If you provide an `age` **public key**, they are all wrapped in a single `secrets.tar.gz.age` file that only the holder of the private key can open:
+
+1. On a device you trust (not the Mac mini): `age-keygen -o kunci-age.txt`. Keep that file somewhere safe outside this Mac. Do not send its contents to anyone, including in chat.
+2. Take the `Public key: age1...` line (the public key is safe to share), then: `lab backup dest set --age-recipient age1...`.
+3. To restore: `age -d -i kunci-age.txt secrets.tar.gz.age | tar -xzf - -C ~`.
+
+Without a public key, this step is skipped with a clear message in the log; no secrets are stored in plain text.
+
+## Offsite copy (external disk)
+A copy on the same disk is not a real backup. Set a destination on an external disk:
+
+- `lab backup dest set --dir "/Volumes/<nama disk>/<folder>"` (the folder must already exist and be writable).
+- Each backup is then copied to `macmini-backup/<tanggal-jam>/` on that disk, **verified with a checksum**, and the number of copies follows the local retention. `lab backup dest status` shows the latest result.
+- The panel only declares the offsite copy safe if the latest copy passed verification, is less than 14 days old, and is still on the disk. If the disk is not plugged in or the copy fails, a **warning** appears in the panel rather than failing silently.
+
+## Schedule and retention
+- Automatic backups are run by launchd. On the **Backups** page you can set the time, the **interval (1 to 30 days)**, the retention, and **turn automatic backup off** entirely if the disk feels full. While it is off, no new copies are made until it is turned on again or "Run now" is clicked; manual backups still work.
+- From the terminal: `lab backup config set --time 02:30 --keep 7 --every-days 2` (interval) and `--enabled no` (turn off). `lab backup run` always runs a backup even if the schedule is off.
+- Retention is by number of archives (`KEEP`) and age (`DAYS`). The newest archive is never deleted.
+- The "last backup is old" warning follows the schedule: daily is 36 hours, every N days is N days plus 12 hours.
+
+## The Backups page
+- View the list of archives and their sizes.
+- **Browse** the contents of an archive and extract files to `backup/restore/`; the original files are not overwritten.
+- **Clean up**: delete by selection or automatically according to retention, with a preview before it runs. Only files matching the dump or extraction pattern are deleted.
+
+## Important
+Without an offsite destination, backups are stored on the same disk as the data. That protects against accidental deletion, but **not** against disk failure or loss of the device. Set up the offsite destination above, and test restoring regularly (extract a file from an archive and load a dump into a temporary database).
+
+# Apps and services
+
+The **Apps** menu checks each service directly against its port or socket, not from records, so the status reflects the actual state.
+
+## Large downloads that often get interrupted
+
+If your network often interrupts large downloads (symptom: npm/pnpm installs fail with `ECONNRESET`, for example when installing a Next.js project), turn on the local proxy that resumes downloads from the point of interruption:
+
+```
+lab proxy enable     # turn on (LaunchAgent, 127.0.0.1:4873 only)
+lab proxy status     # state and cache contents
+lab proxy disable    # turn off; cache is kept
+lab proxy purge      # delete the cache
+```
+
+- It is used only by project installs started from the panel/`lab` (Next.js and similar) while the proxy is active and healthy; if the proxy is off, installs go straight to the registry as usual.
+- It is not a general-purpose proxy: GET only, npm package paths only, official npm registry only. Files are checked against the registry's SHA-512 integrity value before they are considered complete.
+- An interrupted download keeps going in the background; the next attempt uses the result immediately. The cache is stored in `~/.cache/macpanel/regproxy` (old files are pruned automatically).
+- Projects outside `lab` (where you run `npm install` yourself) can use it with `npm_config_registry=http://127.0.0.1:4873/`.
+
+## Core services
+nginx, PHP-FPM (each version), MariaDB, MySQL, PostgreSQL, Redis, and dnsmasq (DNS for `.lab` domains). Start, stop, restart, and view-log buttons are available. The panel itself cannot be stopped from the panel, and dnsmasq (which runs as root) is display-only; control it with `sudo` in Terminal.
+
+## Bundled apps
+Installed during machine setup and managed with the start/stop buttons; all of them listen only on `127.0.0.1` and are served through nginx on the private network:
+| App | Address | Purpose |
+|---|---|---|
+| Adminer | `db.lab` | Web interface for databases |
+| Uptime Kuma | `kuma.lab` | Uptime monitor |
+| Netdata | `stats.lab` | Detailed system metrics |
+
+## Optional apps
+The **Install** button installs the app and creates the `<name>.lab` address:
+| App | Purpose |
+|---|---|
+| Mailpit | Catches test emails (local SMTP) |
+| Memcached | In-memory cache |
+| 9Router | AI model router and proxy |
+| Apache | Web server for sites that need `.htaccess` (see below) |
+
+### Apache for sites that need .htaccess
+Install **Apache** from the Web server tab, then start it. Apache listens only on `127.0.0.1:8080` and cannot be reached from the network; nginx still handles HTTPS and the private-network restriction. Once it is running, check **Serve with Apache** when adding a PHP or static site (Websites > Add site). That site appears with the Apache type and its own filter tab.
+
+Limits: Apache sites use one vhost per site (`.htaccess` is honored, directory listing is disabled). Advanced per-site settings (rewrite rules, aliases) are not yet available from the panel for this type, and WordPress is still served by nginx. Terminal commands: `lab app install httpd`, `lab service start httpd`, `lab site add <name> <folder> --apache`.
+
+9Router note: the dashboard uses a default password set by its author. 9Router refuses remote logins until that password is changed, so change it first from the machine itself at `http://127.0.0.1:20128` (from another computer: `ssh -L 20128:127.0.0.1:20128 <machine>`, then open `http://localhost:20128`). Account data is stored in `~/.9router` and is not included in panel backups.
+
+## Cloudflare Tunnel (optional)
+`cloudflared` is installed from Homebrew through the Apps page. It has no process of its own: public access is turned on per site in the **Public** tab. The "Running" status means at least one tunnel is active; **Stop** shuts down all tunnels at once. Removing the app also shuts down all tunnels.
+
+## Removing optional apps
+Removal requires re-verification and typing the app name. The app's user data is not deleted.
+
+## The `.lab` domain
+dnsmasq answers every `*.lab` name with this machine's private-network address, and nginx serves HTTPS using a local certificate (mkcert). Client devices need to trust that local CA and use this machine as DNS for `.lab` domains (in Tailscale: Split DNS).
+
+# Monitoring and system
+
+## Overview and Monitor
+The panel records one sample every 30 seconds and keeps it for 7 days. Charts contain only real measurements; if a value fails to be read, the point is empty (not 0).
+
+- **CPU**: total usage.
+- **Memory**: App Memory + Wired + Compressed, the same definition as macOS Activity Monitor (memory used by cache is not counted as used).
+- **Disk**: the data volume. Sizes use base 1000 (GB) like macOS System Settings; memory uses base 1024 like About This Mac. The card also shows "purgeable" space that macOS can free by itself; System Settings adds it to the "available" figure, whereas the "free" figure in the panel is space that is genuinely empty.
+- **Load**: load average.
+- **Bandwidth**: the byte difference per network interface; the period total is the sum of the differences, so a reboot does not lower the figure.
+
+## Hardware
+The **Machine health** card in Overview and the **Hardware** section in Monitor show CPU, GPU, and SSD temperature, fan speed, system power, memory pressure, SSD health, and the disk-full forecast. One sample every 30 seconds, kept for 7 days.
+
+- **Sources.** `macmon` (Apple Silicon, no sudo) is the primary source for CPU/GPU temperature, fans, power, and memory pressure. SSD, memory, and ambient temperatures exist only in Netdata, so they are filled in from there when Netdata is installed. If macmon is absent, temperatures are taken from Netdata and the screen notes that the scale is different. With neither, the screen says "no temperature source" and shows no figures. Install macmon with `brew install macmon`.
+- **Power** is read only from macmon. **Impossible values** (temperatures outside 5 to 125 degrees, negative fan speed, and the like) are discarded, not replaced with another figure.
+- **Memory pressure** is more meaningful than the percentage of memory used: high pressure means macOS is forced to compress or swap memory contents to disk.
+- **SSD health** is only the SMART status (Healthy or Problem). The wear percentage is not available without sudo, so it is not shown.
+- **The disk-full forecast** uses a linear trend and only appears once there is at least 24 hours of data. If usage fluctuates irregularly, the forecast is marked "rough" and does not trigger a warning.
+- **Stale data.** If the latest sample is older than 2 minutes, the screen marks it stale and does not show old figures as the current condition.
+
+## Connectivity
+The **Connectivity** section in Monitor (and two rows in the Machine health card) measures once per minute and keeps the data for 7 days:
+
+- **Tailscale**: the status (Connected, Stopped, Login required), whether this machine is online in the tailnet, and the number of other devices online. Stopped or offline means remote access to this machine is cut off.
+- **Internet**: TCP connect time to two public servers (not a ping, so no special permission is needed). The internet is considered down only if both servers fail.
+- **DNS**: whether a local name (the panel domain) and one public name can be resolved.
+- The availability percentage is calculated from the samples that exist, not from time: if the panel itself is down, that is not counted as the internet being down. A measurement that failed to run is never recorded as "down".
+
+## Phone notifications
+In **Settings > Phone notifications**, important alerts can be sent to your phone through [ntfy](https://ntfy.sh) (a free app for Android and iOS), including a "recovered" message when the problem is resolved.
+
+1. In Settings, click **Generate random topic**, then **Save**. Copy the topic that appears (shown only once) and subscribe to that topic in the ntfy app on your phone.
+2. Click **Send test message** to confirm it reaches your phone, then **Enable**.
+3. Choose the level: important only, or important and warning.
+
+Good to know:
+- **The topic works like a password.** On the public ntfy.sh, anyone who knows the topic can read its messages. The panel stores it encrypted and never shows it again, records it in the audit log, or sends it through the API.
+- **Messages pass through the ntfy server** you chose. The content is only the alert title and details, with no passwords or file paths. For full control, run ntfy yourself and fill in its address (must be https, not an internal address).
+- **The first enable is silent**: alerts that already exist when notifications are first enabled are not sent, only new ones. The test message answers "does the path work".
+- **Not noisy**: an alert must be visible for two consecutive minutes before it is sent, is not resent while it is still active (except important ones, which are reminded every 6 hours), and at most 12 messages are sent per hour.
+- Only an admin through a human session with password re-verification can change it. An API token never can.
+
+## Setting alert thresholds
+
+In **Settings** there is a card "Temperature and memory alert thresholds". It holds the "warning" and "important" limits for CPU/GPU temperature, SSD temperature, memory pressure, and the swap limit. The default values are only reasoned guesses, so it is best to adjust them after you have looked at the charts in Monitor for a few days: set the limit slightly above your machine's normal peak so that the alerts that appear are meaningful.
+
+- Changes are used immediately by the alerts in Overview and by phone notifications, without restarting the panel.
+- The "warning" limit must be lower than the "important" limit. Values outside a sensible range (for example a temperature below 40 °C, which would make the alert fire constantly) are rejected with a clear message.
+- A decimal comma may be used (72,5).
+- The "Restore defaults" button resets everything.
+- Only an admin can change them. Read-only users and API tokens can only view. Every change is recorded in Activity.
+
+## Services exposed to the home network
+
+The **Services exposed to the home network** card in Monitor answers one question: is there a service on this machine that other devices on the home network can reach when it should only be local? Development services (database, cache, mail catcher) should only listen on `127.0.0.1`; use Tailscale for remote access.
+
+- Every 5 minutes the panel lists the services listening outside loopback, then **actually tries to connect from this machine's LAN IP**. A service is considered open only if that connection succeeds; one that listens on all interfaces but is blocked by the firewall is shown as "Blocked", not as a danger.
+- An alert appears when the same service is seen as open 2 times in a row (about 10 minutes), so that a service that has just come up does not immediately trigger an alarm. The alert is also sent to phone notifications if those are turned on. Ports that hold data (database, Redis, Memcached) are rated "important", the others "warning".
+- Built-in macOS services (AirPlay, Continuity, and the like) are marked "macOS system" and do not trigger alerts.
+- **Allow list**: services that are intentionally open (for example nginx, which answers but rejects devices outside the tailnet) are recorded as `process:port`. The "Mark as intended" button adds, "Remove" deletes. This only changes the alert; it does not close the port; to close it, bind the service to 127.0.0.1. Only an admin can change it, and every change is recorded in Activity.
+- **Limits to be aware of**: process names are only visible for services owned by this user. System-owned services (for example SSH and Screen Sharing) are found from connections to ports 1 through 1024 plus a few important ports, and are shown as "Hidden process" with a guessed name based on the port number. System-owned ports above 1024 are not found. This check sends short connections to those ports every 5 minutes, which may be recorded in the related services' logs.
+- From the terminal: `lab sys exposure` shows the raw result (JSON).
+- **Closing a port from the LAN**: the "Firewall rules (pf)" card in the Security tab blocks or allows ports directly from the panel (requires password re-verification). The "Block from LAN" button on a port row fills in its form. The panel does not hold root privileges: it uses a small helper installed once, from that card (enter the Mac login password; it is used once for installation, not stored or recorded) or via `lab firewall install` in the terminal. The "Remove helper and all rules" button removes it again without a password.
+- **Rule status**: "Active" means the root helper proved the rule is loaded in the kernel; "Written, not active" means it is in the list but not yet in effect. The final proof is still to test from another device on the same LAN.
+- **Mounted disks**: the Space and memory tab shows all mounted disks (internal, external, network) with usage, SSD/HDD, and almost-full status. macOS system volumes are hidden. From the terminal: `lab sys volumes`.
+- **"Guarded by pf"**: ports covered by a block rule in the `macminiops-*` anchor are marked this way. That is proof the rule is *written*, not *active*; the connection test runs from the machine itself via loopback and cannot prove it. Confirm with `lab firewall verify`.
+
+The panel flags almost-full disks, high memory, stopped services, sites answering with errors, certificates about to expire, and old backups. From hardware: CPU or GPU temperature 85 (warning) and 95 (important), SSD temperature 70 and 80, macOS throttling CPU speed, memory pressure 80 and 90 percent, swap above 2 GB, a SMART problem, a disk forecast to fill within 14 days (warning) or 3 days (important), and hardware monitoring that has stopped. From connectivity: Tailscale stopped or offline for 2 minutes (important), internet down for 3 minutes, slow internet (average above 300 ms), local DNS failing for 2 minutes, and connectivity monitoring that has stopped.
+
+## System page
+| Tab | Contents |
+|---|---|
+| Security | Status of the firewall, SSH, disk encryption, and the ports currently listening |
+| Processes | Running development processes; can be stopped with SIGTERM (system processes are protected) |
+| Disk | Usage per folder |
+| DNS | dnsmasq status and the resolution of each site (read-only) |
+| Docker | Docker status if installed (read-only) |
+
+Firewall changes are made through the helper installed once (see above). System DNS and sharing still require `sudo` and are not done by the panel; the panel only shows the commands.
+
+## Updates
+The **Updates** menu shows everything that can be updated, split into tabs by type:
+
+| Tab | Contents | How to update |
+|---|---|---|
+| Runtimes | PHP, Python, Node, Go, pnpm | Per package. Moving to a different series (for example PHP 8.5 to 8.6) is treated as major and is not automatic. |
+| Services | nginx, databases, Redis, Apache, cloudflared, and other services run by Homebrew | Per package. The service restarts briefly. Databases are pinned and do not move to a major version without you knowing. |
+| Apps | npm apps such as 9Router | Per app. The `package.json` file is saved first, packages are installed without install scripts, and the app is restarted and tested. If it is not healthy, the old version is restored automatically. |
+| Tools | Command-line programs you installed yourself (gh, composer, and the like) | Per package. |
+| Libraries | Dependencies that Homebrew installed automatically because other programs need them | All at once with a single **Update all libraries** button. Those that change major version are skipped. |
+| MacPanel | There are new commits for this panel | Notification only. Update with `make deploy` in the panel repo. |
+
+The **All** tab does not include libraries because there are many and they do not stand alone. Empty tabs are not shown. If some sources fail to be checked (for example the network is down), the panel says so above the list.
+
+Updates run in the background and their progress appears in the bottom right corner. Each update asks you to retype the target name and re-verify your password.
+
+# Account and security
+
+## General settings
+The **Settings** menu (System group) contains:
+- **Panel name**: shown on the login page, the side menu, and the tab title. Only an admin can change it.
+- **Theme**: Follow system, Light, or Dark for the device in use (saved in the browser). An admin can also set a default theme for devices that have not chosen one.
+- **Style**: four ready-made looks in Settings > Appearance: Technical Paper (default, editorial), Workshop (bold, thick lines), Engine Room (instrument-like), and Frosted Glass (modern, soft). Each style has a light and a dark version. A style only changes colors, fonts, and shapes; the menu layout and functions do not change.
+- **Accent color**: choose from eight colors or your own. The color is adjusted automatically (darker or lighter) so text stays readable in the chosen style and mode, so any color is safe to use. The style, accent, and mode choices are saved in that device's browser only.
+- **Panel logo and favicon**: choose one of 17 icons (which follow the accent color) or upload your own image (PNG, JPG, or WebP, maximum 2 MB). The image is cropped square and scaled down to 128 px; SVG is not accepted. The logo appears in the side menu and on the login page, and the browser tab icon (favicon) changes with it. Saved in that device's browser only.
+- **Password**, **trusted devices**, **2FA**, and **API tokens** (see below).
+
+All of this can also be controlled from Terminal on this machine:
+```
+panel settings get
+panel settings set name "Nama Panel"
+panel settings set theme system|light|dark
+```
+
+## Login
+- Passwords are stored with argon2id. Repeated wrong attempts temporarily lock the account and the IP address.
+- A TOTP code (Google Authenticator or similar) is requested at login. Each code can only be used once.
+- During initial setup, the TOTP key and 10 recovery codes are shown **once**. Keep them somewhere safe (a password manager). Each recovery code is valid only once.
+
+## Turning 2FA on and off
+In **Settings**, the *Two-step verification (2FA)* card:
+- **Turning off** requires your password and a current 6-digit code (or one recovery code). All other sessions are signed out and all trusted devices are revoked. After that, the account signs in with only a username and password.
+- **Turning on** asks for your password again, creates a new TOTP key, then asks for one code to confirm the authenticator app is set up correctly. Once active, 10 new recovery codes are shown **once**; the old codes no longer work.
+- Turning off 2FA lowers security. It is only recommended if access to the panel is already restricted to a private network and you accept the risk.
+
+From Terminal on this machine:
+```
+panel user 2fa off <nama>
+panel user 2fa on <nama>       # shows the TOTP key and recovery codes once
+panel user passwd <nama>       # change the password; all sessions are revoked
+```
+
+## Trusted devices
+On a full login, tick **Trust this device**. That device then only needs a username and password for 30 days.
+- Each account has a maximum of 10 trusted devices.
+- A new session from a trusted device still asks for password re-verification for dangerous actions.
+- Revoke one or all devices in **Settings**. Changing the password or deleting the account revokes all of them.
+- Risk: a person who holds a trusted device and the password can sign in without a 2FA code until that device is revoked.
+
+## Re-verification for dangerous actions
+Actions such as deleting a site or database, viewing credentials, changing configuration, and installing apps ask for your **password again**. Once it is correct, other actions go through without asking again for 15 minutes. Wrong guesses are subject to the same rate limiting as login. Delete actions also ask you to retype the name.
+
+## Roles
+- **Admin**: all actions.
+- **Viewer** (read-only): can only view; cannot change anything and cannot see credentials. A Viewer can still manage their own account: password, 2FA, and trusted devices.
+
+## Managing users
+The **Users** menu (admin only):
+- **Add user**: choose a name and a role. The panel creates a **temporary password** (shown once). Hand it over through a secure channel.
+- On first sign-in, a new account can only **change the password** (and set up 2FA); all other menus are locked until the password is changed. A new account does not use 2FA yet; its owner turns it on themselves in Settings.
+- **Manage** an account: change the role, disable or enable it, reset the password (temporary, must be changed), turn off 2FA (e.g. lost phone), and delete (retype the name).
+- Changing the role, resetting, or disabling signs out all sessions and revokes that account's tokens and trusted devices.
+- Safeguards: none of these can be done on your own account, and at least one active admin must always remain.
+- All actions require re-verification, are recorded in Activity (without passwords), and are not available via API token.
+
+## Managing accounts (from Terminal on this machine)
+```
+panel user add [--role admin|viewer] <nama>
+panel user list
+panel user role <nama> admin|viewer
+panel user rename <lama> <baru>
+panel user disable|enable <nama>
+panel user reset <nama>        # temporary password, shown once
+panel user remove <nama>
+panel audit verify
+```
+Adding an account shows the TOTP key and recovery codes only once. Change your own password from the account menu in the panel.
+
+## Activity log
+The **Activity** menu records every action: who, what, when, and from which IP. Records are cryptographically linked so that silent changes or deletions can be detected.
+
+### Background processes and history
+Long actions (installing or removing a Docker app, installing PHP or a runtime, backups, updates, changing the database version, deploys) run in the background, not in a browser tab. Closing or reloading the page **does not cancel them**.
+
+- **The Processes button in the header** (list icon, next to the theme button) shows a badge with the number of queued or running processes (the icon spins while any exist). Clicking it opens the **Processes and history** popover with the tabs **All, Running, Queued, Done, Failed, Timeout** and their counts (the Interrupted status is included in the Failed tab). The first tab opened is Running or Queued if there are any. Each row shows the name, time, duration, status, and the latest output line if it is still running; clicking a row opens full details. The list contains the 50 most recent processes plus all that are still active, refreshed every 3 seconds while open; **All activity** opens the full history with search. It can be operated with the keyboard: left/right arrows switch tabs, Esc closes.
+- **The process tray** (bottom right corner) shows each queued or running process: the name in plain language, how long it has been running, and the latest output line (e.g. image layer download). After the page is reloaded or opened from another device, the tray reloads the processes that are still running. Successful ones disappear on their own; failed ones stay visible until you close them.
+- **Queued**: long actions run one at a time. The second action has the status **Queued** (with an explanation) until the first finishes, then changes to **Running**.
+- **Activity > Processes and history** is a table of all processes: time, name, user, status, and duration. The **Details** button opens the full output, the time spent waiting in the queue, the exit code, and a copy button; for processes that are still running, the output updates live. Shortcuts: Failed, Queued, Running, Timeout.
+- **Interrupted**: if the panel is restarted while a process is running (e.g. when the panel is updated), that process is cut off and marked Interrupted. Run the action again; installs are safe to repeat.
+- Process output is redacted of passwords and tokens, and image download logs are condensed (one line per layer) so the history does not bloat.
+
+## Security model in brief
+- The panel only listens on loopback and is only exposed through nginx to the private network.
+- The panel does not use a shell and does not run `sudo`; it only calls `lab` commands with validated arguments.
+- There is no web terminal or file manager.
+- Database passwords are never sent to the screen unless you request them through a verified action.
+
+## Quick search
+
+The **Search** box in the top bar opens a search for pages and tabs (e.g. "tailscale", "clean cache", "crontab"), sites, services, databases, tasks, and document titles. Shortcuts: `Ctrl K` (or `Cmd K` on a Mac) from anywhere, or `/` when you are not typing. Arrows select, Enter opens, Esc closes. Site and service data is loaded when the search is opened and cached briefly; admin-only pages do not appear for the read-only role.
+
+## Language
+
+The panel is available in Bahasa Indonesia and English. Choose the language from the profile menu (top right corner), the Profile page, or the login screen. The choice is saved to your account so it follows you to other devices; on the login screen it is only remembered in this browser.
+
+The order of resolution: the account's choice, then the browser language, then Indonesian. The interface, this guide, dates and times, hardware/network/service-exposure alerts, and the disk cleanup catalog follow the chosen language. What is still in Indonesian: error messages and output generated by the server (including the contents of install logs and the results of `lab` commands) and phone notification messages. Text that has no translation yet is shown in Indonesian.
+
+Adding a language (for contributors): copy `ui/src/i18n/locales/id.ts` to `locales/<kode>.ts`, translate the values (do not change keys or `{placeholder}`), then register one line in `LOCALES` in `ui/src/i18n/index.ts`. Keys ending in `.one` are used for the singular form when a language distinguishes it. The `i18n.test.ts` test ensures every language has the same keys and placeholders as the base language.
+
+# lab commands
+
+`lab` is the Terminal command the panel uses behind the scenes. You can also use it directly. All commands reject invalid arguments and are idempotent.
+
+## Uninstall
+
+`lab uninstall` removes MacPanel and, if requested, its bundled apps. Without `--apply` it only prints a plan and changes nothing, so always review the plan first.
+
+```
+lab uninstall --level 1                      # plan: panel only
+lab uninstall --level 2                      # plan: + apps stopped (packages and data stay)
+lab uninstall --level 3 --backup-dir ~/Backups-macpanel   # plan: everything
+lab uninstall --level 1 --apply              # execute
+```
+
+- **Level 1**: the panel LaunchAgent, npm proxy, daily backup, logrotate, firewall from `lab firewall`, the panel encryption key in Keychain, the nginx.conf link, and the panel cache and logs. Sites, databases, and apps are unchanged.
+- **Level 2**: adds stopping and removing from login nginx, PHP-FPM, databases, Redis, Mailpit, Netdata, dnsmasq, Colima, 9router, and Kuma, plus the RustDesk firewall key. Packages and data remain.
+- **Level 3**: adds a final backup to a folder **outside** `~/MacPanel`, verified (hash and archive readability) before anything is deleted; then the bundled Homebrew packages, database data, the mkcert CA, `~/.config/macminiops`, and `~/MacPanel` are deleted. You must retype the machine name (or `--confirm-host NAME`); `--yes` does not skip this confirmation. It is aborted if free space is insufficient or the backup fails verification.
+- Docker tools (`colima`, `docker`, `docker-compose`, `lima`) are **not** removed at level 3 unless you add `--with-docker-tools` or answer yes when asked; you may be using them outside the panel.
+- Levels 1 to 3 never touch Tailscale (see level 4 and `lab tailscale` below), the RustDesk app, Hermes, Homebrew itself, and toolchains (mise, go, node, composer).
+- Run as a regular user; `sudo` is called per step and asks for your password. The panel only displays the command (System → Uninstall) and does not run it.
+- The final backup folder contains `config.tar.gz`, which holds credentials; store it carefully (permissions 0600).
+
+## Closing a port to the home network
+
+`lab firewall` uses the built-in macOS firewall (pf) to reject incoming connections to a single port from other devices on the LAN. The service keeps running; only the inbound path is closed.
+
+```
+lab firewall block 8080 --dry-run   # see the steps, without changing anything
+lab firewall block 8080             # close (loopback and tailnet still allowed)
+lab firewall block 8080 --allow none  # close, only loopback allowed
+lab firewall status                 # list blocked ports and which are active in the kernel
+lab firewall verify                 # proof that the rule is really active in the kernel
+lab firewall unblock 8080           # reopen
+lab firewall install                # install the helper ONCE (sudo); afterwards no sudo
+lab firewall block 3000 --allow none --revert-after 60   # automatically revert in 60 seconds unless confirmed
+lab firewall confirm                # keep a change that is waiting for automatic revert
+```
+
+- **One-time installation**: `lab firewall install` asks for the `sudo` password once in your terminal, then installs a small root-owned helper. From the panel, enter the Mac login password in the firewall card: the panel passes it via stdin to the same command (only that command), without storing or logging it; wrong attempts are limited to 5 per 10 minutes. `lab firewall uninstall` (or the Remove button) removes the helper and all rules without `sudo`. After that, `block`, `unblock`, and the panel buttons no longer need `sudo`. Without the helper, commands still work with `sudo` per step as before.
+- **Helper limits**: it only changes the port list (block from LAN or block entirely), accepts no other commands, and only answers the user who installed it. The panel itself holds no root privileges.
+- **Safeguards**: port 22 (SSH) cannot be blocked. Important ports (53, 80, 443, 9100, 9101, 41641) may only be blocked from the LAN, not entirely. A full block through the panel is automatically reverted after 60 seconds unless confirmed, so you do not lock yourself out.
+- Rules are reloaded automatically at boot by a LaunchDaemon. At boot, the port is closed first and then **waits for Tailscale with no time limit**; as soon as Tailscale is ready, the tailnet allowance is applied automatically. Changes to the port list are also reloaded without a restart.
+- The existing pf configuration is backed up (`.bak.<time>`) and the rule syntax is tested before replacing it.
+- Port 22 (SSH) is rejected because blocking it could lock you out of your own machine.
+- Testing from this machine through the LAN IP does not prove the port is closed (local connections go through loopback). Test from another device on the same network.
+
+## Websites
+```
+lab site add <nama> <folder> [--php 8.4] [--wordpress] [--apache]
+lab site list | remove <nama>
+lab site enable|disable <nama>               # activate / pause
+lab site cert <nama>                         # renew certificate
+lab siteclone <asal> <tujuan> [--with-db]
+
+### Apache (optional, for `.htaccess`)
+
+nginx remains the front door (HTTPS and tailnet restriction). Apache-type sites are served by Apache at `127.0.0.1:8080`, which cannot be reached from the network.
+
+```
+lab app install httpd              # install Apache from Homebrew (not started yet)
+lab service start httpd            # start (stop | restart also exist)
+lab site add blog ~/MacPanel/wwwroot/blog --apache [--php 8.4]
+lab apache sites                   # list Apache vhosts
+lab apache config                  # regenerate config and test syntax
+```
+
+## CLI PHP versions
+```
+lab php shims                       # install the php version picker (PATH block in ~/.zshrc, with backup)
+lab php default [8.3]               # show or set the global CLI default
+lab php which [folder]              # the version used in a folder and why
+lab php status [--json]             # default, shim, and per-site web versions
+```
+
+## Temporary public access
+```
+lab app install cloudflared        # install Cloudflare Tunnel (no process of its own)
+lab public on blog --ttl 120       # open the site to the public for 120 minutes (5-1440), prints a random address
+lab public status [--json]         # active tunnels and their remaining time
+lab public off blog                # close one site (or: lab public off --all)
+```
+A per-site loopback listener is created at `nginx/public/public-NAMA.conf` (outside `sites/`, so it does not show up as a site; `nginx.conf` gets one added include line, with a backup) and is removed automatically when the tunnel stops. System sites, proxies to internal services, and Apache sites are rejected.
+
+The Apache config is generated by `lab` (do not edit it by hand; it will be overwritten). `--apache` cannot be combined with `--wordpress` or a proxy port. In the panel: Websites, Add site, check "Serve with Apache".
+lab appinstall laravel|wordpress <nama> [--php 8.4] [--db mariadb|mysql]
+```
+
+## Databases
+```
+lab db create <nama> [--engine mariadb|mysql|pgsql]
+lab db list
+lab db active [mesin] [bin|formula|version]   # active version of each database engine
+lab db rehearse <mesin> <versi> [--json]      # major-version switch rehearsal on live data: READ-ONLY, the dump is deleted afterwards
+lab docker app list                           # Docker app catalog and its status (JSON)
+lab docker app versions <id>                  # selectable versions (releases and branches)
+lab docker app inspect <id>                  # review image, ports, volumes, .env variable names before installing
+lab docker app install <id> --ref <versi> [--accept-unverified]   # install; the flag is required for apps from outside sources
+lab docker app source list|add <url>|sync <id>|remove <id>   # additional catalog sources from a Git repo
+lab docker app remove <id> [--delete-data --yes]   # remove; data is kept unless --delete-data
+lab service autostart docker on|off|status   # Docker (Colima) starts on its own at login/reboot; does not start/stop the VM
+lab db versions <mesin>                       # available and installed versions (JSON)
+lab db install <mesin> <versi>                # install the target formula only, without replacing anything
+lab db recover [mesin] [--yes]                # diagnosis (without --yes) or recovery of leftovers from a version switch that stopped midway
+lab db upgrade <mesin> <versi> [--rehearse-only] --yes   # panel-guided flow: install, rehearse, then switch
+lab db switch <mesin> <versi> [--dry-run] [--yes]   # major-version switch: freeze writes, copy, verify, swap service; failure = automatic rollback
+lab db dump <nama> [--engine ...]
+lab db restore <nama> [--engine ...] [--file <dump>]
+lab db users <nama> [--engine ...]
+lab db passwd <nama> [--engine ...]
+lab db drop <nama> [--engine ...]
+lab db passwd <nama> [--engine ...] [--password-stdin]   # project user password
+lab db user list <db> [--engine ...]
+lab db user add <db> <user> --privs ro|rw|all [--engine ...] [--password-stdin]
+lab db user passwd|privs|remove <db> <user> [--engine ...]
+lab db root-passwd --engine mariadb|mysql|pgsql [--password-stdin]
+lab dbcfg get|set|slow mariadb|mysql|redis ...
+lab redis password status|enable|disable
+lab sys exposure
+lab proxy status|enable|disable|purge
+lab firewall status
+lab firewall block <port> [--allow tailnet|none] [--dry-run]
+lab firewall unblock <port>
+lab firewall verify
+lab uninstall [--level 1|2|3] [--backup-dir DIR] [--with-docker-tools] [--apply]
+```
+A password of your own choosing is read from stdin (`--password-stdin`), never through arguments. Without it, a random password is generated and printed once. The default `--engine` is `mariadb`. Ports: MariaDB 3306, MySQL 3307, PostgreSQL 5432.
+
+## Runtimes (PHP, Node, Go, Python)
+```
+lab php list | install <ver> | remove <ver>
+lab ext list <ver> | install|remove|enable|disable <ver> <nama>
+lab ini get <ver> | set <ver> kunci=nilai
+lab composer status | install | update | run <situs> <langkah>
+lab runtime list | install | use | remove <alat> <versi>
+```
+
+## Local domain (`lab domain`)
+
+```
+lab domain status            # JSON: current suffix, sites, DNS, resolver, .env references (read-only)
+lab domain check test        # JSON: suffix rating and the plan of new names (read-only)
+lab domain set test --dry-run  # show the plan without changing anything
+lab domain set test          # change the suffix; the old name stays served alongside (needs sudo)
+lab domain set mycompany --accept-risk   # a suffix outside the suggested list, risk accepted
+lab domain finish            # switch the old name off once every device has moved
+lab domain rollback          # cancel an unfinished migration and restore the backup
+```
+
+The suffix is stored in `server/tld` (under the main folder). During the transition the old one is in `server/tld-old`. Each step's backup is in `backup/domain-<time>-set|finish` (mode 0700). `set` changes nginx, mkcert certificates, `dnsmasq.conf`, `/etc/resolver/<suffix>` and the panel origin; a failure midway restores everything. `sudo` is only for dnsmasq and `/etc/resolver`; from the panel the password is sent over stdin.
+
+## Workers and cron
+
+A replacement for Supervisor and crontab, run by launchd (runs after you log in on the Mac mini).
+
+```
+lab worker add <nama> --type php|node|python|cmd --dir <folder> --cmd "<perintah>" [--php 8.4] [--procs 2] [--env KUNCI=nilai]
+lab worker add <nama> --type shell --dir <folder> --script-stdin     # script body is read from stdin
+lab job add <nama> ... <salah satu jadwal>
+lab job add <nama> --type url --url https://situs.lab/schedule/run --cron @hourly
+lab worker|job list | status | restart | remove | logs
+```
+
+**Task types**
+
+| Type | Content | Restrictions |
+|---|---|---|
+| `shell` | Multi-line zsh script, stored at `~/MacPanel/server/tasks/<nama>.sh` (readable only by you), run in the working folder | Unrestricted (pipes, redirects, variables). Max 20000 bytes. Through the panel it requires re-entering your password and is logged |
+| `php`, `node`, `python` | A single command, e.g. `php artisan schedule:run` | The first program must match the type; no quotes, pipes, or `$`; inline code flags (`-r`, `-e`, `-c`) are rejected |
+| `url` | Requests an `http(s)` address via curl (120-second limit) | No spaces or quotes |
+
+**Cron job schedule** (choose one): `--every 5m` or `2h` (every N minutes or hours), `--at 03:00` (daily), or `--cron "<5 columns>"`.
+
+`--cron` uses the format `minute hour day-of-month month day-of-week`, with `*`, lists `1,15`, ranges `8-17`, steps `*/10` or `8-17/2`, and short names (`mon-fri`, `jan`). Aliases: `@hourly`, `@daily`, `@weekly`, `@monthly`, `@yearly`, and `@reboot` (at login). Examples: `*/15 8-17 * * 1-5` (every 15 minutes during working hours), `0 3 1 * *` (the 1st at 03:00).
+
+Two limits are deliberately rejected, not silently translated, because launchd differs from cron:
+- Day-of-month **and** day-of-week must not both be restricted (cron uses OR, launchd uses AND).
+- Expressions that expand to more than 500 schedule entries are rejected; make the minutes or hours less frequent.
+
+The time zone follows the Mac mini. The `lab job list` output separates schedule and command with a tab.
+
+**Suggestions for Laravel projects**
+
+```
+lab laravel detect      # JSON: Laravel projects in nginx and scheduler/worker suggestions (read-only)
+```
+
+In the **Workers and cron** menu, the **Laravel projects** card uses the output of this command. A project is recognized from an nginx site whose `root` is a `public/` folder under `~/MacPanel/wwwroot` and which has `artisan`. Suggestions are built from the project's contents, not guesses:
+
+| Part | Suggested when | Not needed when |
+|---|---|---|
+| Scheduler (cron `php artisan schedule:run` every minute) | The code has scheduled tasks (`$schedule->command(...)` in `app/Console/Kernel.php` or `Schedule::command(...)` in `routes/console.php`; commented-out lines are not counted) and no cron job exists yet | There are no scheduled tasks |
+| Queue worker (`php artisan queue:work`, or `horizon` if `laravel/horizon` is installed) | `QUEUE_CONNECTION` is not `sync`/`null` **and** some code dispatches jobs (`ShouldQueue`, `dispatch`) | `QUEUE_CONNECTION=sync` (jobs run immediately in the request), or no code dispatches jobs |
+
+If the code dispatches jobs but `.env` has no `QUEUE_CONNECTION`, the status is **Check**. Only the `QUEUE_CONNECTION` value is read from `.env`. The **Create scheduler** / **Create worker** buttons open a dialog showing the name, folder, command, and schedule before creating (using the same `lab job add` / `lab worker add`); **Create anyway** is also available for items that are not suggested. Nothing is created automatically.
+
+## Apps and Docker
+
+```
+lab appinstall go|python|nextjs <nama> [--runtime <versi>] [--port <port>]
+lab docker status|overview|stats
+lab docker container start|stop|restart|remove|logs <nama>
+lab docker image pull|remove <ref> | prune
+lab docker compose list | up|down|ps|logs <proyek>
+```
+
+## Services and apps
+```
+lab service list
+lab service start|stop|restart|logs <nama>
+lab app install|remove <nama>
+lab nginx test | reload
+```
+
+## Backups and updates
+```
+lab backup run | list | prune | delete | ls | extract
+lab backup config                            # schedule and retention
+lab backup dest status|set|clear              # offsite destination (--dir /Volumes/<disk>/...) and age public key (--age-recipient age1...)
+lab update check [--json]                    # grouped: runtimes, services, apps, tools, libraries, panel
+lab update apply <paket> [--allow-pinned] [--dry-run]   # target: formula, mise:<alat>, npm:<aplikasi>, lib:all
+lab update apply newver:mise:<alat>@<seri>   # install a new series side by side (node@28, python@3.15); default unchanged
+lab update apply newver:php:<seri>           # new PHP series (e.g. 8.7): the old series is moved to php@X.Y, all FPMs side by side
+lab update pin <formula> [--off]             # hold a Homebrew formula (e.g. composer) so it does not jump to a new major version
+lab php rotate [--dry-run]                   # move the old PHP series from the php formula to php@X.Y (side by side)
+```
+
+## System
+```
+lab sys procs | disk | security | docker | dns | stats | kill | hw | ssd | net [--dns-name nama]
+```
+
+
+## Disk space and memory (`lab clean`, `lab mem`)
+
+Also available in the panel: **System → Space and memory**.
+
+- `lab clean scan`: measures the catalog of known locations, plus the direct subfolders of `~/Library/Caches` and `~/.cache` that are discovered automatically (new apps are detected without code changes), then saves the result. Read-only.
+- `lab clean last`: shows the most recent analysis result.
+- `lab clean run <id> [<id> ...]`: **previews** what would be cleaned. Add `--apply` to actually delete. Entries at the Careful level also need `--confirm-careful`. Detected caches of the Review class need `--confirm-review`; the Locked class (Apple system caches, apps that are currently running, not fully readable) is never deleted.
+- `lab mem top`: a memory summary, the biggest consumers per service, and saving suggestions.
+
+Three levels, set by the catalog in code (not a free path taken from input):
+
+| Level | Contents | Handling |
+|---|---|---|
+| Safe | automatically regenerated caches (Go, Homebrew, npm, pnpm, pip/uv, Composer, node-gyp, golangci-lint, Colima images, npm proxy cache, Trash, old rotated logs) | can be selected directly; the contents are deleted, the folder itself stays |
+| Careful | one-off folders in `backup/` (`migrasi-*`, `unduh-mac`, `pre-macpanel-*`) | one at a time; in the panel the folder name must be retyped |
+| Shown only | Hermes data, Documents, sites, database data, regular backups, Docker data, Applications | never deleted |
+
+Safety rules:
+- An entry is skipped if the related process is running (e.g. `go`, `brew`, `npm`).
+- Symlinks are never followed out of the entry's path.
+- Sizes that cannot be read (macOS permissions) are marked "partial", not guessed.
+- macOS system parts that need Full Disk Access are not counted.
+- Deleting from the panel requires password re-verification and is logged in Activity. An API token must not trigger deletion.
+
+Memory: macOS uses free RAM as a file cache, so a high "used" figure does not necessarily mean a problem. Look at **memory pressure** and swap. Saving suggestions only mention running optional services and PHP-FPM versions not used by nginx (site sockets and snippets such as Adminer are mapped to their versions). `sudo purge` only empties the file cache and makes apps slightly slower afterwards; the panel only displays the command for you to copy.
+
+
+## Tailscale (`lab tailscale`, `lab uninstall --level 4`)
+
+The panel and remote SSH are reached through the tailnet, so Tailscale is treated separately from levels 1-3.
+
+- `lab tailscale status`: installed or not, system daemon, and tailnet status. Read-only.
+- `lab tailscale install`: an installation plan (Homebrew package + a system daemon that runs from boot). Add `--apply` to execute. `sudo` steps are called per step with fixed commands. Logging in to the tailnet (`tailscale up`) opens a browser and **you must do it yourself**; it is never run automatically.
+- `lab tailscale start|stop|restart --apply`: starts, stops, or restarts the daemon (a system service, needs sudo). `lab tailscale down --apply`: leaves the tailnet without stopping the daemon. Without `--apply` it is only a plan. `stop` and `down` cut off remote access, so they refuse to run from an SSH session that comes through the tailnet unless `--allow-remote-cut` is given.
+- Logging in to the tailnet (`tailscale up`) opens a browser and is never run automatically.
+- `lab uninstall --level 4`: removes **only** Tailscale (stop the daemon, delete the package). The panel, sites, databases, backups, and `/etc/resolver` are unchanged. Without `--apply` it is only a plan.
+
+Level 4 safeguards: remote access ends afterwards, so the command refuses to run from an SSH session that came in through the tailnet (the session would drop midway) unless `--allow-remote-cut` is given, and asks you to retype the machine name. The device stays listed in the Tailscale admin console until you delete it there. The app version (not Homebrew) is removed through Finder.
+
+## List filters in the panel
+
+Pages with lists have filter tabs above the list with a count on each tab; empty tabs are hidden. Websites: type (PHP, Proxy, Static, Custom) plus System and Paused. Apps: service group, Not running, Optional. Databases: engine. Workers and cron: status. Backups: age. Docker: container status. Activity: server-side search shortcuts (Failed, Queued, Running, Login, and the like). Filters and the search box work together.
+
+# Troubleshooting
+
+## `https://panel.lab` does not open
+1. Make sure your device is connected to the private network (Tailscale is on).
+2. Make sure DNS for the `.lab` domain points to this machine (Split DNS). Check with `dig panel.lab`.
+3. Certificate warning: install the local CA (mkcert) on your device.
+4. A **403** response means you are accessing from outside the private network; this is intentional.
+5. A **502** response means the panel or the app behind nginx is not running. See the Apps menu.
+
+## The panel does not come back up after a rebuild
+Reload the LaunchAgent with `launchctl bootout` followed by `launchctl bootstrap`, then wait up to 75 seconds. Do not use `kickstart -k`; it force-kills the process.
+
+## A site shows 502
+The PHP-FPM service or the proxied app is not running, or its version is not installed. Check the Apps menu and the site's Log tab.
+
+## Cannot log in to Adminer
+Choose the right system (MySQL for MariaDB and MySQL, PostgreSQL for Postgres), enter the server `127.0.0.1:<port>`, and use the project credentials from the Databases menu. The ports are MariaDB 3306, MySQL 3307, PostgreSQL 5432.
+
+## A Laravel app does not connect to the database
+Match `DB_PORT` in `.env` to the engine: 3306 for MariaDB, 3307 for MySQL. After changing `.env`, run `php artisan config:clear`.
+
+## Forgot password or lost the 2FA device
+Use one recovery code when logging in. If you have none, run `panel user 2fa off <nama>` in Terminal on this machine, then log in with your password and turn 2FA on again in Settings. The password can be changed with `panel user passwd <nama>`.
+
+## A new account cannot open the menus
+An account with a temporary password can only change its password first. Once it is changed, all menus open. If the temporary password is lost, an admin can reset it from the Users menu.
+
+## The database root password was changed but an app fails to connect
+Only clients that use the root account are affected. Update the connection in that client. Projects use their own user and are unchanged.
+
+## Disk full
+The System menu, Space and memory tab shows the largest folders, including Hermes data and the Docker VM. Clean up old backups from the Backups page, and the package cache with `brew cleanup`. In the disk cleaner, the **Dangling Docker images and old build cache** entry only removes untagged images and build cache older than 7 days (Docker must be running); app images, volumes, and data are not touched.
+
+## The Mac is unreachable after a restart
+After a restart on an encrypted disk, the full set of services only comes up once someone logs in at the screen. Avoid restarting while away from the machine, unless you are sure the private network connection comes up before login.
+
+## An agent or script gets 401/403 from the API
+Check the token with `panelctl whoami`. 401: the token is wrong, expired, or revoked (create a new one in Settings). 403 "requires a 'full' token": the action requires a `full` token. 403 "not available via API token": that route is intentionally closed to tokens.
+
+# API and AI agents
+
+Everything you can do in the panel is also available through the API, so scripts or AI agents can control the panel. There are two routes: the `panelctl` command and direct HTTP.
+
+## API tokens
+Create them in **Settings > API tokens** (requires re-entering your password), or in Terminal on this machine:
+```
+panel token create <user> --name <name> --scope read|operate|full [--days 90]
+panel token list
+panel token revoke <id>
+```
+A token is shown **once** and only its hash is stored. It is valid for 1 to 365 days (default 90), at most 10 can be active per account, and it can be revoked at any time. Last use (time and IP) is recorded, and every change action is logged in Activity as `api_call` with the token name.
+
+| Level | Allowed |
+|---|---|
+| `read` | Read only (GET) |
+| `operate` | Read, add, and change: sites, databases, deploys, settings. Excludes actions that require re-verification |
+| `full` | Everything above, plus actions that require re-verification: delete, change config, install apps, run backups. Deletions must include `confirm` containing the target name |
+
+Read-only accounts always get the `read` level. **Never available through a token**, whatever its level: login and 2FA, password changes, trusted devices, token management, database credentials (`creds`), a site's `.env` contents, panel user management (`/api/accounts`), the database root password (`/api/dbroot`), and creating, changing, or deleting database users (a token may only read the list).
+
+Treat a token like a password: do not paste it into chat or a repo, keep it in a secrets manager, and revoke it if it leaks.
+
+## panelctl
+```
+panelctl whoami                     # who am I, token level
+panelctl routes [--filter /api/db]  # list of available endpoints
+panelctl sites | dbs | services | backups | alerts | system
+panelctl hw [--range 1h|24h|7d]     # temperature, fans, power, memory pressure, SSD, disk-full forecast
+panelctl netmon [--range 1h|24h|7d] # Tailscale, internet, DNS
+panelctl audit | jobs [--limit N] [--cursor C] [-q teks]   # paginated history, newest first
+panelctl site-add <nama> <folder|port> [--php 8.4]
+panelctl site-action <nama> enable|disable
+panelctl site-remove <nama> --confirm <nama>        # full token
+panelctl db-create <nama> [--engine mariadb|mysql|pgsql] [--env <berkas .env>]
+panelctl db-dump <nama> [--engine ...]
+panelctl db-drop <nama> --confirm <nama> [--engine ...]   # full token
+panelctl service <id> start|stop|restart
+panelctl backup-run                                  # full token
+panelctl settings | set --name "..." --theme dark
+panelctl get /api/...       panelctl post /api/... '{"kunci":"nilai"}'
+panelctl --wait ...         # wait for the background action to finish
+```
+Output is always JSON; the exit code is 0 on success and 1 if rejected or failed. Configuration:
+- `PANEL_URL` (default `https://panel.lab`)
+- `PANEL_TOKEN`, or store the token in `~/.config/macpanel/token` with permissions 0600 (looser permissions are rejected)
+- `PANEL_CA`: the local CA file, if the device does not yet trust it (mkcert is detected automatically)
+
+From another computer, these commands work only if that device is on the same private network and can resolve `panel.lab`.
+
+## Direct HTTP
+Send the header `Authorization: Bearer <token>` to `https://panel.lab/api/...`. No cookie or CSRF token is needed. `GET /api/routes` returns the list of endpoints along with their minimum level. Background actions (install, backup, deploy) respond with `202` and a `job`; track it at `GET /api/jobs/<id>`.
+
+Example:
+```
+curl --cacert rootCA.pem -H "Authorization: Bearer $PANEL_TOKEN" https://panel.lab/api/sites
+```
+
+## Error responses
+| Code | Meaning |
+|---|---|
+| 401 | Token is invalid, expired, or revoked |
+| 403 | Token level is insufficient, or the route is simply not available through tokens |
+| 429 | Too many attempts from one address; wait a few minutes |
+
+# Docker
+
+Docker is optional and uses no resources until it is installed and started. The panel uses **Colima**: a lightweight virtual machine with no GUI app, running in the background through launchd.
+
+## Installing and starting
+1. Open the **Apps** menu, find **Docker (Colima)**, then **Install**. The panel installs Colima, the Docker CLI, and the Compose plugin through Homebrew (requires internet).
+2. Click **Start**. The first start downloads the VM image and can take a few minutes.
+3. The **Docker** menu shows containers, Compose projects, and images.
+
+The virtual machine is limited to 2 CPUs, 4 GB RAM, and 40 GB disk. From your computer, **only the wwwroot folder** is shared with the VM, not your whole home folder. Uninstalling Docker deletes the VM together with all containers, images, and volumes inside it.
+
+## Containers
+The **Containers** tab shows status, image, ports, and CPU and RAM usage. You can start, stop, restart, view logs, and delete containers (re-verification and retyping the name are required). Data in volumes is not deleted when a container is deleted.
+
+## Compose projects
+Put `compose.yaml` (or `docker-compose.yml`) in a site folder, for example `wwwroot/<nama>`. The **Compose projects** tab lists it; **Start** runs `docker compose up -d`, **Stop** runs `down`.
+
+To stay safe, the file is checked before it is run and **rejected** if it contains:
+- `privileged`, `network_mode: host`, `pid: host`, `ipc: host`, `cap_add`, or `devices`;
+- `security_opt` with `unconfined`;
+- mounts outside wwwroot or ones that include `docker.sock`;
+- ports that are not bound to `127.0.0.1`. Write `"127.0.0.1:8080:80"`, not `"8080:80"`.
+
+To open a container app over HTTPS, create a **Proxy** site to that port in the Websites menu.
+
+## Images
+The **Images** tab: pull images (lowercase name, e.g. `nginx:1.27`), delete images, and clean up unused images.
+
+## What is deliberately missing
+- Running `docker run` with free-form arguments, and a shell inside containers. Access to Docker is equivalent to administrator access in the VM, so the panel only offers the restricted actions above.
+- Installing, creating, or deleting volumes and networks from the panel.
+
+## Troubleshooting
+## Apps (catalog)
+
+The **Apps** tab is a catalog of ready-to-install Docker apps, similar to an app store in a hosting panel. The list is a table with a search box, a single-row category tab strip (monitoring, database, developer, productivity, network, storage, and the **Installed** tab; the tabs can be scrolled sideways), and pages (8 apps per page). Search also matches categories. Each row shows an estimated RAM figure from the manifest (an estimate, not a measured size) so you know before installing; on a Mac with limited RAM, not every app should run at the same time.
+
+**Nothing runs until you press Install.** The catalog is only a list; installing is a separate action.
+
+### Built-in catalog contents (curated)
+
+| Category | Apps |
+|---|---|
+| Monitoring | Uptime Kuma |
+| Database | pgAdmin, phpMyAdmin, Redis Insight |
+| Developer | Gitea, Mailpit |
+| Storage | RustFS (local S3) |
+| Productivity | Vaultwarden, n8n |
+| Network | AdGuard Home |
+
+All use ready-made images, ports only on `127.0.0.1`, and an `https://<nama>.lab` site that is reachable only through the tailnet. Passwords and keys are generated randomly at install time and written to the app's `.env` (mode 600). App-specific notes (first login, extra ports) appear in the Install dialog and on the card once it is running.
+
+Deliberately **not** included: apps that need Docker socket access (e.g. Portainer, Dozzle) because that is equivalent to root access; the panel's security policy rejects mounting `docker.sock`. The container list and logs are already in the Containers tab. MinIO is also absent because its official image has been discontinued by its maker; RustFS is used as the replacement.
+
+### Install and remove
+
+- **Install**: choose a version from the closed list in the manifest (versions are pinned, not `latest`), then the panel prepares the compose file and `.env`, downloads the image, starts the container, creates the nginx site, and tests that the app responds. If the network interrupts a download, the panel retries automatically. Installation runs in the background: it is safe to close or reload the page, and progress is visible in the process tray (bottom right corner) and in the **Activity** menu (see the Background processes section in the Account and security chapter). Source-based apps (e.g. ScopeWeaver) fetch a release from GitHub and build it; that can take 10 to 20 minutes and about 3 GB.
+- **Remove**: the container and site are deleted, but the **data, `.env`, and volumes are kept** so it can be installed again quickly. Tick **Also delete all data** (you must retype the app id) to delete the volumes, image, and folder permanently.
+- API keys (for example the 9Router key) are filled in yourself in the app's `.env` file, not through the panel and not through chat. After filling them in, restart from the Compose projects tab.
+- Only install security apps such as ScopeWeaver to test your own systems or ones you have written permission for.
+
+### Extra catalog sources
+
+You can add a Git repo containing other apps (the **Extra catalog sources** card below the list). Each app is two files: `<id>.json` (name, description, category, port, tag list, `.env` variables) and `<id>.compose.yml` (uses `{tag}` and `{port}`). Because the content comes from a third party, the rules are strict:
+
+- The address must be `https`, with no username or password, and not a raw IP.
+- Only the **image** type (no code to build and no patches). Built-in apps cannot be overridden.
+- The folder and site are forced to equal the id, ports 1024 to 65535, variable names are restricted, and file sizes are limited. Entries that violate these are rejected and the reason is shown.
+- The app is marked **Unverified**. Before installing, the dialog shows the image, ports, volumes, and `.env` variable names, and you must tick an agreement. The panel's security policy is still checked at install time (ports only on `127.0.0.1`, no privileged, no `docker.sock`).
+- Removing a source does not touch apps already installed from it.
+
+Trust only repos you know or have read. Images referenced by a manifest still come from public registries.
+
+From the terminal: `lab docker app list|versions|inspect|install|remove|source`.
+
+## Tables and buttons
+
+The Containers tab shows name, image, status, uptime, CPU/RAM, and ports; the Stop/Start, Restart, Log, and Delete buttons are clearly labeled.
+
+## Troubleshooting
+
+- **Docker is not running after the Mac restarts**: the **Start automatically** card at the top of the Docker page controls whether Docker (the Colima VM, 4 GB RAM) comes up by itself at login or reboot. By default it is **Off** so RAM is not used unnecessarily. Turn it on if you run containers that must always be up. This setting does not start or stop Docker right now, and it asks for re-verification. From the terminal: `lab service autostart docker on|off|status`.
+- **Docker is not running yet**: start it from the Apps menu; see the log `~/Library/Logs/colima.log`.
+- **Compose rejected by policy**: the message names the service and the offending line; change the file according to the list above.
+- **VM disk full**: Images tab, **Clean up unused**.
+
+# Proxy and Cloudflare WARP
+
+The **System, Proxy** tab manages Cloudflare WARP to hide your home IP from the sites you visit. The IP they see becomes a Cloudflare IP. This is **not anonymity**: the Cloudflare IP is shared and often recognized as WARP, and Cloudflare still sees the traffic.
+
+## Why Proxy mode
+
+WARP has two ways of working. **Full tunnel** mode takes over the routes and DNS of the entire computer. If the computer also uses Tailscale, the two collide: Tailscale loses UDP and goes offline, so remote access (including RustDesk over the Tailscale address) is cut as well. **Proxy** mode only creates a tunnel for apps that are pointed at a local SOCKS5 proxy, without touching system routes or DNS, so Tailscale stays normal.
+
+For that reason the panel and `lab` **refuse** full tunnel modes (`warp`, `warp+doh`, `warp+dot`, `tunnel_only`). Allowed modes: `proxy` (recommended), `doh`, `dot` (the last two are DNS only; your IP is not hidden).
+
+## Cards in the panel
+
+- **Cloudflare WARP**: status, connect and disconnect buttons, mode selection, and the proxy address (`socks5://127.0.0.1:<port>`).
+- **macOS system proxy**: a switch that points apps that follow the macOS proxy settings (generally Chrome, Safari, and other Chromium browsers) to WARP without configuring each one. **Off by default.** Local addresses, the home network, the tailnet, and `.lab` domains are excluded (bypassed) so the panel and local sites stay reachable. Your previous proxy settings (including an office proxy) are saved and restored exactly when you turn it off.
+- **Outbound IP check**: compares the IP that outside sites see without the proxy and through the WARP proxy. Addresses are partially masked and the result is "hidden" only if the IPs differ and WARP is actually active.
+
+### Who follows the system proxy
+
+The system proxy applies only to web traffic (TCP) from apps that choose to follow it. Command-line tools (`curl`, `git`, `brew`, `npm`), Go/Node programs, apps with their own proxy settings, and UDP traffic (WebRTC, RustDesk) do **not** follow it; point them manually at the proxy address on the WARP card. Because WebRTC does not follow it, sites such as whoer.net may still show your real IP. Routing all apps through WARP needs full WARP mode, which cuts Tailscale.
+
+## Proxy sources: WARP, Tor, your own VPS, custom proxy
+
+The **Proxy sources** card (at the top of the Proxy tab) chooses where the outbound IP comes from. Each source provides just one local port on `127.0.0.1`; the **active** source is used by the macOS system proxy and the Docker app proxy switch.
+
+| Source | Cost | Notes |
+|---|---|---|
+| WARP | Free | Default. |
+| Tor | Free | Installed through Homebrew. Slow, the IP changes, many sites block Tor exits, and security scans through Tor can be detected as attacks. It is "ready" only after bootstrap reaches 100%. |
+| Your own VPS | Whatever you have | The Mac connects to the VPS over SSH (`ssh -D`); traffic exits with the VPS IP. No third party. |
+| Custom proxy | From you | HTTP, HTTPS, or SOCKS5, optionally with a login. |
+
+Free public proxies are deliberately not provided: their operators can see your traffic, and many are set up to snoop on or inject content.
+
+- **Your own VPS:** the private key must be in `~/.ssh` with permission 600 (use a dedicated key without a passphrase). The panel never reads its contents; only `ssh` reads it. The VPS host key is **pinned**: you paste the fingerprint from the VPS (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`), and the panel rejects a VPS whose fingerprint differs. `ssh` runs with `StrictHostKeyChecking=yes` and a dedicated `known_hosts` file.
+- **Custom proxy with a login:** the login is stored in a file with permission 600 and used by a local forwarder (`gost`, installed through Homebrew). The login does not appear in process arguments, in the registry, in the status sent to the panel, or in Docker containers.
+- **Test:** the Test button exits through that source and compares with the direct IP (masked). For Tor it is also verified through `check.torproject.org`. If the result is "same", that source does not change the visible IP.
+- **Changing the active source:** a system proxy that is currently on is immediately redirected to the new source. A Docker switch that is already on keeps using the old source; turn it off and on again to move it. The active source cannot be deleted.
+- **Guard:** if the active source stops serving, the system proxy is turned off automatically so the internet does not go down with it (applies to all sources, not just WARP).
+- All the panel can prove is the source's outbound IP; it cannot inspect the content of app traffic.
+
+## Docker apps
+
+Catalog apps that support a proxy (currently ScopeWeaver) appear in the **Docker apps** card. Its switch routes the app's traffic to its targets through the WARP proxy so your home IP is not visible. Apps like this often deliberately ignore the `HTTP_PROXY` environment variable and have their own proxy settings; the panel writes that setting into the app's database and then restarts its container. The value is always `socks5://host.docker.internal:<port>` (the Mac's address from inside the container), and that is the only value the panel can write.
+
+- The switch can only be turned on if WARP is connected in Proxy mode and that proxy is **reachable from inside the container**; the panel tests this first.
+- A proxy you have already set in the app yourself is saved and restored exactly when the switch is turned off. Turning the switch off does not touch a proxy that does not belong to the panel.
+- What the panel can prove: the setting is saved, the app is running again, and the proxy is reachable from the container. The panel **cannot** inspect the content of app traffic, so a "via WARP proxy" display means the setting is in place, not that traffic was measured.
+- The app's calls to local services (for example a language model on the Mac) are not moved.
+
+### Other Docker projects (detected automatically)
+
+The same card also lists Docker Compose projects that were **not** installed through the panel. The list is read from container labels in Docker, not from a fixed list, and is marked "From outside the panel". Its switch gives the running services proxy variables (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, and `NO_PROXY` for local addresses), because the WARP proxy port serves both HTTP and SOCKS5.
+
+- Your compose file is **not modified**. The panel creates one extra file at `~/.config/macminiops/warp-compose/<proyek>.yaml` and runs `docker compose up -d` for the running services with both files. Turning the switch off deletes that file and recreates the services with the original file only, so your own previous proxy comes back exactly.
+- Containers are **recreated**. Data in volumes is safe; data that exists only inside the container (without a volume) is lost. For that reason, turning it on asks you to type the project name.
+- Only apps that read the proxy variables follow it; some apps deliberately ignore them.
+- If you run `docker compose up` yourself without that extra file, the proxy does not apply; the status on the card follows what is actually in the container.
+- Projects whose compose file is outside your home folder, or is a symlink, are rejected.
+
+## Installing and removing WARP from the panel
+
+If WARP is not installed yet, the WARP card shows an **Install WARP** form. The panel downloads Cloudflare's official package through Homebrew (checksum verified), checks that its signature is from Cloudflare, installs it with the macOS installer, registers, and sets **Proxy** mode. WARP is deliberately **not connected** yet: a fresh install defaults to full tunnel, which cuts Tailscale, so Proxy mode is set first and connecting is a separate step.
+
+- Installation needs your Mac login password **once**. The panel passes it through stdin to one fixed command, does not store or log it, masks it from output, and limits wrong attempts (5 per 10 minutes, shared with the firewall helper).
+- macOS may ask for approval of a network extension in System Settings. You must approve that yourself on screen; the panel cannot do it.
+- **Remove WARP** (retype `warp`) restores the system proxy, disconnects WARP, deletes the registration, then uninstalls the app through Cloudflare's official uninstaller. A new registration is created if it is installed again.
+
+## Automatic guard
+
+A system proxy pointing at a dead WARP cuts the internet in the apps that follow it. For that reason, while the system proxy is on, a small LaunchAgent checks the WARP proxy every few seconds. If WARP disconnects or stops serving, the system proxy is turned off by itself and the previous settings are restored. Disconnecting WARP through the panel or `lab` also turns off the system proxy first.
+
+## From the terminal
+
+```
+lab warp status                  # combined status (JSON)
+lab warp connect | disconnect
+lab warp mode proxy              # proxy | doh | dot; full tunnel modes are refused
+lab warp ip                      # outbound IP direct vs through the proxy (masked)
+lab warp sysproxy on | off | status
+lab warp app status              # Docker apps that support a proxy
+lab warp app on | off <aplikasi|proyek-compose>
+lab warp install | uninstall [--password-stdin] [--dry-run]
+lab egress status                       # all proxy sources and which one is active
+lab egress add tor | ssh | custom ...   # register a source (not started yet)
+lab egress start | stop | remove | use | test <sumber>
+lab egress install-tool tor | custom    # install tor or gost through Homebrew
+```
+
+## Limits to be aware of
+
+- Firefox and apps with their own proxy settings do not follow the system proxy; point them manually at the proxy address on the card.
+- The system proxy applies only to traffic that respects the macOS settings. Apps that open direct connections do not follow it.
+- Data savings and WARP speed depend on your network; the panel does not measure them.
+
+## Encrypted DNS
+
+Hiding the IP is not enough if DNS still leaks. Ordinary DNS (port 53) is unencrypted, and some network operators **intercept it and redirect it to their own resolver**, even when the computer asks `1.1.1.1`. As a result, checker sites still show the ISP's resolver, even though web IP traffic already goes through WARP. WARP's `proxy` mode resolves site names through the system resolver, so those names get intercepted too.
+
+The **Encrypted DNS** card (at the bottom of the Proxy tab) sets up a local chain: the macOS resolver, then dnsmasq, then `dnscrypt-proxy`, which speaks DNS-over-HTTPS to the provider of your choice (Cloudflare, Quad9, or Google). DoH cannot be redirected the way ordinary DNS can.
+
+- **Turning on:** choose a provider, type your Mac login password in the panel, press **Turn on**. The password is used once for a single `sudo` step (restarting dnsmasq) and is not stored. The panel installs `dnscrypt-proxy` through Homebrew if it is not there yet.
+- **Safe against misconfiguration:** system DNS is only changed after the chain is proven to answer and `*.lab` names still resolve. If any stage fails, everything is rolled back and system DNS is not touched.
+- **Guard and fallback:** dnsmasq tries DoH first and only falls back to the same provider's ordinary DNS if DoH does not answer (e.g. after a reboot, before login, while the DoH agent is not running yet), so the internet and Tailscale do not drop. If the whole chain is down, system DNS is restored automatically to its original value within seconds. While the fallback path is in use, DNS is unencrypted and the card shows "On, not answering".
+- **Turning off:** one button, no password. The DNS of each network service is restored exactly as it was (including "automatic").
+- **Interception test:** compares the resolver that outside sites see through ordinary DNS and through DoH. If they differ, your DNS is being intercepted. If either path does not answer, the result is "cannot conclude yet", not a guess.
+
+Limits to be aware of: the operator can still see that you are using encrypted DNS, only the names are unreadable; the DoH provider you choose can see the names you look up; and an existing dnsmasq now also forwards non-`.lab` names to DoH for devices that use it as DNS over the tailnet. Test sites may show the old resolver for a while because of caching. From the terminal: `lab doh status`, `lab doh on`, `lab doh off`, `lab doh test`.

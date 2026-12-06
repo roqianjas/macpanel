@@ -19,6 +19,7 @@ from labcli.core import (
     need,
     site_exists,
     stream,
+    tld,
 )
 from labcli.dbcfg import DBPORT
 from labcli.deploy import project
@@ -88,7 +89,7 @@ def app_install(a):
                 print(f"percobaan {attempt + 1} gagal, mengulang…", flush=True)
                 time.sleep(4)
             ef = dest / ".env"
-            ef.write_text(set_env_kv(ef.read_text(), dict(kv, DB_CONNECTION="mysql", APP_URL=f"https://{n}.lab", SESSION_DRIVER="file", CACHE_STORE="file", QUEUE_CONNECTION="sync")))
+            ef.write_text(set_env_kv(ef.read_text(), dict(kv, DB_CONNECTION="mysql", APP_URL=f"https://{n}.{tld()}", SESSION_DRIVER="file", CACHE_STORE="file", QUEUE_CONNECTION="sync")))
             os.chmod(ef, 0o600)
             print("== artisan migrate ==", flush=True)
             if stream([php, "artisan", "migrate", "--force"], cwd=str(dest), env=env):
@@ -123,7 +124,7 @@ def app_install(a):
         rollback(dest, dbs)
         print("dibatalkan: folder dan database yang baru dibuat dibersihkan")
         raise
-    print(f"OK: {a.kind} terpasang di {dest}. Buka https://{n}.lab" + (" dan selesaikan wizard WordPress (kredensial database sudah terisi)." if a.kind == "wordpress" else "."))
+    print(f"OK: {a.kind} terpasang di {dest}. Buka https://{n}.{tld()}" + (" dan selesaikan wizard WordPress (kredensial database sudah terisi)." if a.kind == "wordpress" else "."))
 
 
 def site_clone(a):
@@ -183,12 +184,12 @@ def site_clone(a):
                     "DB_PASSWORD": cred["DB_PASSWORD"],
                     "DB_HOST": "127.0.0.1",
                     "DB_PORT": str(cred.get("DB_PORT") or DBPORT.get(eng, 5432)),
-                    "APP_URL": f"https://{dst}.lab",
+                    "APP_URL": f"https://{dst}.{tld()}",
                 }
                 envf.write_text(set_env_kv(text, kv))
                 os.chmod(envf, 0o600)
             else:
-                envf.write_text(set_env_kv(text, {"APP_URL": f"https://{dst}.lab"})) if "APP_URL=" in text else None
+                envf.write_text(set_env_kv(text, {"APP_URL": f"https://{dst}.{tld()}"})) if "APP_URL=" in text else None
         root = out / "public" if (d / "public").is_dir() else out
         args = ["site", "add", dst, str(root)] + (["--php", v] if v else [])
         need(lab(*args), "tambah situs")
@@ -196,4 +197,4 @@ def site_clone(a):
         rollback(out, dbs)
         print("dibatalkan: salinan dan database yang baru dibuat dibersihkan")
         raise
-    print(f"OK: {src} dikloning ke {dst} ({out}). Buka https://{dst}.lab. Database kloning terpisah dari sumber (.env sudah diarahkan ke database baru).")
+    print(f"OK: {src} dikloning ke {dst} ({out}). Buka https://{dst}.{tld()}. Database kloning terpisah dari sumber (.env sudah diarahkan ke database baru).")

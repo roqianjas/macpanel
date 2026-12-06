@@ -1,0 +1,97 @@
+# Databases
+
+All database servers listen only on `127.0.0.1`; none are exposed to the network.
+
+| Engine | Port | Notes |
+|---|---|---|
+| MariaDB | 3306 | The default MySQL/MariaDB port; the default engine when creating a new database |
+| MySQL | 3307 | Runs alongside MariaDB |
+| PostgreSQL | 5432 | |
+| Redis | 6379 | Loopback only; password optional (see the Redis section) |
+
+Clients that connect via `localhost` use the `/tmp/mysql.sock` socket, which points to MariaDB. For MySQL, use `127.0.0.1` with port 3307.
+
+## Changing the database engine version
+
+The **Database engine versions** card at the top of the page shows PostgreSQL, MariaDB, and MySQL. The **Change version** button opens a list of versions: the one that is **Active**, those that are **Installed**, those that are **Available**, and older ones (not selectable; downgrading is not supported).
+
+Two options:
+
+- **Install and rehearse**: installs the target version if it is not present, then rehearses on a copy of your data. The original data is only read, and the active version does not change. Safe to try at any time.
+- **Install, rehearse and switch**: once the rehearsal passes, the panel freezes writes (apps can only read while the data is copied and verified), swaps the service, then verifies again.
+
+Good to know:
+
+- There is a **write pause** during the copy. Do not shut down the Mac or close MacPanel until it finishes.
+- A failure anywhere (data mismatch, service does not come up) means the old version is automatically started again and the freeze is lifted.
+- The old version's data is **not deleted**. The dump used for the move (it contains password hashes) is kept in `backup/db-switch-*`; delete it yourself once you are sure.
+- The button is always available, but it still asks for re-verification and for you to type the target formula name. **Make a backup first** (Backups page); that backup is still on the same disk, not offsite.
+- After the move, MySQL runs through launchd (`com.macminiops.mysql`), no longer through `brew services`.
+
+If MacPanel or the Mac stops in the middle of a version change, run `lab db recover` in the terminal. Without `--yes` it only diagnoses (stale lock, writes still frozen, service down, configuration pointing to the new version, leftover folders). With `--yes` it restores the old version without deleting anything. If the configuration already points to the new version and the service is **responding**, it deliberately changes nothing and asks for your decision, because automatically rolling back could lose writes made on the new version.
+
+The terminal commands are in the lab commands chapter (`lab db versions`, `lab db upgrade`, `lab db rehearse`, `lab db switch`).
+
+## Creating a database
+Go to the **Databases** menu, then **Create database**. The panel creates a database and a user with the same name, along with a random password. The password is stored in the project's credentials file and is never shown on screen; optionally it is written to the `DB_*` keys in the project's `.env`.
+
+For Laravel, fill in `.env` as follows (change `DB_PORT` to match the engine):
+```
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+```
+The `mysql` driver is used for both MariaDB and MySQL.
+
+## Per-database actions
+- **Dump**: saves `<nama>-<mesin>-<waktu>.sql.gz` in `backup/db`.
+- **Restore**: restores from that database's dump or from a file you upload. Dangerous client commands inside the dump are rejected.
+- **Access**: view credentials (requires re-verification), change the project user's password (random, or one of your choosing), and manage additional database users (see below).
+- **Delete**: deletes the database and its user; a final dump is made first. You must retype the name.
+
+## Additional database users
+In the **Access** dialog, under *Database users*, you can create users other than the project user, for example for a read-only report or a second app.
+- **Privileges** per database: *Read-only* (SELECT), *Read-write* (SELECT, INSERT, UPDATE, DELETE), or *Full* (including changing structure). There are no global privileges.
+- **Host** is only `127.0.0.1` and `localhost`; no user can connect from another machine.
+- The password is **random** (shown once) or **your own** (12-100 characters from letters, digits, and `. _ + = : , @ % ^ -`).
+- Changing the password, changing privileges, and deleting require re-verification; deleting also asks you to type the user name. Only users created from the panel can be changed or deleted here; other accounts are not touched.
+- Deleting a database also deletes its additional users.
+- Not available via API token (the list can only be read).
+
+## Database server root passwords
+The *Database server root passwords* card changes the administrator account of MariaDB, MySQL (`root`), and PostgreSQL (`dev`).
+- Choose random or your own, then type the engine name to confirm (requires re-verification).
+- The panel checks that the old password still matches, changes it, saves it to the secrets file owned by the machine owner, then verifies login with the new password. If verification fails, the file is restored.
+- Update the connection in clients that use the root account (e.g. DBeaver). Projects use their own user and are not affected.
+- Not available via API token.
+
+## Server settings
+The **Server settings** section changes key values for MariaDB and MySQL (`max_connections`, `innodb_buffer_pool_size`, `max_allowed_packet`, slow query log) and Redis (`maxmemory`, eviction policy, AOF, save). The values are stored in a panel-specific file, the server restarts briefly, and if it fails to come up, the change is rolled back automatically.
+
+## Adminer
+`https://db.lab` provides a web interface for MariaDB, MySQL, and PostgreSQL. Choose the matching system and fill in the server and port:
+| System | Server |
+|---|---|
+| MySQL / MariaDB | `127.0.0.1:3306` (MariaDB) or `127.0.0.1:3307` (MySQL) |
+| PostgreSQL | `127.0.0.1:5432` |
+
+Use the project credentials from the Databases menu. The server administrator account password is in the secrets file owned by the machine owner and is not shared through the panel.
+
+## Redis
+The Redis browser on the Databases page lets you search and view keys, and delete them (admin only).
+
+Redis only listens on loopback, but other processes on the same machine can still use it if there is no password. To require a password, run this in the terminal:
+
+```
+lab redis password status     # current state (does not show the password)
+lab redis password enable     # create a random password, set it in redis.conf, restart Redis
+lab redis password disable    # restore the original state
+```
+
+- The password is stored in `~/.config/macminiops/redis.env` (permissions 0600). View and copy it yourself from that file for apps or clients such as DBeaver; do not send it in chat.
+- `lab redis` and the browser in the panel use it automatically; the password never appears in process arguments.
+- Your apps that use Redis must be given that password (in Laravel: `REDIS_PASSWORD` in `.env`). Apps that do not use Redis (`array` cache, `sync` queue, `file` session) are not affected.
+- `enable` makes a timestamped backup of `redis.conf` and verifies that a connection without a password is rejected; if that fails, the configuration is restored automatically. If `redis.conf` already contains a `requirepass` that you set yourself, the command stops without changing anything.
+
+## Other clients
+Apps such as DBeaver can connect directly to `127.0.0.1` on the ports above. From another computer, use an SSH tunnel to this machine.

@@ -20,6 +20,7 @@ from labcli.core import (
     sh,
     site_exists,
     stream,
+    tld,
 )
 
 META = ".macpanel.json"
@@ -268,4 +269,4 @@ def app_project(a):
         shutil.rmtree(dest, ignore_errors=True)
         print("dibatalkan: folder, worker, dan situs yang baru dibuat dibersihkan")
         raise
-    print(f"OK: {kind} terpasang di {dest}, berjalan di 127.0.0.1:{port}. Buka https://{n}.lab. Mulai ulang: lab worker restart {n}")
+    print(f"OK: {kind} terpasang di {dest}, berjalan di 127.0.0.1:{port}. Buka https://{n}.{tld()}. Mulai ulang: lab worker restart {n}")

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { BookOpen, Compass, Cog, Database, Globe, Search as SearchIcon, Server, CornerDownLeft } from "lucide-react";
 import { get } from "../../api";
 import { Modal, Skeleton } from "../../ui";
-import { useLang, useT } from "../../i18n";
+import { currentLang, useLang, useT } from "../../i18n";
 import ErrorBoundary from "../../ErrorBoundary";
 import { fromDatabases, fromDocs, fromServices, fromSites, fromTasks, GROUP_ORDER, PAGES, rank, type Group, type Item } from "./model";
 
@@ -20,7 +20,7 @@ async function loadIndex(): Promise<{ items: Item[]; failed: number }> {
     get<{ databases: Record<string, string[]> }>("/api/db").then((d) => fromDatabases(d.databases)),
     get<{ tasks: Parameters<typeof fromTasks>[1] }>("/api/tasks/worker").then((d) => fromTasks("worker", d.tasks)),
     get<{ tasks: Parameters<typeof fromTasks>[1] }>("/api/tasks/job").then((d) => fromTasks("job", d.tasks)),
-    get<{ docs: Parameters<typeof fromDocs>[0] }>("/api/docs").then((d) => fromDocs(d.docs)),
+    get<{ docs: Parameters<typeof fromDocs>[0] }>(`/api/docs?lang=${encodeURIComponent(currentLang())}`).then((d) => fromDocs(d.docs)),
   ]);
   const items = src.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
   cache = { at: Date.now(), items, failed: src.filter((r) => r.status === "rejected").length };

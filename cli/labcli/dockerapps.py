@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 
 from labcli import docker as dkr
-from labcli.core import OPS, ROOT, die
+from labcli.core import OPS, ROOT, die, tld
 
 MANIFESTS = Path(__file__).parent / "dockerapps"
 GIT = "/usr/bin/git"
@@ -34,11 +34,23 @@ def _valid_common(m, stem):
     return isinstance(m, dict) and ID_RE.match(str(m.get("id", ""))) and m["id"] == stem
 
 
+def _sub_tld(v):
+    """Ganti {tld} di semua teks manifest bawaan dengan akhiran domain lokal yang berlaku."""
+    if isinstance(v, str):
+        return v.replace("{tld}", tld())
+    if isinstance(v, list):
+        return [_sub_tld(x) for x in v]
+    if isinstance(v, dict):
+        return {k: _sub_tld(x) for k, x in v.items()}
+    return v
+
+
 def builtin_manifests():
     out = {}
     for f in sorted(MANIFESTS.glob("*.json")):
         m = json.loads(f.read_text())
         if _valid_common(m, f.stem):
+            m = _sub_tld(m)
             m.setdefault("kind", "git")
             m["verified"] = True
             m["source"] = "builtin"
@@ -141,7 +153,7 @@ def status(m):
         desc=m["desc"],
         state=state,
         ref=(mk.get("ref") or ("" if is_image(m) else current_ref(d))) if has else "",
-        site=f"{m['site']}.lab" if has and site_exists(m) else "",
+        site=f"{m['site']}.{tld()}" if has and site_exists(m) else "",
         containers=total,
         running=up,
         data_kept=state == "removed",
@@ -261,7 +273,7 @@ def render_compose(m, tag):
     src = Path(m["_dir"]) / f"{m['id']}.compose.yml"
     if not src.is_file() or src.is_symlink() or src.stat().st_size > 65536:
         die(f"compose bawaan {m['id']} tidak ada atau terlalu besar")
-    return src.read_text().replace("{tag}", tag).replace("{port}", str(m["port"]))
+    return src.read_text().replace("{tag}", tag).replace("{port}", str(m["port"])).replace("{tld}", tld())
 
 
 def write_new_file(path, body, mode):
@@ -295,7 +307,7 @@ def install_image(a, m, log=print):
     write_marker(d, id=m["id"], ref=a.ref, state="installed")
     if not wait_http(m["port"], tries=m.get("wait_tries", 60)):
         die(f"container jalan tetapi 127.0.0.1:{m['port']} belum menjawab; lihat log proyek")
-    print(f"OK: {m['name']} {a.ref} terpasang di https://{m['site']}.lab")
+    print(f"OK: {m['name']} {a.ref} terpasang di https://{m['site']}.{tld()}")
     if m.get("notes"):
         print("Catatan:", m["notes"])
 
@@ -393,7 +405,7 @@ def install(a, log=print):
     write_marker(d, id=m["id"], ref=a.ref, state="installed")
     if not wait_http(m["port"]):
         die(f"container jalan tetapi 127.0.0.1:{m['port']} belum menjawab; lihat log proyek")
-    print(f"OK: {m['name']} {a.ref} terpasang di https://{m['site']}.lab")
+    print(f"OK: {m['name']} {a.ref} terpasang di https://{m['site']}.{tld()}")
 
 
 def remove(a, log=print):

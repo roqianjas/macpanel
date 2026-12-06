@@ -3,7 +3,7 @@ import { CalendarClock, Code2, Globe, Link2, Terminal } from "lucide-react";
 import { errText, post } from "../../api";
 import { Alert, Field, Modal } from "../../ui";
 import { days, DEFAULT_PICK, describe, modes, nextRuns, toBody, type Mode, type Pick } from "./schedule";
-import { localeTag, t, useT } from "../../i18n";
+import { localeTag, t, useT, currentTld } from "../../i18n";
 import { phpAtLeast, usePhpVersions } from "../sites/usePhpVersions";
 
 // Ikon tipe: Terminal = skrip shell, Code2 = bahasa pemrograman, Link2 = URL; dipakai di tabel dan form agar tipe terbaca sekilas.
@@ -173,7 +173,7 @@ export default function AddTask({ kind, onClose, onDone }: { kind: "worker" | "j
         )}
         {f.type === "url" && (
           <Field label={t("dev.task.urlAddr")} hint={t("dev.task.urlHint")}>
-            {(id, d) => <input id={id} aria-describedby={d} className="mono" type="url" placeholder="https://situs.lab/schedule/run" value={f.url} onChange={(e) => up("url", e.target.value)} required />}
+            {(id, d) => <input id={id} aria-describedby={d} className="mono" type="url" placeholder={`https://example.${currentTld()}/schedule/run`} value={f.url} onChange={(e) => up("url", e.target.value)} required />}
           </Field>
         )}
         {kind === "worker" ? (

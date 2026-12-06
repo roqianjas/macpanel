@@ -84,6 +84,36 @@ func forbiddenIP(ip net.IP) bool {
 }
 
 // ValidServer memeriksa URL server ntfy. Pengecekan alamat sebenarnya dilakukan lagi saat koneksi dibuat.
+var (
+	suffixMu      sync.RWMutex
+	localSuffixes = []string{".local", ".lab", ".internal"}
+)
+
+// SetLocalSuffixes menambahkan akhiran domain lokal yang aktif (mis. .test) ke daftar nama internal yang ditolak untuk server notifikasi.
+// Akhiran bawaan (.local, .lab, .internal) selalu tetap ditolak.
+func SetLocalSuffixes(tlds []string) {
+	out := []string{".local", ".lab", ".internal"}
+	for _, t := range tlds {
+		if s := "." + strings.ToLower(strings.TrimPrefix(t, ".")); len(s) > 1 {
+			out = append(out, s)
+		}
+	}
+	suffixMu.Lock()
+	localSuffixes = out
+	suffixMu.Unlock()
+}
+
+func internalSuffix(h string) bool {
+	suffixMu.RLock()
+	defer suffixMu.RUnlock()
+	for _, s := range localSuffixes {
+		if strings.HasSuffix(h, s) {
+			return true
+		}
+	}
+	return false
+}
+
 func ValidServer(raw string, allowLocal bool) (string, error) {
 	raw = strings.TrimSpace(raw)
 	u, err := url.Parse(raw)
@@ -103,7 +133,7 @@ func ValidServer(raw string, allowLocal bool) (string, error) {
 		if ip := net.ParseIP(u.Hostname()); ip != nil && forbiddenIP(ip) {
 			return "", errors.New("alamat server tidak boleh alamat internal")
 		}
-		if h := strings.ToLower(u.Hostname()); h == "localhost" || strings.HasSuffix(h, ".local") || strings.HasSuffix(h, ".lab") || strings.HasSuffix(h, ".internal") {
+		if h := strings.ToLower(u.Hostname()); h == "localhost" || internalSuffix(h) {
 			return "", errors.New("alamat server tidak boleh nama internal")
 		}
 	}

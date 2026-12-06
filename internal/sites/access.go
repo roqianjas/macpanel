@@ -279,9 +279,18 @@ func aliasOK(a *core.App, alias string) bool {
 var hostLabel = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
 // publicHostOK: nama host umum (mis. mesin.tailnet.ts.net atau contoh.com). Tanpa wildcard, tanpa IP, tanpa TLD lokal
-// (.lab milik aliasOK), minimal dua label. Nama ini tidak mendapat sertifikat lokal.
+// (akhiran lokal milik aliasOK), minimal dua label. Nama ini tidak mendapat sertifikat lokal.
 func publicHostOK(a *core.App, h string) bool {
-	if len(h) > 253 || strings.HasSuffix(h, "."+a.TLD) || strings.HasSuffix(h, ".local") || strings.HasSuffix(h, ".localhost") {
+	if len(h) > 253 || strings.HasSuffix(h, ".local") || strings.HasSuffix(h, ".localhost") {
+		return false
+	}
+	// semua akhiran lokal yang aktif (selama migrasi domain, yang lama ikut) bukan nama publik
+	for _, t := range core.ActiveTLDs(a.Root) {
+		if strings.HasSuffix(h, "."+t) {
+			return false
+		}
+	}
+	if strings.HasSuffix(h, "."+a.TLD) {
 		return false
 	}
 	ls := strings.Split(h, ".")

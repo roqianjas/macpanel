@@ -1,0 +1,34 @@
+# Backups
+
+## What a backup contains
+Every backup contains: the files of all sites (`wwwroot`), a dump of every database (MariaDB, MySQL, PostgreSQL), personal configuration files (dotfiles), SSH public keys, and a snapshot of the panel database, plus a `SHA256SUMS` checklist for verifying integrity. If Docker is running, the database dump from the PostgreSQL containers of Docker apps (names ending in `-postgres-N`) is saved as well; if Docker is off, that part is skipped and noted in the log. SSH private keys and the TOTP encryption key are deliberately excluded. Archives are stored in the `backup/` folder.
+
+## Encrypted secrets (optional, strongly recommended)
+Site `.env` files, 9Router data, and `db.env` are **not** included in plain text. If you provide an `age` **public key**, they are all wrapped in a single `secrets.tar.gz.age` file that only the holder of the private key can open:
+
+1. On a device you trust (not the Mac mini): `age-keygen -o kunci-age.txt`. Keep that file somewhere safe outside this Mac. Do not send its contents to anyone, including in chat.
+2. Take the `Public key: age1...` line (the public key is safe to share), then: `lab backup dest set --age-recipient age1...`.
+3. To restore: `age -d -i kunci-age.txt secrets.tar.gz.age | tar -xzf - -C ~`.
+
+Without a public key, this step is skipped with a clear message in the log; no secrets are stored in plain text.
+
+## Offsite copy (external disk)
+A copy on the same disk is not a real backup. Set a destination on an external disk:
+
+- `lab backup dest set --dir "/Volumes/<nama disk>/<folder>"` (the folder must already exist and be writable).
+- Each backup is then copied to `macmini-backup/<tanggal-jam>/` on that disk, **verified with a checksum**, and the number of copies follows the local retention. `lab backup dest status` shows the latest result.
+- The panel only declares the offsite copy safe if the latest copy passed verification, is less than 14 days old, and is still on the disk. If the disk is not plugged in or the copy fails, a **warning** appears in the panel rather than failing silently.
+
+## Schedule and retention
+- Automatic backups are run by launchd. On the **Backups** page you can set the time, the **interval (1 to 30 days)**, the retention, and **turn automatic backup off** entirely if the disk feels full. While it is off, no new copies are made until it is turned on again or "Run now" is clicked; manual backups still work.
+- From the terminal: `lab backup config set --time 02:30 --keep 7 --every-days 2` (interval) and `--enabled no` (turn off). `lab backup run` always runs a backup even if the schedule is off.
+- Retention is by number of archives (`KEEP`) and age (`DAYS`). The newest archive is never deleted.
+- The "last backup is old" warning follows the schedule: daily is 36 hours, every N days is N days plus 12 hours.
+
+## The Backups page
+- View the list of archives and their sizes.
+- **Browse** the contents of an archive and extract files to `backup/restore/`; the original files are not overwritten.
+- **Clean up**: delete by selection or automatically according to retention, with a preview before it runs. Only files matching the dump or extraction pattern are deleted.
+
+## Important
+Without an offsite destination, backups are stored on the same disk as the data. That protects against accidental deletion, but **not** against disk failure or loss of the device. Set up the offsite destination above, and test restoring regularly (extract a file from an archive and load a dump into a temporary database).

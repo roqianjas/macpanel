@@ -135,6 +135,20 @@ lab composer status | install | update | run <situs> <langkah>
 lab runtime list | install | use | remove <alat> <versi>
 ```
 
+## Domain lokal (`lab domain`)
+
+```
+lab domain status            # JSON: akhiran sekarang, situs, DNS, resolver, rujukan .env (hanya membaca)
+lab domain check test        # JSON: penilaian akhiran dan rencana nama baru (hanya membaca)
+lab domain set test --dry-run  # tampilkan rencana tanpa mengubah apa pun
+lab domain set test          # ganti akhiran; nama lama tetap dilayani berdampingan (butuh sudo)
+lab domain set mycompany --accept-risk   # akhiran di luar daftar saran, risiko disetujui
+lab domain finish            # matikan nama lama setelah semua perangkat berpindah
+lab domain rollback          # batalkan migrasi yang belum selesai, pulihkan cadangan
+```
+
+Akhiran disimpan di `server/tld` (di bawah folder utama). Selama transisi nama lama ada di `server/tld-old`. Cadangan tiap langkah ada di `backup/domain-<waktu>-set|finish` (izin 0700). `set` mengubah nginx, sertifikat mkcert, `dnsmasq.conf`, `/etc/resolver/<akhiran>`, dan origin panel; kegagalan di tengah jalan memulihkan semuanya. `sudo` hanya untuk dnsmasq dan `/etc/resolver`; dari panel, password dikirim lewat stdin.
+
 ## Worker dan cron
 
 Pengganti Supervisor dan crontab, dijalankan launchd (berjalan setelah Anda login di Mac mini).

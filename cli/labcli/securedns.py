@@ -23,7 +23,7 @@ import sys
 import time
 from pathlib import Path
 
-from labcli.core import ENV, HOME, ROOT
+from labcli.core import ENV, HOME, ROOT, tld
 
 
 class DohError(Exception):
@@ -44,7 +44,7 @@ SNIPPET = Path("/opt/homebrew/etc/dnsmasq.d/macminiops-doh.conf")
 LISTEN_HOST = "127.0.0.1"
 UPSTREAM_PORT = 5053
 SYSTEM_PORT = 53
-LOCAL_CHECK_NAME = "doh-check.lab"  # semua *.lab dijawab dnsmasq lewat address=/lab/...
+LOCAL_CHECK_NAME = f"doh-check.{tld()}"  # semua *.<akhiran> dijawab dnsmasq lewat address=/<akhiran>/...
 WHOAMI = "whoami.akamai.net"
 
 DIR = HOME / ".config" / "macminiops" / "doh"

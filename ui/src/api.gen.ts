@@ -31,6 +31,7 @@ export type GetPath =
   | "/api/docker/stats"
   | "/api/docs"
   | "/api/doh"
+  | "/api/domain"
   | "/api/egress"
   | "/api/exposure"
   | "/api/firewall"
@@ -137,6 +138,10 @@ export type PostPath =
   | "/api/doh/off"
   | "/api/doh/on"
   | "/api/doh/test"
+  | "/api/domain/check"
+  | "/api/domain/finish"
+  | "/api/domain/rollback"
+  | "/api/domain/set"
   | "/api/egress/install-tool"
   | "/api/egress/sources"
   | `/api/egress/${string}/${string}`

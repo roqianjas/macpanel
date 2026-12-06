@@ -1,6 +1,6 @@
 # Usage
 
-Panel user guide (also shown inside the panel under Dokumentasi, in Indonesian).
+Panel user guide, Indonesian (also shown inside the panel under Dokumentasi). English: USAGE.en.md.
 
 ---
 
@@ -31,6 +31,24 @@ MacPanel adalah panel web untuk mengelola Mac sebagai server pengembangan: websi
 | Sistem | Pengaturan | Nama dan tema panel, kata sandi, 2FA, perangkat tepercaya, token API |
 | Sistem | Pengguna | Akun panel: tambah, peran, nonaktifkan, reset, hapus (admin) |
 | Sistem | Dokumentasi | Halaman ini |
+
+## Bilah atas
+
+Di bagian atas setiap halaman ada, dari kiri ke kanan:
+- **Cari** (`Ctrl K` atau `Cmd K`): lompat ke halaman, situs, layanan, database, tugas, atau dokumen.
+- **Peringatan**: jumlah peringatan aktif; klik membuka Ringkasan.
+- **Proses**: semua proses latar belakang (pemasangan, pembaruan, penghapusan, backup). Lencana menunjukkan berapa yang sedang antre atau berjalan. Klik membuka daftar bertab **Semua, Berjalan, Antre, Selesai, Gagal, Timeout** dengan jumlahnya; klik satu baris untuk melihat detail dan keluarannya. Proses terus berjalan di server walau tab ditutup atau halaman dimuat ulang. Rinciannya ada di bab Akun dan keamanan.
+- **Tema**: terang, gelap, atau mengikuti sistem.
+- **Profil**: nama, avatar, bahasa, dan keluar.
+
+## Halaman Dokumentasi
+
+Menu **Dokumentasi** memuat panduan ini. Tiap bab punya ikon sendiri agar mudah dibedakan.
+- **Cari** di kolom atas daftar bab: hasil diurutkan (judul dulu), menampilkan cuplikan kalimat yang cocok dan jumlah kecocokan.
+- **Di halaman ini**: daftar isi bab yang sedang dibuka; klik untuk melompat ke bagiannya (di layar lebar tampil di kanan dan menandai bagian yang sedang dibaca).
+- **Sebelumnya** dan **Berikutnya** di bawah bab membawa Anda ke bab di sebelahnya.
+- Blok perintah punya tombol **Salin**.
+- Panduan mengikuti bahasa antarmuka (Indonesia atau English).
 
 ## Daftar yang panjang
 
@@ -79,6 +97,28 @@ Versi runtime (Go, Python, Node) dapat dipilih; kosong berarti versi bawaan dari
 Tab **Deploy** mengenali proyek ini: Go menjalankan `go build`, Python `pip install -r requirements.txt`, Next.js install dan build dengan pnpm atau npm, lalu **Mulai ulang aplikasi** me-restart workernya. Menghapus situs ikut menghentikan dan menghapus workernya. Log aplikasi ada di menu **Worker dan cron**.
 
 Untuk proyek yang sudah ada, gunakan **Tambah situs** jenis Proxy dan buat workernya sendiri di **Worker dan cron**.
+
+## Domain lokal (akhiran situs)
+
+Semua situs memakai satu akhiran global, bawaannya `.lab`. Akhiran ini diatur di **Pengaturan, Domain lokal** dan menjadi acuan nginx, sertifikat, DNS lokal, panel, dan teks panduan ini (di mana pun tertulis `.lab`, baca sebagai akhiran Anda).
+
+Untuk menggantinya, tekan **Ganti akhiran** dan ikuti tiga langkah:
+
+1. **Pilih.** Pilih saran (`.lab`, `.test`, `.internal`, `.home.arpa`) atau ketik sendiri. Panel langsung memberi penilaian: *Disarankan*, *Hati-hati* (perlu centang persetujuan), atau *Ditolak*. Ditolak bila akhiran dicadangkan sistem (`.local` bentrok dengan mDNS, `.localhost` hanya jalan di mesin ini) atau akhiran internet nyata/dipaksa HTTPS oleh browser (`.dev`, `.app`, `.com`, kode negara).
+2. **Tinjau.** Tabel menampilkan nama baru setiap situs, apa yang ditulis ulang, berkas `.env` dan aplikasi Docker yang perlu Anda sesuaikan, serta nilai split DNS untuk Tailscale.
+3. **Konfirmasi.** Ketik ulang akhiran barunya dan masukkan password sudo (dipakai sekali untuk dnsmasq dan `/etc/resolver`, tidak disimpan).
+
+Yang terjadi: konfigurasi lama dicadangkan, sertifikat dibuat ulang, nginx dan dnsmasq ditulis ulang, lalu panel dimulai ulang sebentar. Selama **masa transisi** nama lama dan baru dilayani berdampingan sehingga perangkat yang belum siap tidak terkunci. Bila sesuatu gagal di tengah jalan, semua berkas dikembalikan otomatis.
+
+Setelah masuk ke panel di alamat baru dan semua perangkat memakai akhiran baru, tekan **Selesaikan** untuk mematikan nama lama. Selama transisi belum selesai, **Batalkan** memulihkan seluruh konfigurasi dari cadangan.
+
+Yang tidak diubah otomatis, dan akan dilaporkan di akhir:
+
+- **DNS Tailscale** untuk laptop dan HP: tambahkan split DNS di konsol admin Tailscale dengan nilai yang ditampilkan.
+- **Berkas `.env` proyek** (mis. `APP_URL`): panel hanya menyebut nama berkas dan kuncinya, tanpa membaca atau menampilkan nilainya.
+- **Aplikasi Docker** yang menyimpan nama domain: nama di berkas compose diganti, tetapi aplikasi perlu dimulai ulang.
+
+Sesi login tidak berpindah antar domain, jadi masuk lagi di alamat baru.
 
 ## Pengaturan per situs
 Klik nama situs untuk membuka tab:
@@ -238,7 +278,17 @@ Node, pnpm, Go, dan Python dikelola oleh `mise`. Menu ini memperlihatkan versi y
 Menu **Worker dan cron** adalah pengganti Supervisor dan crontab, berjalan di atas launchd.
 - **Worker**: proses yang selalu hidup dan dihidupkan ulang otomatis (queue Laravel, bot, dan sejenisnya). Tentukan folder, perintah, versi PHP, dan jumlah proses.
 - **Cron**: tugas terjadwal, per interval (misalnya tiap 1 menit) atau pada jam tertentu.
-- Log tiap worker dan cron dapat dilihat dari halaman yang sama.
+- Log tiap worker dan cron dapat dilihat dari halaman yang sama (tombol **Log**).
+- Kolom **Tipe dan perintah** memperlihatkan jenis tugas (ikon) dan perintah ringkasnya, misalnya `php artisan schedule:run`; arahkan kursor untuk melihat path lengkapnya.
+
+### Saran untuk proyek Laravel
+
+Kartu **Proyek Laravel** di bawah daftar memeriksa situs Laravel Anda dan memberi saran. Tidak ada yang dibuat otomatis.
+- Proyek dikenali dari situs nginx yang foldernya berisi `artisan`. Yang dibaca: ada tidaknya tugas terjadwal di kode, nilai `QUEUE_CONNECTION` (hanya nilai itu yang dibaca dari `.env`), dan apakah ada kode yang mengirim job ke antrean.
+- **Scheduler (cron)** dibutuhkan hanya bila kode punya tugas terjadwal. Status **Disarankan** berarti ada tugas tetapi belum ada cron `schedule:run` setiap menit; tombol utama membuatnya.
+- **Worker queue** dibutuhkan hanya bila `QUEUE_CONNECTION` bukan `sync` dan ada kode yang mengirim job. Dengan `sync` atau tanpa job, statusnya **Tidak perlu**.
+- Untuk yang **Tidak perlu**, tersedia tombol pelan **Buat manual** bila Anda tetap ingin membuatnya. **Sudah ada** berarti tugas sejenis sudah terdaftar.
+- Setiap tombol membuka dialog konfirmasi berisi nama, folder, perintah, dan jadwal; pembuatan butuh verifikasi ulang. Tugas berjalan lewat launchd setelah Anda login di Mac mini.
 
 # Backup
 
@@ -527,7 +577,7 @@ Kotak **Cari** di bilah atas membuka pencarian untuk halaman dan tab (mis. "tail
 
 Panel tersedia dalam Bahasa Indonesia dan English. Pilih bahasa dari menu profil (pojok kanan atas), halaman Profil, atau layar login. Pilihan disimpan di akun Anda sehingga ikut ke perangkat lain; di layar login hanya diingat di browser ini.
 
-Urutan penentuan: pilihan akun, lalu bahasa browser, lalu Indonesia. Seluruh antarmuka diterjemahkan. Yang masih berbahasa Indonesia: panduan ini, teks peringatan perangkat keras/jaringan/perkiraan disk, deskripsi katalog pembersihan disk, dan pesan galat dari server. Teks yang belum punya terjemahan tidak pernah kosong; panel memakai teks aslinya.
+Urutan penentuan: pilihan akun, lalu bahasa browser, lalu Indonesia. Antarmuka, panduan ini, tanggal dan jam, peringatan perangkat keras/jaringan/paparan layanan, dan katalog pembersihan disk mengikuti bahasa pilihan. Yang masih berbahasa Indonesia: pesan galat dan keluaran yang dibuat server (termasuk isi log pemasangan dan hasil perintah `lab`) serta pesan notifikasi ke ponsel. Teks yang belum punya terjemahan tampil dalam bahasa Indonesia.
 
 Menambah bahasa (untuk kontributor): salin `ui/src/i18n/locales/id.ts` menjadi `locales/<kode>.ts`, terjemahkan nilainya (jangan ubah kunci atau `{placeholder}`), lalu daftarkan satu baris di `LOCALES` pada `ui/src/i18n/index.ts`. Kunci berakhiran `.one` dipakai untuk bentuk tunggal bila bahasa membedakannya. Tes `i18n.test.ts` memastikan setiap bahasa memiliki kunci dan placeholder yang sama dengan bahasa dasar.
 
@@ -667,6 +717,20 @@ lab ini get <ver> | set <ver> kunci=nilai
 lab composer status | install | update | run <situs> <langkah>
 lab runtime list | install | use | remove <alat> <versi>
 ```
+
+## Domain lokal (`lab domain`)
+
+```
+lab domain status            # JSON: akhiran sekarang, situs, DNS, resolver, rujukan .env (hanya membaca)
+lab domain check test        # JSON: penilaian akhiran dan rencana nama baru (hanya membaca)
+lab domain set test --dry-run  # tampilkan rencana tanpa mengubah apa pun
+lab domain set test          # ganti akhiran; nama lama tetap dilayani berdampingan (butuh sudo)
+lab domain set mycompany --accept-risk   # akhiran di luar daftar saran, risiko disetujui
+lab domain finish            # matikan nama lama setelah semua perangkat berpindah
+lab domain rollback          # batalkan migrasi yang belum selesai, pulihkan cadangan
+```
+
+Akhiran disimpan di `server/tld` (di bawah folder utama). Selama transisi nama lama ada di `server/tld-old`. Cadangan tiap langkah ada di `backup/domain-<waktu>-set|finish` (izin 0700). `set` mengubah nginx, sertifikat mkcert, `dnsmasq.conf`, `/etc/resolver/<akhiran>`, dan origin panel; kegagalan di tengah jalan memulihkan semuanya. `sudo` hanya untuk dnsmasq dan `/etc/resolver`; dari panel, password dikirim lewat stdin.
 
 ## Worker dan cron
 

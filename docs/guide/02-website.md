@@ -27,6 +27,28 @@ Tab **Deploy** mengenali proyek ini: Go menjalankan `go build`, Python `pip inst
 
 Untuk proyek yang sudah ada, gunakan **Tambah situs** jenis Proxy dan buat workernya sendiri di **Worker dan cron**.
 
+## Domain lokal (akhiran situs)
+
+Semua situs memakai satu akhiran global, bawaannya `.lab`. Akhiran ini diatur di **Pengaturan, Domain lokal** dan menjadi acuan nginx, sertifikat, DNS lokal, panel, dan teks panduan ini (di mana pun tertulis `.lab`, baca sebagai akhiran Anda).
+
+Untuk menggantinya, tekan **Ganti akhiran** dan ikuti tiga langkah:
+
+1. **Pilih.** Pilih saran (`.lab`, `.test`, `.internal`, `.home.arpa`) atau ketik sendiri. Panel langsung memberi penilaian: *Disarankan*, *Hati-hati* (perlu centang persetujuan), atau *Ditolak*. Ditolak bila akhiran dicadangkan sistem (`.local` bentrok dengan mDNS, `.localhost` hanya jalan di mesin ini) atau akhiran internet nyata/dipaksa HTTPS oleh browser (`.dev`, `.app`, `.com`, kode negara).
+2. **Tinjau.** Tabel menampilkan nama baru setiap situs, apa yang ditulis ulang, berkas `.env` dan aplikasi Docker yang perlu Anda sesuaikan, serta nilai split DNS untuk Tailscale.
+3. **Konfirmasi.** Ketik ulang akhiran barunya dan masukkan password sudo (dipakai sekali untuk dnsmasq dan `/etc/resolver`, tidak disimpan).
+
+Yang terjadi: konfigurasi lama dicadangkan, sertifikat dibuat ulang, nginx dan dnsmasq ditulis ulang, lalu panel dimulai ulang sebentar. Selama **masa transisi** nama lama dan baru dilayani berdampingan sehingga perangkat yang belum siap tidak terkunci. Bila sesuatu gagal di tengah jalan, semua berkas dikembalikan otomatis.
+
+Setelah masuk ke panel di alamat baru dan semua perangkat memakai akhiran baru, tekan **Selesaikan** untuk mematikan nama lama. Selama transisi belum selesai, **Batalkan** memulihkan seluruh konfigurasi dari cadangan.
+
+Yang tidak diubah otomatis, dan akan dilaporkan di akhir:
+
+- **DNS Tailscale** untuk laptop dan HP: tambahkan split DNS di konsol admin Tailscale dengan nilai yang ditampilkan.
+- **Berkas `.env` proyek** (mis. `APP_URL`): panel hanya menyebut nama berkas dan kuncinya, tanpa membaca atau menampilkan nilainya.
+- **Aplikasi Docker** yang menyimpan nama domain: nama di berkas compose diganti, tetapi aplikasi perlu dimulai ulang.
+
+Sesi login tidak berpindah antar domain, jadi masuk lagi di alamat baru.
+
 ## Pengaturan per situs
 Klik nama situs untuk membuka tab:
 | Tab | Fungsi |

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Eraser, Eye, HardDrive, Lock, ScanSearch, ShieldCheck, Trash2, TriangleAlert } from "lucide-react";
 import { errText, get, post } from "../../api";
+import { cleanCost, cleanLabel, cleanWhy } from "../../serverText";
 import { fmtBytes } from "../../lib";
 import { useT } from "../../i18n";
 import { trackJob } from "../../jobs";
@@ -129,10 +130,10 @@ export default function CleanSection() {
                     {filled.map((r) => (
                       <li key={r.id} className="crow">
                         <label className={`clean-pick ${isBusy(r) ? "is-locked" : ""}`}>
-                          <input type="checkbox" checked={picked.has(r.id) && !isBusy(r)} disabled={isBusy(r)} onChange={() => toggle(r.id)} aria-label={t("system.cl.pick", { label: r.label })} />
+                          <input type="checkbox" checked={picked.has(r.id) && !isBusy(r)} disabled={isBusy(r)} onChange={() => toggle(r.id)} aria-label={t("system.cl.pick", { label: cleanLabel(r) })} />
                           <span>
-                            <span className="clean-name">{r.label}</span>
-                            <span className="small muted block">{r.why} {r.cost}</span>
+                            <span className="clean-name">{cleanLabel(r)}</span>
+                            <span className="small muted block">{cleanWhy(r)} {cleanCost(r)}</span>
                             {isBusy(r) && (
                               <span className="small block warn-text">
                                 <Lock aria-hidden="true" size={12} /> {t("system.cl.busy", { procs: (r.busy ?? []).join(", ") })}
@@ -148,7 +149,7 @@ export default function CleanSection() {
                   {empty.length > 0 && (
                     <details className="small muted">
                       <summary>{t("system.cl.emptyN", { n: empty.length })}</summary>
-                      <p>{empty.map((r) => r.label).join(", ")}.</p>
+                      <p>{empty.map((r) => cleanLabel(r)).join(", ")}.</p>
                     </details>
                   )}
                 </>
@@ -212,8 +213,8 @@ export default function CleanSection() {
               {(() => {
                 const max = Math.max(1, ...g.show.map((r) => r.bytes));
                 return g.show.map((r) => (
-                  <li key={r.id} className="bar-row" title={r.why}>
-                    <span className="bar-name"><HardDrive aria-hidden="true" size={14} /> {r.label}</span>
+                  <li key={r.id} className="bar-row" title={cleanWhy(r)}>
+                    <span className="bar-name"><HardDrive aria-hidden="true" size={14} /> {cleanLabel(r)}</span>
                     <span className="bar-track" aria-hidden="true"><span className="bar-fill" style={{ width: `${Math.max(1, (r.bytes / max) * 100)}%` }} /></span>
                     <span className="mono bar-val">{r.complete ? fmtBytes(r.bytes) : `≥ ${fmtBytes(r.bytes)}`}</span>
                   </li>
@@ -235,7 +236,7 @@ export default function CleanSection() {
             <div className="stack">
               <p>{t("system.cl.about1")} <strong>{fmtBytes(review.preview.bytes)}</strong>{t("system.cl.about2")}</p>
               <ul className="bullets">
-                {review.preview.items.map((i) => <li key={i.id}>{i.label}: {fmtBytes(i.bytes)}</li>)}
+                {review.preview.items.map((i) => <li key={i.id}>{cleanLabel(i)}: {fmtBytes(i.bytes)}</li>)}
               </ul>
               {review.preview.skipped.length > 0 && (
                 <Alert tone="warn">{t("system.cl.skipped", { list: review.preview.skipped.map((s) => `${s.id} (${s.reason})`).join("; ") })}</Alert>
@@ -263,7 +264,7 @@ export default function CleanSection() {
           body={
             <div className="stack">
               <p>{t("system.cl.delBody", { size: sizeLabel(careful), age: ageLabel(careful.age_days) })}</p>
-              <p className="small">{careful.cost}</p>
+              <p className="small">{cleanCost(careful)}</p>
               <p className="small muted">{t("system.cl.contents", { list: (careful.items ?? []).join(", ") || t("system.cl.emptyWord") })}</p>
             </div>
           }

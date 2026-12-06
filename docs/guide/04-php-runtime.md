@@ -25,4 +25,14 @@ Node, pnpm, Go, dan Python dikelola oleh `mise`. Menu ini memperlihatkan versi y
 Menu **Worker dan cron** adalah pengganti Supervisor dan crontab, berjalan di atas launchd.
 - **Worker**: proses yang selalu hidup dan dihidupkan ulang otomatis (queue Laravel, bot, dan sejenisnya). Tentukan folder, perintah, versi PHP, dan jumlah proses.
 - **Cron**: tugas terjadwal, per interval (misalnya tiap 1 menit) atau pada jam tertentu.
-- Log tiap worker dan cron dapat dilihat dari halaman yang sama.
+- Log tiap worker dan cron dapat dilihat dari halaman yang sama (tombol **Log**).
+- Kolom **Tipe dan perintah** memperlihatkan jenis tugas (ikon) dan perintah ringkasnya, misalnya `php artisan schedule:run`; arahkan kursor untuk melihat path lengkapnya.
+
+### Saran untuk proyek Laravel
+
+Kartu **Proyek Laravel** di bawah daftar memeriksa situs Laravel Anda dan memberi saran. Tidak ada yang dibuat otomatis.
+- Proyek dikenali dari situs nginx yang foldernya berisi `artisan`. Yang dibaca: ada tidaknya tugas terjadwal di kode, nilai `QUEUE_CONNECTION` (hanya nilai itu yang dibaca dari `.env`), dan apakah ada kode yang mengirim job ke antrean.
+- **Scheduler (cron)** dibutuhkan hanya bila kode punya tugas terjadwal. Status **Disarankan** berarti ada tugas tetapi belum ada cron `schedule:run` setiap menit; tombol utama membuatnya.
+- **Worker queue** dibutuhkan hanya bila `QUEUE_CONNECTION` bukan `sync` dan ada kode yang mengirim job. Dengan `sync` atau tanpa job, statusnya **Tidak perlu**.
+- Untuk yang **Tidak perlu**, tersedia tombol pelan **Buat manual** bila Anda tetap ingin membuatnya. **Sudah ada** berarti tugas sejenis sudah terdaftar.
+- Setiap tombol membuka dialog konfirmasi berisi nama, folder, perintah, dan jadwal; pembuatan butuh verifikasi ulang. Tugas berjalan lewat launchd setelah Anda login di Mac mini.

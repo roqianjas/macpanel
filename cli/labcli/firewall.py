@@ -39,7 +39,7 @@ HELPER_PLIST = f"/Library/LaunchDaemons/{HELPER_LABEL}.plist"
 HELPER_VERSION = 1  # harus sama dengan fwhelper.Version di Go
 LEGACY_RUSTDESK = {"anchor_file": f"/etc/pf.anchors/{RUSTDESK_ANCHOR}", "plist": "/Library/LaunchDaemons/com.macminiops.pf-rustdesk.plist", "loader": "/usr/local/libexec/macminiops-pf-rustdesk"}
 RUSTDESK_PORTS = (21118, 21119)
-PROTECTED_NONE = {53: "DNS situs .lab", 80: "nginx (situs dan panel)", 443: "nginx (situs dan panel)", 9100: "panel", 9101: "webhook panel", 41641: "Tailscale"}
+PROTECTED_NONE = {53: "DNS situs lokal", 80: "nginx (situs dan panel)", 443: "nginx (situs dan panel)", 9100: "panel", 9101: "webhook panel", 41641: "Tailscale"}
 
 
 class FirewallError(Exception):

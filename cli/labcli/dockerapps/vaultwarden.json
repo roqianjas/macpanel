@@ -13,9 +13,9 @@
     "1.37.4"
   ],
   "desc": "Pengelola password pribadi kompatibel Bitwarden: simpan password dan catatan, sinkron ke ekstensi dan aplikasi Bitwarden.",
-  "notes": "Buat akun sendiri di halaman awal. Setelah akun jadi, matikan pendaftaran dengan mengubah SIGNUPS_ALLOWED=false di .env lalu jalankan ulang. Wajib lewat HTTPS (sudah: https://vault.lab).",
+  "notes": "Buat akun sendiri di halaman awal. Setelah akun jadi, matikan pendaftaran dengan mengubah SIGNUPS_ALLOWED=false di .env lalu jalankan ulang. Wajib lewat HTTPS (sudah: https://vault.{tld}).",
   "env": [
-    "DOMAIN=https://vault.lab",
+    "DOMAIN=https://vault.{tld}",
     "SIGNUPS_ALLOWED=true"
   ]
 }

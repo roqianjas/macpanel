@@ -5,7 +5,7 @@ import { errText, post } from "../../api";
 import { Alert, Card, Chip, Field } from "../../ui";
 import { Rewrite, Model } from "./types";
 import { usePhpVersions } from "./usePhpVersions";
-import { useT } from "../../i18n";
+import { useT, currentTld } from "../../i18n";
 
 export function SettingsForm({ name, kind, initial, system, section, onSaved }: { name: string; kind: string; initial: Model; system: boolean; section: string; onSaved: () => void }) {
   const t = useT();
@@ -55,7 +55,7 @@ export function SettingsForm({ name, kind, initial, system, section, onSaved }: 
         {section === "domain" ? (
           <Card title={t("dev.set.domains")}>
             <p className="small muted">
-              {t("dev.set.dom1")} <span className="mono">www.lab</span>. {t("dev.set.dom2")} <span className="mono">{t("dev.set.domForm")}</span> {t("dev.set.dom3")}
+              {t("dev.set.dom1")} <span className="mono">{`www.${currentTld()}`}</span>. {t("dev.set.dom2")} <span className="mono">{t("dev.set.domForm")}</span> {t("dev.set.dom3")}
             </p>
             <Field label={t("dev.set.domains")} hint={t("dev.set.mainName", { name })}>
               {(id, dd) => (
@@ -64,7 +64,7 @@ export function SettingsForm({ name, kind, initial, system, section, onSaved }: 
             </Field>
             <p className="small muted">{t("dev.set.domPublicNote")}</p>
             <p className="small muted">{t("dev.set.domTunnelNote")}</p>
-            {(m.aliases ?? []).some((x) => !x.endsWith(".lab")) && (
+            {(m.aliases ?? []).some((x) => !x.endsWith(`.${currentTld()}`)) && (
               <>
                 <div className="alert alert-warn" role="alert">{t("dev.set.domPublicWarn")}</div>
                 <label className="check">
@@ -140,7 +140,7 @@ export function SettingsForm({ name, kind, initial, system, section, onSaved }: 
               </button>
             }
           >
-            <p className="small muted">{t("dev.set.rw1")} <span className="mono">^/lama/(.*)$</span> {t("dev.set.rw2")} <span className="mono">/baru/$1</span> {t("dev.set.rw3")}</p>
+            <p className="small muted">{t("dev.set.rw1")} <span className="mono">^/old/(.*)$</span> {t("dev.set.rw2")} <span className="mono">/new/$1</span> {t("dev.set.rw3")}</p>
             {m.rewrites.length === 0 ? (
               <div className="state"><p className="muted">{t("dev.set.noRules")}</p></div>
             ) : (
@@ -150,15 +150,15 @@ export function SettingsForm({ name, kind, initial, system, section, onSaved }: 
                     <tr>
                       <th scope="col">{t("dev.set.fromRegex")}</th>
                       <th scope="col">{t("dev.set.to")}</th>
-                      <th scope="col">Flag</th>
+                      <th scope="col">{t("dev.set.flag")}</th>
                       <th scope="col"><span className="sr">{t("apps.remove")}</span></th>
                     </tr>
                   </thead>
                   <tbody>
                     {m.rewrites.map((r, i) => (
                       <tr key={i}>
-                        <td><input aria-label={t("dev.set.ruleFrom", { n: i + 1 })} className="mono" placeholder="^/lama/(.*)$" maxLength={200} value={r.from} onChange={(e) => editRule(i, "from", e.target.value)} required /></td>
-                        <td><input aria-label={t("dev.set.ruleTo", { n: i + 1 })} className="mono" placeholder="/baru/$1" maxLength={200} value={r.to} onChange={(e) => editRule(i, "to", e.target.value)} required /></td>
+                        <td><input aria-label={t("dev.set.ruleFrom", { n: i + 1 })} className="mono" placeholder="^/old/(.*)$" maxLength={200} value={r.from} onChange={(e) => editRule(i, "from", e.target.value)} required /></td>
+                        <td><input aria-label={t("dev.set.ruleTo", { n: i + 1 })} className="mono" placeholder="/new/$1" maxLength={200} value={r.to} onChange={(e) => editRule(i, "to", e.target.value)} required /></td>
                         <td>
                           <select aria-label={t("dev.set.ruleFlag", { n: i + 1 })} value={r.flag} onChange={(e) => editRule(i, "flag", e.target.value)}>
                             <option value="">{t("dev.set.noFlag")}</option>

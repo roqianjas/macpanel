@@ -1,0 +1,275 @@
+# lab commands
+
+`lab` is the Terminal command the panel uses behind the scenes. You can also use it directly. All commands reject invalid arguments and are idempotent.
+
+## Uninstall
+
+`lab uninstall` removes MacPanel and, if requested, its bundled apps. Without `--apply` it only prints a plan and changes nothing, so always review the plan first.
+
+```
+lab uninstall --level 1                      # plan: panel only
+lab uninstall --level 2                      # plan: + apps stopped (packages and data stay)
+lab uninstall --level 3 --backup-dir ~/Backups-macpanel   # plan: everything
+lab uninstall --level 1 --apply              # execute
+```
+
+- **Level 1**: the panel LaunchAgent, npm proxy, daily backup, logrotate, firewall from `lab firewall`, the panel encryption key in Keychain, the nginx.conf link, and the panel cache and logs. Sites, databases, and apps are unchanged.
+- **Level 2**: adds stopping and removing from login nginx, PHP-FPM, databases, Redis, Mailpit, Netdata, dnsmasq, Colima, 9router, and Kuma, plus the RustDesk firewall key. Packages and data remain.
+- **Level 3**: adds a final backup to a folder **outside** `~/MacPanel`, verified (hash and archive readability) before anything is deleted; then the bundled Homebrew packages, database data, the mkcert CA, `~/.config/macminiops`, and `~/MacPanel` are deleted. You must retype the machine name (or `--confirm-host NAME`); `--yes` does not skip this confirmation. It is aborted if free space is insufficient or the backup fails verification.
+- Docker tools (`colima`, `docker`, `docker-compose`, `lima`) are **not** removed at level 3 unless you add `--with-docker-tools` or answer yes when asked; you may be using them outside the panel.
+- Levels 1 to 3 never touch Tailscale (see level 4 and `lab tailscale` below), the RustDesk app, Hermes, Homebrew itself, and toolchains (mise, go, node, composer).
+- Run as a regular user; `sudo` is called per step and asks for your password. The panel only displays the command (System → Uninstall) and does not run it.
+- The final backup folder contains `config.tar.gz`, which holds credentials; store it carefully (permissions 0600).
+
+## Closing a port to the home network
+
+`lab firewall` uses the built-in macOS firewall (pf) to reject incoming connections to a single port from other devices on the LAN. The service keeps running; only the inbound path is closed.
+
+```
+lab firewall block 8080 --dry-run   # see the steps, without changing anything
+lab firewall block 8080             # close (loopback and tailnet still allowed)
+lab firewall block 8080 --allow none  # close, only loopback allowed
+lab firewall status                 # list blocked ports and which are active in the kernel
+lab firewall verify                 # proof that the rule is really active in the kernel
+lab firewall unblock 8080           # reopen
+lab firewall install                # install the helper ONCE (sudo); afterwards no sudo
+lab firewall block 3000 --allow none --revert-after 60   # automatically revert in 60 seconds unless confirmed
+lab firewall confirm                # keep a change that is waiting for automatic revert
+```
+
+- **One-time installation**: `lab firewall install` asks for the `sudo` password once in your terminal, then installs a small root-owned helper. From the panel, enter the Mac login password in the firewall card: the panel passes it via stdin to the same command (only that command), without storing or logging it; wrong attempts are limited to 5 per 10 minutes. `lab firewall uninstall` (or the Remove button) removes the helper and all rules without `sudo`. After that, `block`, `unblock`, and the panel buttons no longer need `sudo`. Without the helper, commands still work with `sudo` per step as before.
+- **Helper limits**: it only changes the port list (block from LAN or block entirely), accepts no other commands, and only answers the user who installed it. The panel itself holds no root privileges.
+- **Safeguards**: port 22 (SSH) cannot be blocked. Important ports (53, 80, 443, 9100, 9101, 41641) may only be blocked from the LAN, not entirely. A full block through the panel is automatically reverted after 60 seconds unless confirmed, so you do not lock yourself out.
+- Rules are reloaded automatically at boot by a LaunchDaemon. At boot, the port is closed first and then **waits for Tailscale with no time limit**; as soon as Tailscale is ready, the tailnet allowance is applied automatically. Changes to the port list are also reloaded without a restart.
+- The existing pf configuration is backed up (`.bak.<time>`) and the rule syntax is tested before replacing it.
+- Port 22 (SSH) is rejected because blocking it could lock you out of your own machine.
+- Testing from this machine through the LAN IP does not prove the port is closed (local connections go through loopback). Test from another device on the same network.
+
+## Websites
+```
+lab site add <nama> <folder> [--php 8.4] [--wordpress] [--apache]
+lab site list | remove <nama>
+lab site enable|disable <nama>               # activate / pause
+lab site cert <nama>                         # renew certificate
+lab siteclone <asal> <tujuan> [--with-db]
+
+### Apache (optional, for `.htaccess`)
+
+nginx remains the front door (HTTPS and tailnet restriction). Apache-type sites are served by Apache at `127.0.0.1:8080`, which cannot be reached from the network.
+
+```
+lab app install httpd              # install Apache from Homebrew (not started yet)
+lab service start httpd            # start (stop | restart also exist)
+lab site add blog ~/MacPanel/wwwroot/blog --apache [--php 8.4]
+lab apache sites                   # list Apache vhosts
+lab apache config                  # regenerate config and test syntax
+```
+
+## CLI PHP versions
+```
+lab php shims                       # install the php version picker (PATH block in ~/.zshrc, with backup)
+lab php default [8.3]               # show or set the global CLI default
+lab php which [folder]              # the version used in a folder and why
+lab php status [--json]             # default, shim, and per-site web versions
+```
+
+## Temporary public access
+```
+lab app install cloudflared        # install Cloudflare Tunnel (no process of its own)
+lab public on blog --ttl 120       # open the site to the public for 120 minutes (5-1440), prints a random address
+lab public status [--json]         # active tunnels and their remaining time
+lab public off blog                # close one site (or: lab public off --all)
+```
+A per-site loopback listener is created at `nginx/public/public-NAMA.conf` (outside `sites/`, so it does not show up as a site; `nginx.conf` gets one added include line, with a backup) and is removed automatically when the tunnel stops. System sites, proxies to internal services, and Apache sites are rejected.
+
+The Apache config is generated by `lab` (do not edit it by hand; it will be overwritten). `--apache` cannot be combined with `--wordpress` or a proxy port. In the panel: Websites, Add site, check "Serve with Apache".
+lab appinstall laravel|wordpress <nama> [--php 8.4] [--db mariadb|mysql]
+```
+
+## Databases
+```
+lab db create <nama> [--engine mariadb|mysql|pgsql]
+lab db list
+lab db active [mesin] [bin|formula|version]   # active version of each database engine
+lab db rehearse <mesin> <versi> [--json]      # major-version switch rehearsal on live data: READ-ONLY, the dump is deleted afterwards
+lab docker app list                           # Docker app catalog and its status (JSON)
+lab docker app versions <id>                  # selectable versions (releases and branches)
+lab docker app inspect <id>                  # review image, ports, volumes, .env variable names before installing
+lab docker app install <id> --ref <versi> [--accept-unverified]   # install; the flag is required for apps from outside sources
+lab docker app source list|add <url>|sync <id>|remove <id>   # additional catalog sources from a Git repo
+lab docker app remove <id> [--delete-data --yes]   # remove; data is kept unless --delete-data
+lab service autostart docker on|off|status   # Docker (Colima) starts on its own at login/reboot; does not start/stop the VM
+lab db versions <mesin>                       # available and installed versions (JSON)
+lab db install <mesin> <versi>                # install the target formula only, without replacing anything
+lab db recover [mesin] [--yes]                # diagnosis (without --yes) or recovery of leftovers from a version switch that stopped midway
+lab db upgrade <mesin> <versi> [--rehearse-only] --yes   # panel-guided flow: install, rehearse, then switch
+lab db switch <mesin> <versi> [--dry-run] [--yes]   # major-version switch: freeze writes, copy, verify, swap service; failure = automatic rollback
+lab db dump <nama> [--engine ...]
+lab db restore <nama> [--engine ...] [--file <dump>]
+lab db users <nama> [--engine ...]
+lab db passwd <nama> [--engine ...]
+lab db drop <nama> [--engine ...]
+lab db passwd <nama> [--engine ...] [--password-stdin]   # project user password
+lab db user list <db> [--engine ...]
+lab db user add <db> <user> --privs ro|rw|all [--engine ...] [--password-stdin]
+lab db user passwd|privs|remove <db> <user> [--engine ...]
+lab db root-passwd --engine mariadb|mysql|pgsql [--password-stdin]
+lab dbcfg get|set|slow mariadb|mysql|redis ...
+lab redis password status|enable|disable
+lab sys exposure
+lab proxy status|enable|disable|purge
+lab firewall status
+lab firewall block <port> [--allow tailnet|none] [--dry-run]
+lab firewall unblock <port>
+lab firewall verify
+lab uninstall [--level 1|2|3] [--backup-dir DIR] [--with-docker-tools] [--apply]
+```
+A password of your own choosing is read from stdin (`--password-stdin`), never through arguments. Without it, a random password is generated and printed once. The default `--engine` is `mariadb`. Ports: MariaDB 3306, MySQL 3307, PostgreSQL 5432.
+
+## Runtimes (PHP, Node, Go, Python)
+```
+lab php list | install <ver> | remove <ver>
+lab ext list <ver> | install|remove|enable|disable <ver> <nama>
+lab ini get <ver> | set <ver> kunci=nilai
+lab composer status | install | update | run <situs> <langkah>
+lab runtime list | install | use | remove <alat> <versi>
+```
+
+## Local domain (`lab domain`)
+
+```
+lab domain status            # JSON: current suffix, sites, DNS, resolver, .env references (read-only)
+lab domain check test        # JSON: suffix rating and the plan of new names (read-only)
+lab domain set test --dry-run  # show the plan without changing anything
+lab domain set test          # change the suffix; the old name stays served alongside (needs sudo)
+lab domain set mycompany --accept-risk   # a suffix outside the suggested list, risk accepted
+lab domain finish            # switch the old name off once every device has moved
+lab domain rollback          # cancel an unfinished migration and restore the backup
+```
+
+The suffix is stored in `server/tld` (under the main folder). During the transition the old one is in `server/tld-old`. Each step's backup is in `backup/domain-<time>-set|finish` (mode 0700). `set` changes nginx, mkcert certificates, `dnsmasq.conf`, `/etc/resolver/<suffix>` and the panel origin; a failure midway restores everything. `sudo` is only for dnsmasq and `/etc/resolver`; from the panel the password is sent over stdin.
+
+## Workers and cron
+
+A replacement for Supervisor and crontab, run by launchd (runs after you log in on the Mac mini).
+
+```
+lab worker add <nama> --type php|node|python|cmd --dir <folder> --cmd "<perintah>" [--php 8.4] [--procs 2] [--env KUNCI=nilai]
+lab worker add <nama> --type shell --dir <folder> --script-stdin     # script body is read from stdin
+lab job add <nama> ... <salah satu jadwal>
+lab job add <nama> --type url --url https://situs.lab/schedule/run --cron @hourly
+lab worker|job list | status | restart | remove | logs
+```
+
+**Task types**
+
+| Type | Content | Restrictions |
+|---|---|---|
+| `shell` | Multi-line zsh script, stored at `~/MacPanel/server/tasks/<nama>.sh` (readable only by you), run in the working folder | Unrestricted (pipes, redirects, variables). Max 20000 bytes. Through the panel it requires re-entering your password and is logged |
+| `php`, `node`, `python` | A single command, e.g. `php artisan schedule:run` | The first program must match the type; no quotes, pipes, or `$`; inline code flags (`-r`, `-e`, `-c`) are rejected |
+| `url` | Requests an `http(s)` address via curl (120-second limit) | No spaces or quotes |
+
+**Cron job schedule** (choose one): `--every 5m` or `2h` (every N minutes or hours), `--at 03:00` (daily), or `--cron "<5 columns>"`.
+
+`--cron` uses the format `minute hour day-of-month month day-of-week`, with `*`, lists `1,15`, ranges `8-17`, steps `*/10` or `8-17/2`, and short names (`mon-fri`, `jan`). Aliases: `@hourly`, `@daily`, `@weekly`, `@monthly`, `@yearly`, and `@reboot` (at login). Examples: `*/15 8-17 * * 1-5` (every 15 minutes during working hours), `0 3 1 * *` (the 1st at 03:00).
+
+Two limits are deliberately rejected, not silently translated, because launchd differs from cron:
+- Day-of-month **and** day-of-week must not both be restricted (cron uses OR, launchd uses AND).
+- Expressions that expand to more than 500 schedule entries are rejected; make the minutes or hours less frequent.
+
+The time zone follows the Mac mini. The `lab job list` output separates schedule and command with a tab.
+
+**Suggestions for Laravel projects**
+
+```
+lab laravel detect      # JSON: Laravel projects in nginx and scheduler/worker suggestions (read-only)
+```
+
+In the **Workers and cron** menu, the **Laravel projects** card uses the output of this command. A project is recognized from an nginx site whose `root` is a `public/` folder under `~/MacPanel/wwwroot` and which has `artisan`. Suggestions are built from the project's contents, not guesses:
+
+| Part | Suggested when | Not needed when |
+|---|---|---|
+| Scheduler (cron `php artisan schedule:run` every minute) | The code has scheduled tasks (`$schedule->command(...)` in `app/Console/Kernel.php` or `Schedule::command(...)` in `routes/console.php`; commented-out lines are not counted) and no cron job exists yet | There are no scheduled tasks |
+| Queue worker (`php artisan queue:work`, or `horizon` if `laravel/horizon` is installed) | `QUEUE_CONNECTION` is not `sync`/`null` **and** some code dispatches jobs (`ShouldQueue`, `dispatch`) | `QUEUE_CONNECTION=sync` (jobs run immediately in the request), or no code dispatches jobs |
+
+If the code dispatches jobs but `.env` has no `QUEUE_CONNECTION`, the status is **Check**. Only the `QUEUE_CONNECTION` value is read from `.env`. The **Create scheduler** / **Create worker** buttons open a dialog showing the name, folder, command, and schedule before creating (using the same `lab job add` / `lab worker add`); **Create anyway** is also available for items that are not suggested. Nothing is created automatically.
+
+## Apps and Docker
+
+```
+lab appinstall go|python|nextjs <nama> [--runtime <versi>] [--port <port>]
+lab docker status|overview|stats
+lab docker container start|stop|restart|remove|logs <nama>
+lab docker image pull|remove <ref> | prune
+lab docker compose list | up|down|ps|logs <proyek>
+```
+
+## Services and apps
+```
+lab service list
+lab service start|stop|restart|logs <nama>
+lab app install|remove <nama>
+lab nginx test | reload
+```
+
+## Backups and updates
+```
+lab backup run | list | prune | delete | ls | extract
+lab backup config                            # schedule and retention
+lab backup dest status|set|clear              # offsite destination (--dir /Volumes/<disk>/...) and age public key (--age-recipient age1...)
+lab update check [--json]                    # grouped: runtimes, services, apps, tools, libraries, panel
+lab update apply <paket> [--allow-pinned] [--dry-run]   # target: formula, mise:<alat>, npm:<aplikasi>, lib:all
+lab update apply newver:mise:<alat>@<seri>   # install a new series side by side (node@28, python@3.15); default unchanged
+lab update apply newver:php:<seri>           # new PHP series (e.g. 8.7): the old series is moved to php@X.Y, all FPMs side by side
+lab update pin <formula> [--off]             # hold a Homebrew formula (e.g. composer) so it does not jump to a new major version
+lab php rotate [--dry-run]                   # move the old PHP series from the php formula to php@X.Y (side by side)
+```
+
+## System
+```
+lab sys procs | disk | security | docker | dns | stats | kill | hw | ssd | net [--dns-name nama]
+```
+
+
+## Disk space and memory (`lab clean`, `lab mem`)
+
+Also available in the panel: **System → Space and memory**.
+
+- `lab clean scan`: measures the catalog of known locations, plus the direct subfolders of `~/Library/Caches` and `~/.cache` that are discovered automatically (new apps are detected without code changes), then saves the result. Read-only.
+- `lab clean last`: shows the most recent analysis result.
+- `lab clean run <id> [<id> ...]`: **previews** what would be cleaned. Add `--apply` to actually delete. Entries at the Careful level also need `--confirm-careful`. Detected caches of the Review class need `--confirm-review`; the Locked class (Apple system caches, apps that are currently running, not fully readable) is never deleted.
+- `lab mem top`: a memory summary, the biggest consumers per service, and saving suggestions.
+
+Three levels, set by the catalog in code (not a free path taken from input):
+
+| Level | Contents | Handling |
+|---|---|---|
+| Safe | automatically regenerated caches (Go, Homebrew, npm, pnpm, pip/uv, Composer, node-gyp, golangci-lint, Colima images, npm proxy cache, Trash, old rotated logs) | can be selected directly; the contents are deleted, the folder itself stays |
+| Careful | one-off folders in `backup/` (`migrasi-*`, `unduh-mac`, `pre-macpanel-*`) | one at a time; in the panel the folder name must be retyped |
+| Shown only | Hermes data, Documents, sites, database data, regular backups, Docker data, Applications | never deleted |
+
+Safety rules:
+- An entry is skipped if the related process is running (e.g. `go`, `brew`, `npm`).
+- Symlinks are never followed out of the entry's path.
+- Sizes that cannot be read (macOS permissions) are marked "partial", not guessed.
+- macOS system parts that need Full Disk Access are not counted.
+- Deleting from the panel requires password re-verification and is logged in Activity. An API token must not trigger deletion.
+
+Memory: macOS uses free RAM as a file cache, so a high "used" figure does not necessarily mean a problem. Look at **memory pressure** and swap. Saving suggestions only mention running optional services and PHP-FPM versions not used by nginx (site sockets and snippets such as Adminer are mapped to their versions). `sudo purge` only empties the file cache and makes apps slightly slower afterwards; the panel only displays the command for you to copy.
+
+
+## Tailscale (`lab tailscale`, `lab uninstall --level 4`)
+
+The panel and remote SSH are reached through the tailnet, so Tailscale is treated separately from levels 1-3.
+
+- `lab tailscale status`: installed or not, system daemon, and tailnet status. Read-only.
+- `lab tailscale install`: an installation plan (Homebrew package + a system daemon that runs from boot). Add `--apply` to execute. `sudo` steps are called per step with fixed commands. Logging in to the tailnet (`tailscale up`) opens a browser and **you must do it yourself**; it is never run automatically.
+- `lab tailscale start|stop|restart --apply`: starts, stops, or restarts the daemon (a system service, needs sudo). `lab tailscale down --apply`: leaves the tailnet without stopping the daemon. Without `--apply` it is only a plan. `stop` and `down` cut off remote access, so they refuse to run from an SSH session that comes through the tailnet unless `--allow-remote-cut` is given.
+- Logging in to the tailnet (`tailscale up`) opens a browser and is never run automatically.
+- `lab uninstall --level 4`: removes **only** Tailscale (stop the daemon, delete the package). The panel, sites, databases, backups, and `/etc/resolver` are unchanged. Without `--apply` it is only a plan.
+
+Level 4 safeguards: remote access ends afterwards, so the command refuses to run from an SSH session that came in through the tailnet (the session would drop midway) unless `--allow-remote-cut` is given, and asks you to retype the machine name. The device stays listed in the Tailscale admin console until you delete it there. The app version (not Homebrew) is removed through Finder.
+
+## List filters in the panel
+
+Pages with lists have filter tabs above the list with a count on each tab; empty tabs are hidden. Websites: type (PHP, Proxy, Static, Custom) plus System and Paused. Apps: service group, Not running, Optional. Databases: engine. Workers and cron: status. Backups: age. Docker: container status. Activity: server-side search shortcuts (Failed, Queued, Running, Login, and the like). Filters and the search box work together.

@@ -40,7 +40,7 @@ def plan_install(env):
 
 NEXT = [
     "Login ke tailnet (membuka browser; hanya Anda yang bisa): tailscale up",
-    "Pastikan wildcard DNS *.lab mengarah ke IP Tailscale baru: lab sys dns (IP berubah bila perangkat baru dibuat)",
+    "Pastikan wildcard DNS *.<akhiran domain lokal> mengarah ke IP Tailscale baru: lab sys dns (IP berubah bila perangkat baru dibuat)",
     "Cek: lab tailscale status",
 ]
 

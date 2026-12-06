@@ -7,7 +7,6 @@ package warp
 import (
 	"net/http"
 	"regexp"
-	"strings"
 	"time"
 
 	"github.com/roqianjas/macpanel/internal/core"
@@ -103,31 +102,9 @@ func sudoAction(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.S
 	in.Password = "" // tidak disimpan di struct permintaan setelah dipakai
 }
 
-// runSudo: bagian bersama semua aksi yang butuh password sudo (WARP, DNS terenkripsi): validasi password, step-up, pembatas, stdin.
+// runSudo: bagian bersama semua aksi yang butuh password sudo; logikanya ada di core.App.RunSudo.
 func runSudo(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Session, audit string, args []string, password string, timeout time.Duration) {
-	if !core.ValidPassword(password) {
-		core.WriteError(w, 400, "password tidak valid")
-		return
-	}
-	if !a.RequireStepUp(w, ss) {
-		return
-	}
-	now := a.Now()
-	if core.SudoPass.Locked(ss.User, now) {
-		a.Store.Audit(ss.User, audit, "diblokir sementara: terlalu banyak password salah", a.ClientIP(r), now)
-		core.WriteError(w, 429, "terlalu banyak password salah; coba lagi dalam 10 menit")
-		return
-	}
-	res := a.RunLabTimeout(args, password+"\n", timeout)
-	res.Out = strings.ReplaceAll(res.Out, password, "[disembunyikan]")
-	if res.Code == core.ExitBadPassword {
-		core.SudoPass.Fail(ss.User, now)
-		a.Store.Audit(ss.User, audit, "password salah", a.ClientIP(r), now)
-		core.WriteError(w, 403, "password salah")
-		return
-	}
-	core.SudoPass.Reset(ss.User)
-	a.Record(w, ss, a.ClientIP(r), audit, "-", res)
+	a.RunSudo(w, r, ss, audit, args, password, timeout)
 }
 
 // Install memasang WARP (unduh resmi, installer, daftar, mode proxy). Tidak menyambung.

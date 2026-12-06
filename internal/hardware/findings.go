@@ -13,8 +13,11 @@ const (
 )
 
 // Finding: peringatan turunan; overview mengubahnya menjadi Alert (domain tidak boleh mengimpor overview).
+// Code + Args: kunci terjemahan stabil untuk UI (Title/Detail tetap Indonesia sebagai cadangan dan untuk notifikasi).
 type Finding struct {
 	ID, Level, Title, Detail string
+	Code                     string
+	Args                     map[string]any
 }
 
 type Inputs struct {
@@ -39,39 +42,40 @@ func level(v, warn, bad float64) string {
 // Findings murni (tanpa I/O) agar mudah diuji.
 func Findings(in Inputs) []Finding {
 	out := []Finding{}
-	add := func(id, lv, title, detail string) {
+	add := func(id, lv, title, detail, code string, args map[string]any) {
 		if lv != "" {
-			out = append(out, Finding{id, lv, title, detail})
+			out = append(out, Finding{id, lv, title, detail, code, args})
 		}
 	}
 	if s := in.Snap; s != nil {
 		switch {
 		case in.Stale:
-			add("hw-stale", "warn", "Pemantauan perangkat keras berhenti", fmt.Sprintf("sampel terakhir %d menit lalu", (in.Now.Unix()-s.At)/60))
+			mins := (in.Now.Unix() - s.At) / 60
+			add("hw-stale", "warn", "Pemantauan perangkat keras berhenti", fmt.Sprintf("sampel terakhir %d menit lalu", mins), "hw.stale", map[string]any{"n": mins})
 		case s.Source == "none":
-			d := "tidak ada sumber suhu"
+			d, code, args := "tidak ada sumber suhu", "hw.nosensor", map[string]any(nil)
 			if len(s.Errors) > 0 {
-				d = s.Errors[len(s.Errors)-1]
+				d, code, args = s.Errors[len(s.Errors)-1], "hw.nosensor.err", map[string]any{"err": s.Errors[len(s.Errors)-1]}
 			}
-			add("hw-nosensor", "warn", "Sensor suhu tidak terbaca", d)
+			add("hw-nosensor", "warn", "Sensor suhu tidak terbaca", d, code, args)
 		default:
 			for _, c := range []struct {
 				key, name string
 				warn, bad float64
 			}{{"cpu", "CPU", in.Th.CPUWarn, in.Th.CPUBad}, {"gpu", "GPU", in.Th.CPUWarn, in.Th.CPUBad}, {"ssd", "SSD", in.Th.SSDWarn, in.Th.SSDBad}} {
 				if v, ok := s.Temps[c.key]; ok {
-					add("hw-temp-"+c.key, level(v, c.warn, c.bad), "Suhu "+c.name+" tinggi", fmt.Sprintf("%.0f °C", v))
+					add("hw-temp-"+c.key, level(v, c.warn, c.bad), "Suhu "+c.name+" tinggi", fmt.Sprintf("%.0f °C", v), "hw.temp", map[string]any{"name": c.name, "v": fmt.Sprintf("%.0f", v)})
 				}
 			}
 			if s.Thermal != nil && s.Thermal.Throttled {
-				add("hw-throttle", "bad", "macOS membatasi kecepatan CPU", fmt.Sprintf("batas kecepatan %d%% karena panas", s.Thermal.SpeedLimit))
+				add("hw-throttle", "bad", "macOS membatasi kecepatan CPU", fmt.Sprintf("batas kecepatan %d%% karena panas", s.Thermal.SpeedLimit), "hw.throttle", map[string]any{"limit": s.Thermal.SpeedLimit})
 			}
 			if s.Mem != nil {
 				if s.Mem.PressurePct != nil {
-					add("hw-mempress", level(*s.Mem.PressurePct, in.Th.PressWarn, in.Th.PressBad), "Tekanan memori tinggi", fmt.Sprintf("%.0f%%", *s.Mem.PressurePct))
+					add("hw-mempress", level(*s.Mem.PressurePct, in.Th.PressWarn, in.Th.PressBad), "Tekanan memori tinggi", fmt.Sprintf("%.0f%%", *s.Mem.PressurePct), "hw.mempress", map[string]any{"v": fmt.Sprintf("%.0f", *s.Mem.PressurePct)})
 				}
 				if s.Mem.SwapUsedMB != nil && *s.Mem.SwapUsedMB >= in.Th.SwapMB {
-					add("hw-swap", "warn", "Swap banyak terpakai", fmt.Sprintf("%.0f MB", *s.Mem.SwapUsedMB))
+					add("hw-swap", "warn", "Swap banyak terpakai", fmt.Sprintf("%.0f MB", *s.Mem.SwapUsedMB), "hw.swap", map[string]any{"v": fmt.Sprintf("%.0f", *s.Mem.SwapUsedMB)})
 				}
 			}
 		}
@@ -80,15 +84,15 @@ func Findings(in Inputs) []Finding {
 		switch d.Smart {
 		case "", "Verified", "Not Supported":
 		default:
-			add("hw-smart", "bad", "SSD melaporkan masalah (SMART)", "status: "+d.Smart)
+			add("hw-smart", "bad", "SSD melaporkan masalah (SMART)", "status: "+d.Smart, "hw.smart", map[string]any{"status": d.Smart})
 		}
 	}
 	if f := in.Forecast; f.OK && f.DaysToFull != nil && f.R2 >= forecastMinR2 {
 		switch d := *f.DaysToFull; {
 		case d < ForecastBadDays:
-			out = append(out, Finding{"hw-diskforecast", "bad", "Disk diperkirakan penuh sangat segera", fmt.Sprintf("sekitar %.0f hari lagi (tren %.2f%%/hari)", d, f.PctPerDay)})
+			out = append(out, Finding{"hw-diskforecast", "bad", "Disk diperkirakan penuh sangat segera", fmt.Sprintf("sekitar %.0f hari lagi (tren %.2f%%/hari)", d, f.PctPerDay), "hw.diskforecast.bad", map[string]any{"d": fmt.Sprintf("%.0f", d), "pct": fmt.Sprintf("%.2f", f.PctPerDay)}})
 		case d < ForecastWarnDays:
-			out = append(out, Finding{"hw-diskforecast", "warn", "Disk diperkirakan penuh dalam waktu dekat", fmt.Sprintf("sekitar %.0f hari lagi (tren %.2f%%/hari)", d, f.PctPerDay)})
+			out = append(out, Finding{"hw-diskforecast", "warn", "Disk diperkirakan penuh dalam waktu dekat", fmt.Sprintf("sekitar %.0f hari lagi (tren %.2f%%/hari)", d, f.PctPerDay), "hw.diskforecast.warn", map[string]any{"d": fmt.Sprintf("%.0f", d), "pct": fmt.Sprintf("%.2f", f.PctPerDay)}})
 		}
 	}
 	return out

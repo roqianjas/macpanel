@@ -1,0 +1,37 @@
+package core
+
+import (
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/roqianjas/macpanel/internal/store"
+)
+
+// RunSudo: bagian bersama semua aksi yang butuh password sudo (WARP, DNS terenkripsi, domain lokal):
+// validasi password, step-up, pembatas percobaan, dan password lewat stdin (tidak pernah lewat argumen atau lingkungan).
+func (a *App) RunSudo(w http.ResponseWriter, r *http.Request, ss *store.Session, audit string, args []string, password string, timeout time.Duration) {
+	if !ValidPassword(password) {
+		WriteError(w, 400, "password tidak valid")
+		return
+	}
+	if !a.RequireStepUp(w, ss) {
+		return
+	}
+	now := a.Now()
+	if SudoPass.Locked(ss.User, now) {
+		a.Store.Audit(ss.User, audit, "diblokir sementara: terlalu banyak password salah", a.ClientIP(r), now)
+		WriteError(w, 429, "terlalu banyak password salah; coba lagi dalam 10 menit")
+		return
+	}
+	res := a.RunLabTimeout(args, password+"\n", timeout)
+	res.Out = strings.ReplaceAll(res.Out, password, "[disembunyikan]")
+	if res.Code == ExitBadPassword {
+		SudoPass.Fail(ss.User, now)
+		a.Store.Audit(ss.User, audit, "password salah", a.ClientIP(r), now)
+		WriteError(w, 403, "password salah")
+		return
+	}
+	SudoPass.Reset(ss.User)
+	a.Record(w, ss, a.ClientIP(r), audit, "-", res)
+}

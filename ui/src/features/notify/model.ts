@@ -1,4 +1,4 @@
-import { t } from "../../i18n";
+import { t, currentTld } from "../../i18n";
 
 // Logika murni untuk pengaturan notifikasi ponsel (ntfy). Aturan topik dan server sama dengan server.
 
@@ -27,7 +27,7 @@ export function serverError(raw: string): string {
   if (u.username || u.password) return t("settings.notify.srvCreds");
   if (u.search || u.hash) return t("settings.notify.srvQuery");
   const h = u.hostname.toLowerCase();
-  if (h === "localhost" || h.endsWith(".local") || h.endsWith(".lab") || h.endsWith(".internal")) return t("settings.notify.srvInternalName");
+  if (h === "localhost" || h.endsWith(".local") || h.endsWith(".lab") || h.endsWith(".internal") || h.endsWith(`.${currentTld()}`)) return t("settings.notify.srvInternalName");
   if (/^(127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h) || h === "[::1]") return t("settings.notify.srvInternalIp");
   return "";
 }

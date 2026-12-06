@@ -26,6 +26,24 @@ MacPanel adalah panel web untuk mengelola Mac sebagai server pengembangan: websi
 | Sistem | Pengguna | Akun panel: tambah, peran, nonaktifkan, reset, hapus (admin) |
 | Sistem | Dokumentasi | Halaman ini |
 
+## Bilah atas
+
+Di bagian atas setiap halaman ada, dari kiri ke kanan:
+- **Cari** (`Ctrl K` atau `Cmd K`): lompat ke halaman, situs, layanan, database, tugas, atau dokumen.
+- **Peringatan**: jumlah peringatan aktif; klik membuka Ringkasan.
+- **Proses**: semua proses latar belakang (pemasangan, pembaruan, penghapusan, backup). Lencana menunjukkan berapa yang sedang antre atau berjalan. Klik membuka daftar bertab **Semua, Berjalan, Antre, Selesai, Gagal, Timeout** dengan jumlahnya; klik satu baris untuk melihat detail dan keluarannya. Proses terus berjalan di server walau tab ditutup atau halaman dimuat ulang. Rinciannya ada di bab Akun dan keamanan.
+- **Tema**: terang, gelap, atau mengikuti sistem.
+- **Profil**: nama, avatar, bahasa, dan keluar.
+
+## Halaman Dokumentasi
+
+Menu **Dokumentasi** memuat panduan ini. Tiap bab punya ikon sendiri agar mudah dibedakan.
+- **Cari** di kolom atas daftar bab: hasil diurutkan (judul dulu), menampilkan cuplikan kalimat yang cocok dan jumlah kecocokan.
+- **Di halaman ini**: daftar isi bab yang sedang dibuka; klik untuk melompat ke bagiannya (di layar lebar tampil di kanan dan menandai bagian yang sedang dibaca).
+- **Sebelumnya** dan **Berikutnya** di bawah bab membawa Anda ke bab di sebelahnya.
+- Blok perintah punya tombol **Salin**.
+- Panduan mengikuti bahasa antarmuka (Indonesia atau English).
+
 ## Daftar yang panjang
 
 Daftar website, database, worker/cron, dan backup punya kolom **Cari** serta tombol halaman (10 baris per halaman) begitu isinya cukup banyak (8 item atau lebih). Mengetik beberapa kata mempersempit hasil: setiap kata harus cocok, huruf besar-kecil tidak berpengaruh, dan karakter seperti `*` atau `%` dicari apa adanya. Di **Aktivitas**, audit dan aksi dimuat 25 baris sekali jalan; tombol "Muat ... lebih lama" mengambil berikutnya, dan pencarian dijalankan di server sehingga menjangkau seluruh riwayat, bukan hanya baris yang sudah tampil.

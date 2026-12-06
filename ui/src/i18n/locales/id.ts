@@ -135,7 +135,7 @@ const id: Record<string, string> = {
   "ov.tailnet": "IP tailnet",
   "ov.notconn": "tidak tersambung",
   "ov.load": "Beban (1 mnt)",
-  "ov.tile.web": "Situs .lab, rewrite, SSL, config nginx",
+  "ov.tile.web": "Situs .{tld}, rewrite, SSL, config nginx",
   "ov.tile.apps": "nginx, PHP-FPM, database, cache",
   "ov.tile.db": "MariaDB, MySQL dan PostgreSQL per proyek",
   "ov.tile.tasks": "Pengganti Supervisor dan crontab",

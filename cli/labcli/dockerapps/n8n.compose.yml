@@ -3,10 +3,10 @@ services:
     image: n8nio/n8n:{tag}
     restart: unless-stopped
     environment:
-      - N8N_HOST=n8n.lab
+      - N8N_HOST=n8n.{tld}
       - N8N_PROTOCOL=https
       - N8N_PORT=5678
-      - WEBHOOK_URL=https://n8n.lab/
+      - WEBHOOK_URL=https://n8n.{tld}/
       - N8N_ENCRYPTION_KEY=${N8N_ENCRYPTION_KEY}
       - GENERIC_TIMEZONE=Asia/Jakarta
       - TZ=Asia/Jakarta

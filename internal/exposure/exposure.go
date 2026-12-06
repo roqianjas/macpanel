@@ -251,7 +251,12 @@ func Run(ctx context.Context, a *core.App) {
 }
 
 // Finding: peringatan turunan (overview mengubahnya menjadi Alert).
-type Finding struct{ ID, Level, Title, Detail string }
+// Code + Args: kunci terjemahan stabil untuk UI (Title/Detail tetap Indonesia sebagai cadangan dan untuk notifikasi).
+type Finding struct {
+	ID, Level, Title, Detail string
+	Code                     string
+	Args                     map[string]any
+}
 
 type Inputs struct {
 	Snap   *Snapshot
@@ -287,7 +292,7 @@ func Findings(in Inputs) []Finding {
 		return out
 	}
 	if in.Stale {
-		return append(out, Finding{"exposure-stale", "warn", "Pemeriksaan paparan layanan berhenti", fmt.Sprintf("sampel terakhir %d menit lalu", (in.Now.Unix()-in.Snap.At)/60)})
+		return append(out, Finding{"exposure-stale", "warn", "Pemeriksaan paparan layanan berhenti", fmt.Sprintf("sampel terakhir %d menit lalu", (in.Now.Unix()-in.Snap.At)/60), "exposure.stale", map[string]any{"n": (in.Now.Unix() - in.Snap.At) / 60}})
 	}
 	allow := allowSet(in.Allow)
 	seen := map[string]bool{}
@@ -302,7 +307,12 @@ func Findings(in Inputs) []Finding {
 			level = "bad"
 		}
 		name := l.Proc
+		code, args := "exposure.open", map[string]any{"name": name, "port": l.Port}
 		if l.Hidden {
+			code, args = "exposure.open.hidden", map[string]any{"port": l.Port, "svc": ""}
+			if l.Service != "" {
+				args["svc"] = " (" + l.Service + ")"
+			}
 			name = "Layanan tidak dikenal"
 			if l.Service != "" {
 				name += " (" + l.Service + ")"
@@ -313,6 +323,9 @@ func Findings(in Inputs) []Finding {
 			Level:  level,
 			Title:  fmt.Sprintf("%s terbuka ke jaringan rumah (port %d)", name, l.Port),
 			Detail: "Mendengar di semua antarmuka dan sambungan dari LAN berhasil. Layanan lokal sebaiknya hanya di 127.0.0.1 atau tailnet. Bila memang disengaja, tandai sebagai diizinkan di Pantau.",
+
+			Code: code,
+			Args: args,
 		})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })

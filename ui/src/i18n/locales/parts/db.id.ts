@@ -71,7 +71,7 @@ const db: Record<string, string> = {
   "db.access": "Akses",
   "db.restore": "Pulihkan",
   "db.remove": "Hapus",
-  "db.tip": "Untuk melihat isi tabel pakai Adminer di db.lab atau DBeaver lewat tailnet. Kata sandi proyek ada di berkas ~/.config/macminiops/projects di Mac mini.",
+  "db.tip": "Untuk melihat isi tabel pakai Adminer di db.{tld} atau DBeaver lewat tailnet. Kata sandi proyek ada di berkas ~/.config/macminiops/projects di Mac mini.",
   "db.dumped": "Dump {name} dibuat di ~/MacPanel/backup/db di Mac mini. Salinan ini masih di disk yang sama, bukan backup offsite.",
   "db.restoreJob": "Pulihkan {name} dari {file}",
   "db.restoreFail": "Pemulihan gagal.",

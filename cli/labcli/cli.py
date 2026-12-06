@@ -44,6 +44,7 @@ from labcli.docker import (
     projects,
     status,
 )
+from labcli.domain import run as domain_run
 from labcli.ext import ext_act, ext_list
 from labcli.firewall import firewall_cmd
 from labcli.ini import ini_get, ini_set
@@ -138,6 +139,22 @@ def reg_db(top):
 def reg_laravel(top):
     s = top.add_parser("laravel", help="proyek Laravel: deteksi dan saran cron scheduler / worker queue (hanya membaca)").add_subparsers(dest="act", required=True)
     s.add_parser("detect", help="daftar proyek Laravel di nginx beserta saran (JSON)")
+
+
+def reg_domain(top):
+    d = top.add_parser("domain", help="akhiran domain lokal global (.lab, .test, ...): lihat, periksa, ganti, selesaikan, batalkan").add_subparsers(dest="act", required=True)
+    d.add_parser("status", help="akhiran sekarang, situs, DNS, sertifikat, dan rujukan yang perlu perhatian (JSON, hanya membaca)")
+    ck = d.add_parser("check", help="periksa calon akhiran dan tampilkan rencana perubahan nama (JSON, hanya membaca)")
+    ck.add_argument("tld")
+    st = d.add_parser("set", help="ganti akhiran; nama lama tetap dilayani berdampingan sampai `finish`; butuh sudo (dnsmasq, /etc/resolver)")
+    st.add_argument("tld")
+    st.add_argument("--accept-risk", dest="accept_risk", action="store_true", help="akhiran di luar daftar saran (mis. .corp) tetap dipakai")
+    st.add_argument("--dry-run", dest="dry_run", action="store_true", help="tampilkan rencana tanpa mengubah apa pun")
+    fn = d.add_parser("finish", help="matikan nama lama setelah semua perangkat memakai akhiran baru")
+    rb = d.add_parser("rollback", help="batalkan migrasi yang belum diselesaikan dan pulihkan cadangan")
+    rb.add_argument("--backup", default=None, help="nama folder cadangan (bawaan: terbaru)")
+    for q in (st, fn, rb):
+        q.add_argument("--password-stdin", dest="password_stdin", action="store_true", help="baca password sudo dari baris pertama stdin (dipakai panel; jangan lewat argumen)")
 
 
 def reg_worker(top):
@@ -485,6 +502,7 @@ def build_parser():
     reg_db(top)
     reg_worker(top)
     reg_laravel(top)
+    reg_domain(top)
     reg_sys(top)
     reg_dev(top)
     reg_docker(top)
@@ -531,6 +549,7 @@ HANDLERS = {
     "worker": lambda a: run("worker", a),
     "job": lambda a: run("job", a),
     "laravel": laravel_run,
+    "domain": domain_run,
     "site": site,
     "php": lambda a: php_default(a) if a.act in ("default", "which", "status", "shims") else php(a),
     "runtime": runtime,

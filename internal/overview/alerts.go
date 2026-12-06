@@ -120,13 +120,13 @@ func CurrentAlerts(a *core.App) ([]Alert, time.Time) {
 		}
 		al.cache, al.at = ComputeAlerts(&si, svcs, sites.ListSiteRows(a), a.Now(), a.ProbeAddr != ""), a.Now()
 		for _, f := range hardware.Findings(hardware.InputsNow(a)) {
-			al.cache = append(al.cache, Alert{ID: f.ID, Level: f.Level, Title: f.Title, Detail: f.Detail, Link: "#/pantau"})
+			al.cache = append(al.cache, coded(Alert{ID: f.ID, Level: f.Level, Title: f.Title, Detail: f.Detail, Link: "#/pantau"}, f.Code, f.Args))
 		}
 		for _, f := range netmon.Findings(netmon.InputsNow(a)) {
-			al.cache = append(al.cache, Alert{ID: f.ID, Level: f.Level, Title: f.Title, Detail: f.Detail, Link: "#/pantau"})
+			al.cache = append(al.cache, coded(Alert{ID: f.ID, Level: f.Level, Title: f.Title, Detail: f.Detail, Link: "#/pantau"}, f.Code, f.Args))
 		}
 		for _, f := range exposure.Findings(exposure.InputsNow(a)) {
-			al.cache = append(al.cache, Alert{ID: f.ID, Level: f.Level, Title: f.Title, Detail: f.Detail, Link: "#/pantau"})
+			al.cache = append(al.cache, coded(Alert{ID: f.ID, Level: f.Level, Title: f.Title, Detail: f.Detail, Link: "#/pantau"}, f.Code, f.Args))
 		}
 	}
 	return nonNil(al.cache), al.at

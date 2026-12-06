@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from labcli.core import ENV, HOME, ROOT
+from labcli.core import ENV, HOME, ROOT, active_tlds
 
 APP = "/Applications/Cloudflare WARP.app"
 CLI_CANDIDATES = ("/usr/local/bin/warp-cli", "/opt/homebrew/bin/warp-cli", APP + "/Contents/Resources/warp-cli")
@@ -30,7 +30,7 @@ SAFE_MODES = ("proxy", "doh", "dot")
 UNSAFE_REASON = "mode itu membuat terowongan penuh dan memutus Tailscale (akses jarak jauh) di Mac mini ini; pakai 'proxy'"
 
 # Alamat yang tidak boleh lewat proxy sistem: lokal, LAN, tailnet, dan domain .lab. Tanpa ini Chrome/Safari tidak bisa membuka panel.lab.
-BYPASS = ("*.local", "169.254/16", "*.lab", "localhost", "127.0.0.1", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "*.ts.net")
+BYPASS = ("*.local", "169.254/16", *(f"*.{t}" for t in active_tlds()), "localhost", "127.0.0.1", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "*.ts.net")
 
 STATE_DIR = HOME / ".config" / "macminiops"
 STATE = STATE_DIR / "warp-sysproxy.json"

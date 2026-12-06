@@ -1460,6 +1460,66 @@
         "x-token": true
       }
     },
+    "/api/domain": {
+      "get": {
+        "operationId": "get_api_domain",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
+    "/api/domain/check": {
+      "post": {
+        "operationId": "post_api_domain_check",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
+    "/api/domain/finish": {
+      "post": {
+        "operationId": "post_api_domain_finish",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
+    "/api/domain/rollback": {
+      "post": {
+        "operationId": "post_api_domain_rollback",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
+    "/api/domain/set": {
+      "post": {
+        "operationId": "post_api_domain_set",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
     "/api/egress": {
       "get": {
         "operationId": "get_api_egress",

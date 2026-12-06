@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { LOCALES, DEFAULT_LANG, format, translate } from "./index";
+import { LOCALES, DEFAULT_LANG, currentTld, format, setTld, translate } from "./index";
 
 const ph = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(",");
 
@@ -41,5 +41,35 @@ describe("i18n", () => {
     const missing: string[] = [];
     for (const f of walk("src")) for (const m of readFileSync(f, "utf8").matchAll(/(?<![\w.])t\("([a-z0-9][\w.-]*)"/g)) if (!(m[1] in base)) missing.push(`${f}: ${m[1]}`);
     expect(missing).toEqual([]);
+  });
+  it("tidak ada locale yang ditanam di luar i18n (id-ID/en-US)", () => {
+    const walk = (d: string): string[] => readdirSync(d).flatMap((n) => (statSync(join(d, n)).isDirectory() ? (n === "i18n" ? [] : walk(join(d, n))) : /\.tsx?$/.test(n) && !/\.test\./.test(n) ? [join(d, n)] : []));
+    const bad: string[] = [];
+    for (const f of walk("src")) for (const m of readFileSync(f, "utf8").matchAll(/["'](id-ID|en-US|en-GB)["']/g)) bad.push(`${f}: ${m[1]}`);
+    expect(bad).toEqual([]);
+  });
+  it("{tld} terisi akhiran global bila tidak diberikan, dan vars eksplisit menang", () => {
+    expect(format("situs .{tld} dan {n}", { n: 1 })).toBe("situs .lab dan 1");
+    expect(format("a.{tld}")).toBe("a.lab");
+    setTld("test");
+    try {
+      expect(format("https://{name}.{tld}", { name: "x" })).toBe("https://x.test");
+      expect(format("a.{tld}", { tld: "zz" })).toBe("a.zz");
+      expect(translate("en", "dev.site.nameHint", { name: "api" })).toContain("https://api.test");
+      expect(translate("id", "dev.site.nameHint", { name: "api" })).toContain("https://api.test");
+    } finally {
+      setTld("lab");
+    }
+    expect(currentTld()).toBe("lab");
+  });
+  it("setTld menolak nilai tak sah dan semua teks .lab sudah memakai {tld}", () => {
+    setTld("lab");
+    setTld("Bad Value");
+    setTld("../x");
+    expect(currentTld()).toBe("lab");
+    const walk = (d: string): string[] => readdirSync(d).flatMap((n) => (statSync(join(d, n)).isDirectory() ? walk(join(d, n)) : /\.ts$/.test(n) ? [join(d, n)] : []));
+    const bad: string[] = [];
+    for (const f of walk("src/i18n/locales")) readFileSync(f, "utf8").split("\n").forEach((l, i) => /\.lab\b/.test(l) && bad.push(`${f}:${i + 1}`));
+    expect(bad).toEqual([]);
   });
 });

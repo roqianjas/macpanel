@@ -5,6 +5,7 @@ import { Alert, Card, Chip, ConfirmDialog, Field, Modal, PageHead, State, useLoa
 import { hasDevicePref, setDevicePref, setPublicSettings, useServerTheme, useThemePref, usePanelName, type Pref } from "../settings";
 import AppearanceCard from "../features/appearance/AppearanceCard";
 import NotifyCard from "../features/notify/NotifyCard";
+import DomainSection from "../features/domain/DomainSection";
 import ThresholdsCard from "../features/hardware/ThresholdsCard";
 
 const THEMES: { id: Pref; key: string }[] = [
@@ -429,6 +430,7 @@ export default function Settings() {
     <>
       <PageHead title={t("nav.settings")} desc={t("settings.page.desc")} />
       <PanelCard />
+      <DomainSection />
       <AppearanceCard />
       <NotifyCard />
       <ThresholdsCard />

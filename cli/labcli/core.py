@@ -15,6 +15,25 @@ ROOT = Path(os.environ.get("MACPANEL_HOME") or (HOME / "MacPanel"))
 OPS = ROOT / "server"
 
 
+def tld():
+    """Akhiran domain lokal yang berlaku (berkas server/tld; bawaan 'lab'). Selama migrasi nama lama ikut lewat active_tlds()."""
+    try:
+        v = (OPS / "tld").read_text().strip().lower()
+    except OSError:
+        return "lab"
+    return v if re.fullmatch(r"[a-z]([a-z0-9-]{0,18}[a-z0-9])?(\.[a-z]([a-z0-9-]{0,18}[a-z0-9])?){0,2}", v) else "lab"
+
+
+def active_tlds():
+    """Akhiran yang sedang dilayani: yang utama dan (selama migrasi) yang lama (server/tld-old)."""
+    out = [tld()]
+    try:
+        old = (OPS / "tld-old").read_text().strip().lower()
+    except OSError:
+        return out
+    return out + [old] if old and old != out[0] and re.fullmatch(r"[a-z][a-z0-9.-]{0,39}", old) else out
+
+
 BREW = "/opt/homebrew/bin/brew"
 
 

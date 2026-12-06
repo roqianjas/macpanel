@@ -13,7 +13,7 @@ import { Logs } from "./Logs";
 import { AuthUsers } from "./AuthUsers";
 import { EnvEditor } from "./EnvEditor";
 import { Traffic } from "./Traffic";
-import { t, useT } from "../../i18n";
+import { t, useT, currentTld } from "../../i18n";
 
 export const tabs = () => [
   { id: "umum", label: t("dev.sd.tab.general") },
@@ -35,7 +35,7 @@ export function SiteDetail({ name }: { name: string }) {
   const settings = useLoad(() => get<{ kind: string; model: Model | null; system: boolean }>(`/api/sites/${name}/settings`), [name]);
   const [removing, setRemoving] = useState(false);
   const [cloning, setCloning] = useState(false);
-  const host = `${name}.lab`;
+  const host = `${name}.${currentTld()}`;
   const system = settings.data?.system ?? false;
   const missing = settings.error.includes("tidak ada");
   return (

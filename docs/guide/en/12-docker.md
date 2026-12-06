@@ -1,0 +1,85 @@
+# Docker
+
+Docker is optional and uses no resources until it is installed and started. The panel uses **Colima**: a lightweight virtual machine with no GUI app, running in the background through launchd.
+
+## Installing and starting
+1. Open the **Apps** menu, find **Docker (Colima)**, then **Install**. The panel installs Colima, the Docker CLI, and the Compose plugin through Homebrew (requires internet).
+2. Click **Start**. The first start downloads the VM image and can take a few minutes.
+3. The **Docker** menu shows containers, Compose projects, and images.
+
+The virtual machine is limited to 2 CPUs, 4 GB RAM, and 40 GB disk. From your computer, **only the wwwroot folder** is shared with the VM, not your whole home folder. Uninstalling Docker deletes the VM together with all containers, images, and volumes inside it.
+
+## Containers
+The **Containers** tab shows status, image, ports, and CPU and RAM usage. You can start, stop, restart, view logs, and delete containers (re-verification and retyping the name are required). Data in volumes is not deleted when a container is deleted.
+
+## Compose projects
+Put `compose.yaml` (or `docker-compose.yml`) in a site folder, for example `wwwroot/<nama>`. The **Compose projects** tab lists it; **Start** runs `docker compose up -d`, **Stop** runs `down`.
+
+To stay safe, the file is checked before it is run and **rejected** if it contains:
+- `privileged`, `network_mode: host`, `pid: host`, `ipc: host`, `cap_add`, or `devices`;
+- `security_opt` with `unconfined`;
+- mounts outside wwwroot or ones that include `docker.sock`;
+- ports that are not bound to `127.0.0.1`. Write `"127.0.0.1:8080:80"`, not `"8080:80"`.
+
+To open a container app over HTTPS, create a **Proxy** site to that port in the Websites menu.
+
+## Images
+The **Images** tab: pull images (lowercase name, e.g. `nginx:1.27`), delete images, and clean up unused images.
+
+## What is deliberately missing
+- Running `docker run` with free-form arguments, and a shell inside containers. Access to Docker is equivalent to administrator access in the VM, so the panel only offers the restricted actions above.
+- Installing, creating, or deleting volumes and networks from the panel.
+
+## Troubleshooting
+## Apps (catalog)
+
+The **Apps** tab is a catalog of ready-to-install Docker apps, similar to an app store in a hosting panel. The list is a table with a search box, a single-row category tab strip (monitoring, database, developer, productivity, network, storage, and the **Installed** tab; the tabs can be scrolled sideways), and pages (8 apps per page). Search also matches categories. Each row shows an estimated RAM figure from the manifest (an estimate, not a measured size) so you know before installing; on a Mac with limited RAM, not every app should run at the same time.
+
+**Nothing runs until you press Install.** The catalog is only a list; installing is a separate action.
+
+### Built-in catalog contents (curated)
+
+| Category | Apps |
+|---|---|
+| Monitoring | Uptime Kuma |
+| Database | pgAdmin, phpMyAdmin, Redis Insight |
+| Developer | Gitea, Mailpit |
+| Storage | RustFS (local S3) |
+| Productivity | Vaultwarden, n8n |
+| Network | AdGuard Home |
+
+All use ready-made images, ports only on `127.0.0.1`, and an `https://<nama>.lab` site that is reachable only through the tailnet. Passwords and keys are generated randomly at install time and written to the app's `.env` (mode 600). App-specific notes (first login, extra ports) appear in the Install dialog and on the card once it is running.
+
+Deliberately **not** included: apps that need Docker socket access (e.g. Portainer, Dozzle) because that is equivalent to root access; the panel's security policy rejects mounting `docker.sock`. The container list and logs are already in the Containers tab. MinIO is also absent because its official image has been discontinued by its maker; RustFS is used as the replacement.
+
+### Install and remove
+
+- **Install**: choose a version from the closed list in the manifest (versions are pinned, not `latest`), then the panel prepares the compose file and `.env`, downloads the image, starts the container, creates the nginx site, and tests that the app responds. If the network interrupts a download, the panel retries automatically. Installation runs in the background: it is safe to close or reload the page, and progress is visible in the process tray (bottom right corner) and in the **Activity** menu (see the Background processes section in the Account and security chapter). Source-based apps (e.g. ScopeWeaver) fetch a release from GitHub and build it; that can take 10 to 20 minutes and about 3 GB.
+- **Remove**: the container and site are deleted, but the **data, `.env`, and volumes are kept** so it can be installed again quickly. Tick **Also delete all data** (you must retype the app id) to delete the volumes, image, and folder permanently.
+- API keys (for example the 9Router key) are filled in yourself in the app's `.env` file, not through the panel and not through chat. After filling them in, restart from the Compose projects tab.
+- Only install security apps such as ScopeWeaver to test your own systems or ones you have written permission for.
+
+### Extra catalog sources
+
+You can add a Git repo containing other apps (the **Extra catalog sources** card below the list). Each app is two files: `<id>.json` (name, description, category, port, tag list, `.env` variables) and `<id>.compose.yml` (uses `{tag}` and `{port}`). Because the content comes from a third party, the rules are strict:
+
+- The address must be `https`, with no username or password, and not a raw IP.
+- Only the **image** type (no code to build and no patches). Built-in apps cannot be overridden.
+- The folder and site are forced to equal the id, ports 1024 to 65535, variable names are restricted, and file sizes are limited. Entries that violate these are rejected and the reason is shown.
+- The app is marked **Unverified**. Before installing, the dialog shows the image, ports, volumes, and `.env` variable names, and you must tick an agreement. The panel's security policy is still checked at install time (ports only on `127.0.0.1`, no privileged, no `docker.sock`).
+- Removing a source does not touch apps already installed from it.
+
+Trust only repos you know or have read. Images referenced by a manifest still come from public registries.
+
+From the terminal: `lab docker app list|versions|inspect|install|remove|source`.
+
+## Tables and buttons
+
+The Containers tab shows name, image, status, uptime, CPU/RAM, and ports; the Stop/Start, Restart, Log, and Delete buttons are clearly labeled.
+
+## Troubleshooting
+
+- **Docker is not running after the Mac restarts**: the **Start automatically** card at the top of the Docker page controls whether Docker (the Colima VM, 4 GB RAM) comes up by itself at login or reboot. By default it is **Off** so RAM is not used unnecessarily. Turn it on if you run containers that must always be up. This setting does not start or stop Docker right now, and it asks for re-verification. From the terminal: `lab service autostart docker on|off|status`.
+- **Docker is not running yet**: start it from the Apps menu; see the log `~/Library/Logs/colima.log`.
+- **Compose rejected by policy**: the message names the service and the offending line; change the file according to the list above.
+- **VM disk full**: Images tab, **Clean up unused**.

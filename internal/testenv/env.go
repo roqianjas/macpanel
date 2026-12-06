@@ -62,6 +62,9 @@ const fakeWarp = `case "$1 $2" in
 "firewall install") if [ "$line" = "salah" ]; then echo "lab: password sudo salah" >&2; exit 3; fi; echo "OK terpasang";;
 "warp install"|"warp uninstall") if [ "$line" = "salah" ]; then echo "lab: password sudo salah" >&2; exit 3; fi; echo "OK $2, pw=$line";;
 "doh status") printf '{"installed":true,"enabled":false,"provider":"","providers":["cloudflare","quad9","google"],"agent":false,"guard":false,"snippet":false,"upstream_ok":false,"system_ok":false,"services":[{"name":"Wi-Fi","dns":[],"ours":false}]}';;
+"domain status") printf '{"tld":"lab","old":null,"sites":[{"name":"urusin","kind":"managed","hosts":["urusin.lab"],"wildcard":false,"cert":true,"cert_ours":true,"system":false}],"other_confs":[],"compose_apps":[],"env_hits":[],"dns":{"conf":true,"ip":"100.64.0.1","tlds":["lab"],"resolver":{"exists":true,"managed_by_tailscale":false}},"panel_origins":["https://panel.lab"],"recommended":["lab","test","internal","home.arpa"]}';;
+"domain check") printf '{"tld":"lab","check":{"tld":"%s","ok":true,"level":"ok","code":"recommended"}}' "$3";;
+"domain set"|"domain finish"|"domain rollback") if [ "$line" = "salah" ]; then echo "lab: password sudo salah" >&2; exit 3; fi; echo "OK: {\"pw\":\"$line\"}";;
 "doh test") printf '{"provider":"cloudflare","plain":"182.0.*.*","doh":"104.22.*.*","system":"","intercepted":true,"system_uses_doh":false}';;
 "doh on"|"doh off") if [ "$line" = "salah" ]; then echo "lab: password sudo salah" >&2; exit 3; fi; echo "OK $2, pw=$line";;
 "warp connect") echo "OK: WARP tersambung";;

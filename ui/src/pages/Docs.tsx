@@ -1,8 +1,9 @@
-import { Fragment, useMemo, useState, type ReactNode } from "react";
-import { Search } from "lucide-react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Activity, BookOpen, Boxes, Check, ChevronLeft, ChevronRight, Clock, Container, Copy, Database, DatabaseBackup, FileText, Globe, Languages, LifeBuoy, ListTree, Network, Plug, Search, Server, ShieldCheck, Terminal, type LucideIcon } from "lucide-react";
 import { get } from "../api";
-import { Card, PageHead, State, useLoad } from "../ui";
-import { useT } from "../i18n";
+import { PageHead, State, useLoad } from "../ui";
+import { currentLang, useT } from "../i18n";
+import { docIconKey, extractHeadings, makeSlugger, neighbors, plain, readMinutes, searchDocs } from "../features/docs/docsModel";
 
 interface Doc { name: string; title: string; content: string }
 
@@ -42,9 +43,33 @@ const isSep = (s: string) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/
 const cells = (s: string) => s.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
 const blockStart = (s: string) => /^(#{1,4}\s|```|\s*[-*]\s+|\s*\d+\.\s+|>\s?|---+\s*$|\|)/.test(s);
 
+function CodeBlock({ code }: { code: string }) {
+  const t = useT();
+  const [done, setDone] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setDone(true);
+      setTimeout(() => setDone(false), 1600);
+    } catch {
+      /* clipboard bisa diblokir; tombol tetap aman */
+    }
+  };
+  return (
+    <div className="docs-code">
+      <button type="button" className="btn btn-sm docs-copy" onClick={copy} aria-label={t("ops.dc.copy")}>
+        {done ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
+        <span>{done ? t("ops.dc.copied") : t("ops.dc.copy")}</span>
+      </button>
+      <pre className="mono docs-pre"><code>{code}</code></pre>
+    </div>
+  );
+}
+
 export function renderMarkdown(src: string): ReactNode[] {
   const lines = src.replace(/\r/g, "").split("\n");
   const out: ReactNode[] = [];
+  const slug = makeSlugger();
   let i = 0;
   let n = 0;
   while (i < lines.length) {
@@ -56,14 +81,15 @@ export function renderMarkdown(src: string): ReactNode[] {
       i++;
       while (i < lines.length && !lines[i].startsWith("```")) buf.push(lines[i++]);
       i++;
-      out.push(<pre key={key} className="mono docs-pre"><code>{buf.join("\n")}</code></pre>);
+      out.push(<CodeBlock key={key} code={buf.join("\n")} />);
       continue;
     }
     const h = /^(#{1,4})\s+(.*)$/.exec(ln);
     if (h) {
       const L = h[1].length;
       const body = inline(h[2], key);
-      out.push(L === 1 ? <h1 key={key} className="docs-h1">{body}</h1> : L === 2 ? <h2 key={key} className="docs-h2">{body}</h2> : <h3 key={key} className="docs-h3">{body}</h3>);
+      const id = L >= 2 ? slug(h[2]) : undefined;
+      out.push(L === 1 ? <h1 key={key} className="docs-h1">{body}</h1> : L === 2 ? <h2 key={key} id={id} tabIndex={-1} className="docs-h2">{body}</h2> : <h3 key={key} id={id} tabIndex={-1} className="docs-h3">{body}</h3>);
       i++;
       continue;
     }
@@ -111,18 +137,86 @@ export function renderMarkdown(src: string): ReactNode[] {
 
 // ---------- halaman ----------
 
+const ICONS: Record<string, LucideIcon> = { intro: BookOpen, website: Globe, database: Database, runtime: Boxes, backup: DatabaseBackup, apps: Server, monitor: Activity, security: ShieldCheck, cli: Terminal, help: LifeBuoy, api: Plug, docker: Container, network: Network, doc: FileText };
+const DocIcon = ({ name, size = 18 }: { name: string; size?: number }) => {
+  const I = ICONS[docIconKey(name)] ?? FileText;
+  return <I size={size} className="docs-ic" aria-hidden="true" />;
+};
+
+const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 export default function Docs({ sub }: { sub: string }) {
   const t = useT();
-  const q = useLoad(() => get<{ docs: Doc[] }>("/api/docs"));
+  const lang = currentLang();
+  const q = useLoad(() => get<{ docs: Doc[]; lang?: string }>(`/api/docs?lang=${encodeURIComponent(lang)}`), [lang]);
   const [term, setTerm] = useState("");
+  const [active, setActive] = useState("");
+  const article = useRef<HTMLElement>(null);
+  const index = useRef<HTMLUListElement>(null);
   const docs = q.data?.docs ?? [];
-  const needle = term.trim().toLowerCase();
-  const shown = useMemo(() => (needle ? docs.filter((d) => d.title.toLowerCase().includes(needle) || d.content.toLowerCase().includes(needle)) : docs), [docs, needle]);
-  const cur = docs.find((d) => d.name === sub) ?? (needle ? shown[0] : docs[0]);
+  const needle = term.trim();
+  const hits = useMemo(() => searchDocs(docs, needle), [docs, needle]);
+  const cur = docs.find((d) => d.name === sub) ?? (needle ? hits[0]?.doc : docs[0]);
   const body = useMemo(() => (cur ? renderMarkdown(cur.content.replace(/^\s*#\s+[^\n]*\n/, "")) : []), [cur]);
+  const heads = useMemo(() => (cur ? extractHeadings(cur.content) : []), [cur]);
+  const nb = cur ? neighbors(docs, cur.name) : { prev: null, next: null };
+
+  // Pindah dokumen: kembali ke atas dan reset bagian aktif.
+  useEffect(() => {
+    setActive("");
+    document.querySelector(".main")?.scrollTo?.(0, 0);
+    window.scrollTo?.(0, 0);
+  }, [cur?.name]);
+
+  // Layar sempit: daftar bab berbentuk satu baris yang bisa digeser; bab aktif dibawa ke tengah.
+  useEffect(() => {
+    const ul = index.current;
+    if (!ul || ul.scrollWidth <= ul.clientWidth) return;
+    ul.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView?.({ inline: "center", block: "nearest" });
+  }, [cur?.name]);
+
+  // Scrollspy: bagian yang paling dekat dengan tepi atas.
+  useEffect(() => {
+    const el = article.current;
+    if (!el || typeof IntersectionObserver === "undefined" || heads.length === 0) return;
+    const seen = new Set<string>();
+    const io = new IntersectionObserver(
+      (es) => {
+        for (const e of es) (e.isIntersecting ? seen.add(e.target.id) : seen.delete(e.target.id));
+        const first = heads.find((h) => seen.has(h.id));
+        if (first) setActive(first.id);
+      },
+      { rootMargin: "-72px 0px -70% 0px" },
+    );
+    for (const h of heads) {
+      const n = document.getElementById(h.id);
+      if (n) io.observe(n);
+    }
+    return () => io.disconnect();
+  }, [heads, body]);
+
+  const jump = (id: string) => {
+    const n = document.getElementById(id);
+    if (!n) return;
+    n.scrollIntoView?.({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
+    n.focus({ preventScroll: true });
+    setActive(id);
+  };
+
+  const toc = (cls: string) => (
+    <ul className={cls}>
+      {heads.map((h) => (
+        <li key={h.id} className={h.level === 3 ? "sub" : ""}>
+          <button type="button" aria-current={active === h.id ? "location" : undefined} onClick={() => jump(h.id)}>{h.text}</button>
+        </li>
+      ))}
+    </ul>
+  );
+
   return (
     <>
       <PageHead title={t("nav.docs")} desc={t("ops.dc.desc")} />
+      {q.data && (q.data.lang ?? "id") !== lang && <p className="small muted docs-note"><Languages size={16} aria-hidden="true" /> {t("ops.dc.langNote")}</p>}
       <State loading={q.loading && !q.data} error={q.error} empty={!q.loading && docs.length === 0} emptyText={t("ops.dc.empty")} onRetry={q.reload}>
         <div className="docs-layout">
           <nav className="docs-nav" aria-label={t("ops.dc.list")}>
@@ -131,18 +225,68 @@ export default function Docs({ sub }: { sub: string }) {
               <span className="sr">{t("ops.dc.search")}</span>
               <input type="search" placeholder={t("ops.search")} value={term} onChange={(e) => setTerm(e.target.value)} maxLength={80} />
             </label>
-            <ul className="docs-index">
-              {shown.map((d) => (
-                <li key={d.name}>
-                  <a href={`#/dokumen/${d.name}`} aria-current={cur?.name === d.name ? "page" : undefined}>{d.title}</a>
+            {needle && <p className="small muted docs-found" role="status">{t("ops.dc.results", { n: hits.length })}</p>}
+            <ul ref={index} className={`docs-index${needle ? " searching" : ""}`}>
+              {hits.map((h) => (
+                <li key={h.doc.name}>
+                  <a href={`#/dokumen/${h.doc.name}`} aria-current={cur?.name === h.doc.name ? "page" : undefined}>
+                    <DocIcon name={h.doc.name} />
+                    <span className="docs-item">
+                      <span className="docs-item-title">{h.doc.title}</span>
+                      {h.snippet && <span className="small muted docs-snip">{h.snippet.before}<mark>{h.snippet.match}</mark>{h.snippet.after}</span>}
+                    </span>
+                    {needle && h.count > 0 && <span className="docs-count" aria-label={t("ops.dc.matches", { n: h.count })}>{h.count}</span>}
+                  </a>
                 </li>
               ))}
-              {shown.length === 0 && <li className="small muted">{t("ops.noMatch")}</li>}
+              {hits.length === 0 && <li className="small muted docs-none">{t("ops.noMatch")}</li>}
             </ul>
           </nav>
-          <Card title={cur?.title ?? t("ops.dc.doc")}>
-            <article className="docs-body">{body}</article>
-          </Card>
+          {cur && (
+            <div className="docs-main">
+              <article className="card docs-article" ref={article}>
+                <header className="docs-head">
+                  <span className="docs-tile"><DocIcon name={cur.name} size={24} /></span>
+                  <div>
+                    <h2 className="docs-title">{cur.title}</h2>
+                    <p className="small muted docs-meta">
+                      <span><Clock size={14} aria-hidden="true" /> {t("ops.dc.minutes", { n: readMinutes(cur.content) })}</span>
+                      <span><ListTree size={14} aria-hidden="true" /> {t("ops.dc.sections", { n: heads.filter((h) => h.level === 2).length })}</span>
+                    </p>
+                  </div>
+                </header>
+                {heads.length > 1 && (
+                  <details className="docs-toc-m">
+                    <summary>{t("ops.dc.toc")}</summary>
+                    {toc("docs-toc-list")}
+                  </details>
+                )}
+                <div className="docs-body">{body}</div>
+                {(nb.prev || nb.next) && (
+                  <nav className="docs-pager" aria-label={t("ops.dc.pager")}>
+                    {nb.prev ? (
+                      <a className="docs-pg prev" href={`#/dokumen/${nb.prev.name}`}>
+                        <ChevronLeft size={18} aria-hidden="true" />
+                        <span><span className="small muted">{t("ops.dc.prev")}</span><strong><DocIcon name={nb.prev.name} size={16} /> {plain(nb.prev.title)}</strong></span>
+                      </a>
+                    ) : <span />}
+                    {nb.next ? (
+                      <a className="docs-pg next" href={`#/dokumen/${nb.next.name}`}>
+                        <span><span className="small muted">{t("ops.dc.next")}</span><strong><DocIcon name={nb.next.name} size={16} /> {plain(nb.next.title)}</strong></span>
+                        <ChevronRight size={18} aria-hidden="true" />
+                      </a>
+                    ) : <span />}
+                  </nav>
+                )}
+              </article>
+              {heads.length > 1 && (
+                <aside className="docs-toc" aria-label={t("ops.dc.toc")}>
+                  <p className="docs-toc-title"><ListTree size={16} aria-hidden="true" /> {t("ops.dc.toc")}</p>
+                  {toc("docs-toc-list")}
+                </aside>
+              )}
+            </div>
+          )}
         </div>
       </State>
     </>

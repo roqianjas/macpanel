@@ -1,0 +1,64 @@
+# API and AI agents
+
+Everything you can do in the panel is also available through the API, so scripts or AI agents can control the panel. There are two routes: the `panelctl` command and direct HTTP.
+
+## API tokens
+Create them in **Settings > API tokens** (requires re-entering your password), or in Terminal on this machine:
+```
+panel token create <user> --name <name> --scope read|operate|full [--days 90]
+panel token list
+panel token revoke <id>
+```
+A token is shown **once** and only its hash is stored. It is valid for 1 to 365 days (default 90), at most 10 can be active per account, and it can be revoked at any time. Last use (time and IP) is recorded, and every change action is logged in Activity as `api_call` with the token name.
+
+| Level | Allowed |
+|---|---|
+| `read` | Read only (GET) |
+| `operate` | Read, add, and change: sites, databases, deploys, settings. Excludes actions that require re-verification |
+| `full` | Everything above, plus actions that require re-verification: delete, change config, install apps, run backups. Deletions must include `confirm` containing the target name |
+
+Read-only accounts always get the `read` level. **Never available through a token**, whatever its level: login and 2FA, password changes, trusted devices, token management, database credentials (`creds`), a site's `.env` contents, panel user management (`/api/accounts`), the database root password (`/api/dbroot`), and creating, changing, or deleting database users (a token may only read the list).
+
+Treat a token like a password: do not paste it into chat or a repo, keep it in a secrets manager, and revoke it if it leaks.
+
+## panelctl
+```
+panelctl whoami                     # who am I, token level
+panelctl routes [--filter /api/db]  # list of available endpoints
+panelctl sites | dbs | services | backups | alerts | system
+panelctl hw [--range 1h|24h|7d]     # temperature, fans, power, memory pressure, SSD, disk-full forecast
+panelctl netmon [--range 1h|24h|7d] # Tailscale, internet, DNS
+panelctl audit | jobs [--limit N] [--cursor C] [-q teks]   # paginated history, newest first
+panelctl site-add <nama> <folder|port> [--php 8.4]
+panelctl site-action <nama> enable|disable
+panelctl site-remove <nama> --confirm <nama>        # full token
+panelctl db-create <nama> [--engine mariadb|mysql|pgsql] [--env <berkas .env>]
+panelctl db-dump <nama> [--engine ...]
+panelctl db-drop <nama> --confirm <nama> [--engine ...]   # full token
+panelctl service <id> start|stop|restart
+panelctl backup-run                                  # full token
+panelctl settings | set --name "..." --theme dark
+panelctl get /api/...       panelctl post /api/... '{"kunci":"nilai"}'
+panelctl --wait ...         # wait for the background action to finish
+```
+Output is always JSON; the exit code is 0 on success and 1 if rejected or failed. Configuration:
+- `PANEL_URL` (default `https://panel.lab`)
+- `PANEL_TOKEN`, or store the token in `~/.config/macpanel/token` with permissions 0600 (looser permissions are rejected)
+- `PANEL_CA`: the local CA file, if the device does not yet trust it (mkcert is detected automatically)
+
+From another computer, these commands work only if that device is on the same private network and can resolve `panel.lab`.
+
+## Direct HTTP
+Send the header `Authorization: Bearer <token>` to `https://panel.lab/api/...`. No cookie or CSRF token is needed. `GET /api/routes` returns the list of endpoints along with their minimum level. Background actions (install, backup, deploy) respond with `202` and a `job`; track it at `GET /api/jobs/<id>`.
+
+Example:
+```
+curl --cacert rootCA.pem -H "Authorization: Bearer $PANEL_TOKEN" https://panel.lab/api/sites
+```
+
+## Error responses
+| Code | Meaning |
+|---|---|
+| 401 | Token is invalid, expired, or revoked |
+| 403 | Token level is insufficient, or the route is simply not available through tokens |
+| 429 | Too many attempts from one address; wait a few minutes |

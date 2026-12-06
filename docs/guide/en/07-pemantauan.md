@@ -1,0 +1,96 @@
+# Monitoring and system
+
+## Overview and Monitor
+The panel records one sample every 30 seconds and keeps it for 7 days. Charts contain only real measurements; if a value fails to be read, the point is empty (not 0).
+
+- **CPU**: total usage.
+- **Memory**: App Memory + Wired + Compressed, the same definition as macOS Activity Monitor (memory used by cache is not counted as used).
+- **Disk**: the data volume. Sizes use base 1000 (GB) like macOS System Settings; memory uses base 1024 like About This Mac. The card also shows "purgeable" space that macOS can free by itself; System Settings adds it to the "available" figure, whereas the "free" figure in the panel is space that is genuinely empty.
+- **Load**: load average.
+- **Bandwidth**: the byte difference per network interface; the period total is the sum of the differences, so a reboot does not lower the figure.
+
+## Hardware
+The **Machine health** card in Overview and the **Hardware** section in Monitor show CPU, GPU, and SSD temperature, fan speed, system power, memory pressure, SSD health, and the disk-full forecast. One sample every 30 seconds, kept for 7 days.
+
+- **Sources.** `macmon` (Apple Silicon, no sudo) is the primary source for CPU/GPU temperature, fans, power, and memory pressure. SSD, memory, and ambient temperatures exist only in Netdata, so they are filled in from there when Netdata is installed. If macmon is absent, temperatures are taken from Netdata and the screen notes that the scale is different. With neither, the screen says "no temperature source" and shows no figures. Install macmon with `brew install macmon`.
+- **Power** is read only from macmon. **Impossible values** (temperatures outside 5 to 125 degrees, negative fan speed, and the like) are discarded, not replaced with another figure.
+- **Memory pressure** is more meaningful than the percentage of memory used: high pressure means macOS is forced to compress or swap memory contents to disk.
+- **SSD health** is only the SMART status (Healthy or Problem). The wear percentage is not available without sudo, so it is not shown.
+- **The disk-full forecast** uses a linear trend and only appears once there is at least 24 hours of data. If usage fluctuates irregularly, the forecast is marked "rough" and does not trigger a warning.
+- **Stale data.** If the latest sample is older than 2 minutes, the screen marks it stale and does not show old figures as the current condition.
+
+## Connectivity
+The **Connectivity** section in Monitor (and two rows in the Machine health card) measures once per minute and keeps the data for 7 days:
+
+- **Tailscale**: the status (Connected, Stopped, Login required), whether this machine is online in the tailnet, and the number of other devices online. Stopped or offline means remote access to this machine is cut off.
+- **Internet**: TCP connect time to two public servers (not a ping, so no special permission is needed). The internet is considered down only if both servers fail.
+- **DNS**: whether a local name (the panel domain) and one public name can be resolved.
+- The availability percentage is calculated from the samples that exist, not from time: if the panel itself is down, that is not counted as the internet being down. A measurement that failed to run is never recorded as "down".
+
+## Phone notifications
+In **Settings > Phone notifications**, important alerts can be sent to your phone through [ntfy](https://ntfy.sh) (a free app for Android and iOS), including a "recovered" message when the problem is resolved.
+
+1. In Settings, click **Generate random topic**, then **Save**. Copy the topic that appears (shown only once) and subscribe to that topic in the ntfy app on your phone.
+2. Click **Send test message** to confirm it reaches your phone, then **Enable**.
+3. Choose the level: important only, or important and warning.
+
+Good to know:
+- **The topic works like a password.** On the public ntfy.sh, anyone who knows the topic can read its messages. The panel stores it encrypted and never shows it again, records it in the audit log, or sends it through the API.
+- **Messages pass through the ntfy server** you chose. The content is only the alert title and details, with no passwords or file paths. For full control, run ntfy yourself and fill in its address (must be https, not an internal address).
+- **The first enable is silent**: alerts that already exist when notifications are first enabled are not sent, only new ones. The test message answers "does the path work".
+- **Not noisy**: an alert must be visible for two consecutive minutes before it is sent, is not resent while it is still active (except important ones, which are reminded every 6 hours), and at most 12 messages are sent per hour.
+- Only an admin through a human session with password re-verification can change it. An API token never can.
+
+## Setting alert thresholds
+
+In **Settings** there is a card "Temperature and memory alert thresholds". It holds the "warning" and "important" limits for CPU/GPU temperature, SSD temperature, memory pressure, and the swap limit. The default values are only reasoned guesses, so it is best to adjust them after you have looked at the charts in Monitor for a few days: set the limit slightly above your machine's normal peak so that the alerts that appear are meaningful.
+
+- Changes are used immediately by the alerts in Overview and by phone notifications, without restarting the panel.
+- The "warning" limit must be lower than the "important" limit. Values outside a sensible range (for example a temperature below 40 °C, which would make the alert fire constantly) are rejected with a clear message.
+- A decimal comma may be used (72,5).
+- The "Restore defaults" button resets everything.
+- Only an admin can change them. Read-only users and API tokens can only view. Every change is recorded in Activity.
+
+## Services exposed to the home network
+
+The **Services exposed to the home network** card in Monitor answers one question: is there a service on this machine that other devices on the home network can reach when it should only be local? Development services (database, cache, mail catcher) should only listen on `127.0.0.1`; use Tailscale for remote access.
+
+- Every 5 minutes the panel lists the services listening outside loopback, then **actually tries to connect from this machine's LAN IP**. A service is considered open only if that connection succeeds; one that listens on all interfaces but is blocked by the firewall is shown as "Blocked", not as a danger.
+- An alert appears when the same service is seen as open 2 times in a row (about 10 minutes), so that a service that has just come up does not immediately trigger an alarm. The alert is also sent to phone notifications if those are turned on. Ports that hold data (database, Redis, Memcached) are rated "important", the others "warning".
+- Built-in macOS services (AirPlay, Continuity, and the like) are marked "macOS system" and do not trigger alerts.
+- **Allow list**: services that are intentionally open (for example nginx, which answers but rejects devices outside the tailnet) are recorded as `process:port`. The "Mark as intended" button adds, "Remove" deletes. This only changes the alert; it does not close the port; to close it, bind the service to 127.0.0.1. Only an admin can change it, and every change is recorded in Activity.
+- **Limits to be aware of**: process names are only visible for services owned by this user. System-owned services (for example SSH and Screen Sharing) are found from connections to ports 1 through 1024 plus a few important ports, and are shown as "Hidden process" with a guessed name based on the port number. System-owned ports above 1024 are not found. This check sends short connections to those ports every 5 minutes, which may be recorded in the related services' logs.
+- From the terminal: `lab sys exposure` shows the raw result (JSON).
+- **Closing a port from the LAN**: the "Firewall rules (pf)" card in the Security tab blocks or allows ports directly from the panel (requires password re-verification). The "Block from LAN" button on a port row fills in its form. The panel does not hold root privileges: it uses a small helper installed once, from that card (enter the Mac login password; it is used once for installation, not stored or recorded) or via `lab firewall install` in the terminal. The "Remove helper and all rules" button removes it again without a password.
+- **Rule status**: "Active" means the root helper proved the rule is loaded in the kernel; "Written, not active" means it is in the list but not yet in effect. The final proof is still to test from another device on the same LAN.
+- **Mounted disks**: the Space and memory tab shows all mounted disks (internal, external, network) with usage, SSD/HDD, and almost-full status. macOS system volumes are hidden. From the terminal: `lab sys volumes`.
+- **"Guarded by pf"**: ports covered by a block rule in the `macminiops-*` anchor are marked this way. That is proof the rule is *written*, not *active*; the connection test runs from the machine itself via loopback and cannot prove it. Confirm with `lab firewall verify`.
+
+The panel flags almost-full disks, high memory, stopped services, sites answering with errors, certificates about to expire, and old backups. From hardware: CPU or GPU temperature 85 (warning) and 95 (important), SSD temperature 70 and 80, macOS throttling CPU speed, memory pressure 80 and 90 percent, swap above 2 GB, a SMART problem, a disk forecast to fill within 14 days (warning) or 3 days (important), and hardware monitoring that has stopped. From connectivity: Tailscale stopped or offline for 2 minutes (important), internet down for 3 minutes, slow internet (average above 300 ms), local DNS failing for 2 minutes, and connectivity monitoring that has stopped.
+
+## System page
+| Tab | Contents |
+|---|---|
+| Security | Status of the firewall, SSH, disk encryption, and the ports currently listening |
+| Processes | Running development processes; can be stopped with SIGTERM (system processes are protected) |
+| Disk | Usage per folder |
+| DNS | dnsmasq status and the resolution of each site (read-only) |
+| Docker | Docker status if installed (read-only) |
+
+Firewall changes are made through the helper installed once (see above). System DNS and sharing still require `sudo` and are not done by the panel; the panel only shows the commands.
+
+## Updates
+The **Updates** menu shows everything that can be updated, split into tabs by type:
+
+| Tab | Contents | How to update |
+|---|---|---|
+| Runtimes | PHP, Python, Node, Go, pnpm | Per package. Moving to a different series (for example PHP 8.5 to 8.6) is treated as major and is not automatic. |
+| Services | nginx, databases, Redis, Apache, cloudflared, and other services run by Homebrew | Per package. The service restarts briefly. Databases are pinned and do not move to a major version without you knowing. |
+| Apps | npm apps such as 9Router | Per app. The `package.json` file is saved first, packages are installed without install scripts, and the app is restarted and tested. If it is not healthy, the old version is restored automatically. |
+| Tools | Command-line programs you installed yourself (gh, composer, and the like) | Per package. |
+| Libraries | Dependencies that Homebrew installed automatically because other programs need them | All at once with a single **Update all libraries** button. Those that change major version are skipped. |
+| MacPanel | There are new commits for this panel | Notification only. Update with `make deploy` in the panel repo. |
+
+The **All** tab does not include libraries because there are many and they do not stand alone. Empty tabs are not shown. If some sources fail to be checked (for example the network is down), the panel says so above the list.
+
+Updates run in the background and their progress appears in the bottom right corner. Each update asks you to retype the target name and re-verify your password.

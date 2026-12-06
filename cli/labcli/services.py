@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 from labcli import dbver
-from labcli.core import BREW, HOME, OPS, ROOT, UID, die, formula, phps, sh, stream
+from labcli.core import BREW, HOME, OPS, ROOT, UID, die, formula, phps, sh, stream, tld
 from labcli.site import SITES_DIR
 
 LAUNCH = HOME / "Library/LaunchAgents"
@@ -53,7 +53,7 @@ def php_entries():
 
 
 CATALOG = [
-    S("nginx", "nginx", "Web server", "brew", "nginx", port=443, log=str(NGINX_LOG_ROOT / "nginx/error.log"), desc="Reverse proxy dan web server semua situs .lab"),
+    S("nginx", "nginx", "Web server", "brew", "nginx", port=443, log=str(NGINX_LOG_ROOT / "nginx/error.log"), desc=f"Reverse proxy dan web server semua situs .{tld()}"),
     *php_entries(),
     S("postgresql", dbver.label("pgsql"), "Database", "brew", dbver.formula("pgsql"), port=5432, log=str(NGINX_LOG_ROOT / f"{dbver.formula('pgsql')}.log"), desc="127.0.0.1:5432"),
     S("mariadb", dbver.label("mariadb"), "Database", "launchd", "com.macminiops.mariadb", port=3306, log=str(HOME / "Library/Logs/mariadb.log"), desc="127.0.0.1:3306 (port bawaan MySQL/MariaDB)"),
@@ -89,7 +89,7 @@ CATALOG = [
         port=20128,
         optional=True,
         log=str(HOME / "Library/Logs/9router.log"),
-        desc="Router/proxy model AI lokal (127.0.0.1:20128, lewat 9router.lab di tailnet). Password bawaan hanya bisa diganti dari Mac ini sendiri di http://127.0.0.1:20128",
+        desc=f"Router/proxy model AI lokal (127.0.0.1:20128, lewat 9router.{tld()} di tailnet). Password bawaan hanya bisa diganti dari Mac ini sendiri di http://127.0.0.1:20128",
     ),
     S(
         "httpd",
@@ -113,9 +113,9 @@ CATALOG = [
         desc="Membuka satu situs ke internet sementara (tanpa akun/domain). Tidak punya proses sendiri: nyalakan per situs di tab Publik. Berhenti = semua tunnel dimatikan",
     ),
     S("mailpit", "Mailpit", "Alat pengembangan", "brew", "mailpit", port=8025, optional=True, desc="Penangkap email dev: SMTP 1025, UI 127.0.0.1:8025"),
-    S("netdata", "Netdata", "Monitoring", "brew", "netdata", port=19999, log=str(NGINX_LOG_ROOT / "netdata/daemon.log"), desc="Metrik sistem real-time (stats.lab)"),
-    S("uptime-kuma", "Uptime Kuma", "Monitoring", "launchd", "com.macminiops.uptime-kuma", port=3001, log=str(HOME / "Library/Logs/uptime-kuma.log"), desc="Pemantau uptime (kuma.lab)"),
-    S("dnsmasq", "dnsmasq", "Jaringan", "brew", "dnsmasq", ctl=False, proc="dnsmasq", desc="DNS *.lab; dijalankan sebagai root, kendali lewat sudo di terminal"),
+    S("netdata", "Netdata", "Monitoring", "brew", "netdata", port=19999, log=str(NGINX_LOG_ROOT / "netdata/daemon.log"), desc=f"Metrik sistem real-time (stats.{tld()})"),
+    S("uptime-kuma", "Uptime Kuma", "Monitoring", "launchd", "com.macminiops.uptime-kuma", port=3001, log=str(HOME / "Library/Logs/uptime-kuma.log"), desc=f"Pemantau uptime (kuma.{tld()})"),
+    S("dnsmasq", "dnsmasq", "Jaringan", "brew", "dnsmasq", ctl=False, proc="dnsmasq", desc=f"DNS *.{tld()}; dijalankan sebagai root, kendali lewat sudo di terminal"),
     S("panel", "Panel", "Sistem", "launchd", "com.macminiops.panel", port=9100, ctl=False, log=str(HOME / "Library/Logs/panel.log"), desc="Panel ini; tidak bisa dihentikan dari dirinya sendiri"),
 ]
 
@@ -451,9 +451,9 @@ def nr_install():
     LAUNCH.mkdir(parents=True, exist_ok=True)
     plist.write_bytes(plistlib.dumps(nr_plist()))
     plist.chmod(0o644)
-    print("[4/4] situs https://9router.lab (khusus tailnet)")
+    print(f"[4/4] situs https://9router.{tld()} (khusus tailnet)")
     if not (SITES_DIR / "9router.conf").exists() and stream([str(OPS / "scripts/addsite.sh"), "9router", str(NR_PORT)]):
-        die("pembuatan situs 9router.lab gagal")
+        die(f"pembuatan situs 9router.{tld()} gagal")
     print(
         "OK: 9Router terpasang. Jalankan dari halaman Aplikasi. Login jarak jauh DITOLAK sampai password bawaan diganti: ganti dari Mac ini di http://127.0.0.1:20128 (dari laptop: ssh -L 20128:127.0.0.1:20128 <mac> lalu buka http://localhost:20128), baru pakai https://9router.lab."
     )

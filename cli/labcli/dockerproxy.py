@@ -16,7 +16,7 @@ import subprocess
 from pathlib import Path
 
 from labcli import docker as dkr
-from labcli.core import HOME
+from labcli.core import HOME, active_tlds
 from labcli.warp import PROXY_PORT, WarpError, egress_info
 
 OVERRIDE_DIR = HOME / ".config" / "macminiops" / "warp-compose"
@@ -24,7 +24,7 @@ PROJ_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,60}")
 SVC_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}")
 MARK = "# dibuat oleh macpanel (proxy WARP); aman dihapus, pengaturan asli kembali"
 PROXY_KEYS = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy")
-LOCAL_NO_PROXY = ("localhost", "127.0.0.1", "::1", "host.docker.internal", ".lab", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10")
+LOCAL_NO_PROXY = ("localhost", "127.0.0.1", "::1", "host.docker.internal", *(f".{t}" for t in active_tlds()), "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10")
 
 
 def http_url(port=PROXY_PORT):

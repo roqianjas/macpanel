@@ -71,7 +71,7 @@ const db: Record<string, string> = {
   "db.access": "Access",
   "db.restore": "Restore",
   "db.remove": "Delete",
-  "db.tip": "To view table contents, use Adminer at db.lab or DBeaver over the tailnet. Project passwords are in the file ~/.config/macminiops/projects on the Mac mini.",
+  "db.tip": "To view table contents, use Adminer at db.{tld} or DBeaver over the tailnet. Project passwords are in the file ~/.config/macminiops/projects on the Mac mini.",
   "db.dumped": "Dump {name} created in ~/MacPanel/backup/db on the Mac mini. This copy is still on the same disk, not an offsite backup.",
   "db.restoreJob": "Restore {name} from {file}",
   "db.restoreFail": "Restore failed.",

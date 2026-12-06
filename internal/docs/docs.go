@@ -26,9 +26,28 @@ type DocItem struct {
 	Content string `json:"content"`
 }
 
-func listDocs(a *core.App) []DocItem {
+var docLangRE = regexp.MustCompile(`^[a-z]{2}$`)
+
+// docsDir memilih folder panduan untuk bahasa yang diminta: <root>/docs/<lang>/ bila ada (folder biasa, bukan symlink)
+// dan berisi dokumen; selain itu folder utama (bahasa Indonesia). Mengembalikan bahasa yang benar-benar disajikan.
+func docsDir(root, lang string) (string, string) {
+	base := filepath.Join(root, "docs")
+	if lang == "" || lang == "id" || !docLangRE.MatchString(lang) {
+		return base, "id"
+	}
+	d := filepath.Join(base, lang)
+	if fi, err := os.Lstat(d); err != nil || !fi.IsDir() {
+		return base, "id"
+	}
+	if m, _ := filepath.Glob(filepath.Join(d, "*.md")); len(m) == 0 {
+		return base, "id"
+	}
+	return d, lang
+}
+
+func listDocs(dir string) []DocItem {
 	out := []DocItem{}
-	files, _ := filepath.Glob(filepath.Join(a.Root, "docs", "*.md"))
+	files, _ := filepath.Glob(filepath.Join(dir, "*.md"))
 	sort.Strings(files)
 	for _, f := range files {
 		base := filepath.Base(f)
@@ -56,7 +75,9 @@ func listDocs(a *core.App) []DocItem {
 	return out
 }
 
+// Docs: GET /api/docs?lang=en. Bahasa yang disajikan ikut dikembalikan ("lang") agar UI bisa memberi tahu bila jatuh ke Indonesia.
 func Docs(a *core.App, w http.ResponseWriter, r *http.Request, _ *store.Session) {
 	w.Header().Set("Cache-Control", "no-store")
-	core.WriteJSON(w, 200, map[string]any{"docs": listDocs(a)})
+	dir, served := docsDir(a.Root, r.URL.Query().Get("lang"))
+	core.WriteJSON(w, 200, map[string]any{"docs": listDocs(dir), "lang": served})
 }
