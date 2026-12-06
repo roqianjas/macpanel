@@ -714,8 +714,21 @@ textarea.mono { width: 100%; }
 .lv-why { display: block; font-weight: 400; margin: var(--s2) 0; max-width: 56ch; }
 .lv-table td, .lv-table th[scope=row] { vertical-align: top; }
 .lv-table td .btn { margin-top: var(--s1); }
-.lv-table th[scope=row] { min-width: 150px; }
-@media (max-width: 760px) { .lv-table { min-width: 0; } }
+/* Tombol ghost: teks sejajar dengan chip di atasnya (padding tombol dikompensasi) */
+.lv-table td .btn-ghost { margin-left: -10px; }
+.lv-table th[scope=row] { min-width: 200px; white-space: nowrap; }
+.lv-table td { min-width: 220px; }
+@media (max-width: 760px) {
+  /* Layar sempit: satu proyek = satu blok bertumpuk, label kolom lewat data-label (tanpa geser samping) */
+  .lv-table { min-width: 0; margin-inline: 0; width: 100%; }
+  .lv-table thead { display: none; }
+  .lv-table, .lv-table tbody, .lv-table tr, .lv-table th, .lv-table td { display: block; min-width: 0; width: 100%; }
+  .lv-table tr { padding: var(--s3) 0; border-top: 1px solid var(--line); }
+  .lv-table tr:first-child { border-top: 0; }
+  .lv-table th[scope=row], .lv-table td { padding: var(--s2) 0; border: 0; min-width: 0; white-space: normal; }
+  .lv-table td::before { content: attr(data-label); display: block; font-size: var(--t-xs); font-weight: 700; color: var(--muted); margin-bottom: var(--s1); }
+  .lv-table td .btn { min-height: 44px; }
+}
 
 /* Tombol dan popover Proses di header */
 .proc { position: relative; }
@@ -741,3 +754,6 @@ textarea.mono { width: 100%; }
 .proc-row .chip { flex: none; }
 .proc-foot { margin: 0; }
 @media (max-width: 760px) { .proc-pop { position: fixed; left: 12px; right: 12px; top: 60px; width: auto; } }
+
+/* Dialog log: jarak antara kotak log dan tombol */
+.log-actions { margin-top: var(--s3); }

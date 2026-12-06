@@ -33,7 +33,7 @@ const id: Record<string, string> = {
   "nav.websites": "Website",
   "nav.apps": "Aplikasi",
   "nav.databases": "Database",
-  "nav.runtimes": "PHP dan runtime",
+  "nav.runtimes": "Runtime",
   "nav.docker": "Docker",
   "nav.tasks": "Worker dan cron",
   "nav.system": "Sistem",

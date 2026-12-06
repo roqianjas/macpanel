@@ -207,7 +207,7 @@ const ops: Record<string, string> = {
   "ops.in.siteNamePh": "my-shop",
   "ops.in.siteNameTitle": "Lowercase letters, digits, hyphens; must not start or end with a hyphen",
   "ops.in.version": "{tool} version",
-  "ops.in.versionHint": "Empty = default version. Other versions are installed in the PHP and runtimes menu.",
+  "ops.in.versionHint": "Empty = default version. Other versions are installed in the Runtimes menu.",
   "ops.in.default": "Default",
   "ops.in.port": "Port (optional)",
   "ops.in.portHint": "Empty = picked automatically (3100-3999). The app only listens on 127.0.0.1.",

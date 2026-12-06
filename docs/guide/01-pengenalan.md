@@ -15,7 +15,7 @@ MacPanel adalah panel web untuk mengelola Mac sebagai server pengembangan: websi
 | Kelola | Website | Tambah, jeda, hapus, dan atur situs |
 | Kelola | Aplikasi | Layanan dan aplikasi opsional |
 | Kelola | Database | MariaDB, MySQL, PostgreSQL, Redis |
-| Kelola | PHP dan runtime | Versi PHP, ekstensi, Node, Go, Python |
+| Kelola | Runtime | Versi PHP, ekstensi, Node, Go, Python |
 | Kelola | Worker dan cron | Proses latar dan tugas terjadwal |
 | Sistem | Sistem | Keamanan, proses, disk, DNS, Docker (lihat saja) |
 | Sistem | Backup | Jadwal, daftar arsip, pemulihan, pembersihan |

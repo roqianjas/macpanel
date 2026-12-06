@@ -3,12 +3,12 @@ import { Plus, RotateCw, Trash2 } from "lucide-react";
 import { errText, get, post } from "../api";
 import { FilterTabs, ListSearch, Pager, useListView } from "../features/list/ListTools";
 import AddTask, { TypeIcon } from "../features/tasks/AddTask";
+import { parseTaskCommand } from "../features/tasks/command";
 import LaravelHints from "../features/tasks/LaravelHints";
 import { describe } from "../features/tasks/schedule";
 import { Alert, Card, Chip, ConfirmDialog, Modal, PageHead, State, Tabs, statusTone, useLoad } from "../ui";
 import { useT } from "../i18n";
 
-const typeOf = (cmd: string) => (cmd.startsWith("[shell]") ? "shell" : cmd.startsWith("[url]") ? "url" : /^(php|composer)\b/.test(cmd) ? "php" : /^(node|npm|pnpm)\b/.test(cmd) ? "node" : /^python/.test(cmd) ? "python" : "cmd");
 
 interface Task {
   name: string;
@@ -55,7 +55,6 @@ export default function Tasks({ sub = "" }: { sub?: string }) {
           </button>
         }
       />
-      <LaravelHints onChanged={reload} />
       <Tabs
         label={t("dev.task.kinds")}
         value={kind}
@@ -102,7 +101,7 @@ export default function Tasks({ sub = "" }: { sub?: string }) {
                       {kind === "job" && <span className="small muted mono block">{x.schedule}</span>}
                     </td>
                     <td className="mono cell-trunc col-low" title={x.cmd ?? ""}>
-                      <TypeIcon t={typeOf(x.cmd ?? "")} /> {(x.cmd ?? "").replace(/^\[(shell|url)\] /, "")}
+                      <TypeIcon t={parseTaskCommand(x.cmd ?? "").type} /> {parseTaskCommand(x.cmd ?? "").text}
                     </td>
                     <td className="cell-end">
                       <div className="row">
@@ -125,6 +124,7 @@ export default function Tasks({ sub = "" }: { sub?: string }) {
           <Pager lv={lv} />
         </State>
       </Card>
+      <LaravelHints onChanged={reload} />
       {adding && <AddTask kind={kind} onClose={() => setAdding(false)} onDone={() => { setAdding(false); reload(); }} />}
       {rm && (
         <ConfirmDialog
@@ -152,7 +152,7 @@ function LogDialog({ kind, name, onClose }: { kind: string; name: string; onClos
       <State loading={loading && !data} error={error} empty={!!data && !data.log.trim()} emptyText={t("dev.docker.logEmpty")} onRetry={reload}>
         <pre className="logbox mono">{data?.log}</pre>
       </State>
-      <div className="row-end">
+      <div className="row-end log-actions">
         <button className="btn" onClick={reload}>
           {t("common.reload")}
         </button>

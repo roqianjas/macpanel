@@ -126,7 +126,7 @@ lab uninstall [--level 1|2|3] [--backup-dir DIR] [--with-docker-tools] [--apply]
 ```
 Kata sandi pilihan sendiri dibaca dari stdin (`--password-stdin`), tidak pernah lewat argumen. Tanpa itu, kata sandi acak dibuat dan dicetak sekali. Bawaan `--engine` adalah `mariadb`. Port: MariaDB 3306, MySQL 3307, PostgreSQL 5432.
 
-## PHP dan runtime
+## Runtime (PHP, Node, Go, Python)
 ```
 lab php list | install <ver> | remove <ver>
 lab ext list <ver> | install|remove|enable|disable <ver> <nama>

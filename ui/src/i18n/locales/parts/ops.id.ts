@@ -207,7 +207,7 @@ const ops: Record<string, string> = {
   "ops.in.siteNamePh": "toko-saya",
   "ops.in.siteNameTitle": "Huruf kecil, angka, tanda hubung; tidak diawali atau diakhiri tanda hubung",
   "ops.in.version": "Versi {tool}",
-  "ops.in.versionHint": "Kosong = versi bawaan. Versi lain dipasang di menu PHP dan runtime.",
+  "ops.in.versionHint": "Kosong = versi bawaan. Versi lain dipasang di menu Runtime.",
   "ops.in.default": "Bawaan",
   "ops.in.port": "Port (opsional)",
   "ops.in.portHint": "Kosong = dipilihkan otomatis (3100-3999). Aplikasi hanya mendengarkan 127.0.0.1.",

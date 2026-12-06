@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- UI: Workers and cron page polish. The command column showed a globe icon and a long Homebrew path for PHP tasks (the type was never detected from an absolute binary path); it now shows the real type icon and a short command such as `php artisan schedule:run` (full path in the tooltip). The Laravel suggestions card moved below the task list, optional "create anyway" actions became quiet ghost buttons ("Create manually") aligned with their status chip, the project column no longer wraps "PHP 8.3", and on narrow screens each project stacks as a block instead of scrolling sideways. The log dialog now has a 16 px gap above its buttons.
+- UI: the "PHP and runtimes" menu is now simply "Runtimes" (guide and hints updated).
+
 - Header "Processes" button with a badge for queued/running jobs and a tabbed popover (All, Running, Queued, Done, Failed, Timeout, each with a count; interrupted jobs count as Failed). Opens on Running/Queued when any exist, lists the latest 50 jobs plus every active one, refreshes every 3 s while open, rows open the same detail dialog as Activity (now a shared component), keyboard-operable.
 - Fix: job output was cut at 256 KB from the start, so a long image pull (one install took 828 s) lost its final result lines. The buffer now compacts per-layer progress while writing and, if still too large, keeps the beginning and the end.
 

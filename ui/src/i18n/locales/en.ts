@@ -32,7 +32,7 @@ const en: Record<string, string> = {
   "nav.websites": "Websites",
   "nav.apps": "Apps",
   "nav.databases": "Databases",
-  "nav.runtimes": "PHP and runtimes",
+  "nav.runtimes": "Runtimes",
   "nav.docker": "Docker",
   "nav.tasks": "Workers and cron",
   "nav.system": "System",

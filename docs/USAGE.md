@@ -21,7 +21,7 @@ MacPanel adalah panel web untuk mengelola Mac sebagai server pengembangan: websi
 | Kelola | Website | Tambah, jeda, hapus, dan atur situs |
 | Kelola | Aplikasi | Layanan dan aplikasi opsional |
 | Kelola | Database | MariaDB, MySQL, PostgreSQL, Redis |
-| Kelola | PHP dan runtime | Versi PHP, ekstensi, Node, Go, Python |
+| Kelola | Runtime | Versi PHP, ekstensi, Node, Go, Python |
 | Kelola | Worker dan cron | Proses latar dan tugas terjadwal |
 | Sistem | Sistem | Keamanan, proses, disk, DNS, Docker (lihat saja) |
 | Sistem | Backup | Jadwal, daftar arsip, pemulihan, pembersihan |
@@ -74,7 +74,7 @@ Di **Pasang cepat**, pilih **Go**, **Python**, atau **Next.js**. Panel membuat:
 2. **Worker** (proses latar belakang di launchd) yang menjalankan aplikasi di `127.0.0.1` pada port yang dipilih otomatis (3100-3999) atau port yang Anda tentukan, dan hidup kembali bila mati atau setelah restart.
 3. Situs proxy `https://<nama>.lab` yang meneruskan ke port itu.
 
-Versi runtime (Go, Python, Node) dapat dipilih; kosong berarti versi bawaan dari menu **PHP dan runtime**. Aplikasi hanya mendengarkan `127.0.0.1`; satu-satunya jalur masuk adalah nginx. Bila langkah mana pun gagal (mis. build atau aplikasi tidak menjawab), folder, worker, dan situs yang baru dibuat dibersihkan otomatis.
+Versi runtime (Go, Python, Node) dapat dipilih; kosong berarti versi bawaan dari menu **Runtime**. Aplikasi hanya mendengarkan `127.0.0.1`; satu-satunya jalur masuk adalah nginx. Bila langkah mana pun gagal (mis. build atau aplikasi tidak menjawab), folder, worker, dan situs yang baru dibuat dibersihkan otomatis.
 
 Tab **Deploy** mengenali proyek ini: Go menjalankan `go build`, Python `pip install -r requirements.txt`, Next.js install dan build dengan pnpm atau npm, lalu **Mulai ulang aplikasi** me-restart workernya. Menghapus situs ikut menghentikan dan menghapus workernya. Log aplikasi ada di menu **Worker dan cron**.
 
@@ -211,7 +211,7 @@ lab redis password disable    # kembalikan seperti semula
 ## Klien lain
 Aplikasi seperti DBeaver dapat terhubung langsung ke `127.0.0.1` pada port di atas. Dari komputer lain gunakan SSH tunnel ke mesin ini.
 
-# PHP dan runtime
+# Runtime
 
 ## PHP
 Beberapa versi PHP (8.2 sampai 8.5) dapat dipasang berdampingan. Setiap situs memilih versinya sendiri, dan tiap versi memiliki pool PHP-FPM sendiri.
@@ -223,7 +223,7 @@ Beberapa versi PHP (8.2 sampai 8.5) dapat dipasang berdampingan. Setiap situs me
 - Aktifkan sekali di Terminal: `lab php shims` (menambah satu blok PATH ke `~/.zshrc` dengan cadangan; batalkan dengan `lab php shims --remove`). Lalu buka terminal baru. Cek dengan `lab php which`.
 - Hanya terminal interaktif zsh yang memakai shim. Proses latar (cron, worker) memakai versi yang Anda pilih eksplisit, dan skrip non-interaktif memakai `php` bawaan Homebrew.
 
-Menu **PHP dan runtime** menyediakan:
+Menu **Runtime** menyediakan:
 - Pasang atau hapus versi PHP.
 - **Ekstensi**: saklar untuk ekstensi PECL (redis, apcu, xdebug, imagick, dan lain-lain). Ekstensi bawaan PHP Homebrew sudah terkompilasi dan tidak dapat dimatikan.
 - **php.ini**: ubah nilai umum seperti `memory_limit`, `upload_max_filesize`, `max_execution_time`.
@@ -659,7 +659,7 @@ lab uninstall [--level 1|2|3] [--backup-dir DIR] [--with-docker-tools] [--apply]
 ```
 Kata sandi pilihan sendiri dibaca dari stdin (`--password-stdin`), tidak pernah lewat argumen. Tanpa itu, kata sandi acak dibuat dan dicetak sekali. Bawaan `--engine` adalah `mariadb`. Port: MariaDB 3306, MySQL 3307, PostgreSQL 5432.
 
-## PHP dan runtime
+## Runtime (PHP, Node, Go, Python)
 ```
 lab php list | install <ver> | remove <ver>
 lab ext list <ver> | install|remove|enable|disable <ver> <nama>

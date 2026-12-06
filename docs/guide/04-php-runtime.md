@@ -1,4 +1,4 @@
-# PHP dan runtime
+# Runtime
 
 ## PHP
 Beberapa versi PHP (8.2 sampai 8.5) dapat dipasang berdampingan. Setiap situs memilih versinya sendiri, dan tiap versi memiliki pool PHP-FPM sendiri.
@@ -10,7 +10,7 @@ Beberapa versi PHP (8.2 sampai 8.5) dapat dipasang berdampingan. Setiap situs me
 - Aktifkan sekali di Terminal: `lab php shims` (menambah satu blok PATH ke `~/.zshrc` dengan cadangan; batalkan dengan `lab php shims --remove`). Lalu buka terminal baru. Cek dengan `lab php which`.
 - Hanya terminal interaktif zsh yang memakai shim. Proses latar (cron, worker) memakai versi yang Anda pilih eksplisit, dan skrip non-interaktif memakai `php` bawaan Homebrew.
 
-Menu **PHP dan runtime** menyediakan:
+Menu **Runtime** menyediakan:
 - Pasang atau hapus versi PHP.
 - **Ekstensi**: saklar untuk ekstensi PECL (redis, apcu, xdebug, imagick, dan lain-lain). Ekstensi bawaan PHP Homebrew sudah terkompilasi dan tidak dapat dimatikan.
 - **php.ini**: ubah nilai umum seperti `memory_limit`, `upload_max_filesize`, `max_execution_time`.
