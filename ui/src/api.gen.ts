@@ -28,6 +28,7 @@ export type GetPath =
   | `/api/docker/compose/${string}/logs`
   | `/api/docker/compose/${string}/ps`
   | `/api/docker/containers/${string}/logs`
+  | "/api/docker/dependents"
   | "/api/docker/stats"
   | "/api/docs"
   | "/api/doh"

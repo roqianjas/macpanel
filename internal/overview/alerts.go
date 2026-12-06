@@ -34,7 +34,28 @@ func coded(a Alert, code string, args map[string]any) Alert {
 }
 
 // ComputeAlerts murni (tanpa I/O) agar mudah diuji. Semua ambang ada di sini.
-func ComputeAlerts(si *system.SystemInfo, svcs []services.ServiceInfo, sites []sites.SiteRow, now time.Time, probed bool) []Alert {
+// AlertOpt menambah konteks opsional ke ComputeAlerts tanpa mengubah pemanggil yang sudah ada.
+type AlertOpt func(*alertCtx)
+
+type alertCtx struct{ dockerOwners map[string]string }
+
+// WithDockerDeps memberi tahu pemeriksa situs proyek Docker mana yang menerbitkan port loopback mana (port -> proyek),
+// sehingga situs yang mati karena Docker berhenti tidak ditandai sebagai kerusakan.
+func WithDockerDeps(owners map[string]string) AlertOpt {
+	return func(c *alertCtx) { c.dockerOwners = owners }
+}
+
+func ComputeAlerts(si *system.SystemInfo, svcs []services.ServiceInfo, sites []sites.SiteRow, now time.Time, probed bool, opts ...AlertOpt) []Alert {
+	var ctx alertCtx
+	for _, o := range opts {
+		o(&ctx)
+	}
+	dockerDown := false
+	for _, s := range svcs {
+		if s.ID == "docker" && s.Installed && s.State != "running" {
+			dockerDown = true
+		}
+	}
 	out := []Alert{}
 	if si != nil && si.DiskTotal > 0 {
 		used := 100 * (1 - float64(si.DiskFree)/float64(si.DiskTotal))
@@ -57,7 +78,13 @@ func ComputeAlerts(si *system.SystemInfo, svcs []services.ServiceInfo, sites []s
 		if !s.Enabled {
 			continue
 		}
+		failing := (s.HTTP == 0 && probed) || s.HTTP >= 500
+		proj, onDocker := ctx.dockerOwners[s.Target]
+		onDocker = onDocker && s.Mode == "proxy"
 		switch {
+		case failing && onDocker && dockerDown:
+			// Docker sengaja/tak sengaja berhenti: bukan kerusakan situs. Level peringatan, dengan sebab dan jalan keluar.
+			out = append(out, coded(Alert{ID: "site-" + s.Name, Level: "warn", Title: s.Host + " menunggu Docker", Detail: "Situs ini berjalan di Docker (" + proj + "), dan Docker sedang berhenti", Link: "#/docker"}, "site.docker", map[string]any{"host": s.Host, "project": proj}))
 		case s.HTTP == 0 && probed:
 			out = append(out, coded(Alert{ID: "site-" + s.Name, Level: "bad", Title: s.Host + " tidak menjawab", Detail: "Pemeriksaan HTTP gagal", Link: "#/website"}, "site.down", map[string]any{"host": s.Host}))
 		case s.HTTP >= 500:
@@ -118,7 +145,7 @@ func CurrentAlerts(a *core.App) ([]Alert, time.Time) {
 				svcs[i].State = "error"
 			}
 		}
-		al.cache, al.at = ComputeAlerts(&si, svcs, sites.ListSiteRows(a), a.Now(), a.ProbeAddr != ""), a.Now()
+		al.cache, al.at = ComputeAlerts(&si, svcs, sites.ListSiteRows(a), a.Now(), a.ProbeAddr != "", WithDockerDeps(core.ComposePortOwners(a.Wwwroot))), a.Now()
 		for _, f := range hardware.Findings(hardware.InputsNow(a)) {
 			al.cache = append(al.cache, coded(Alert{ID: f.ID, Level: f.Level, Title: f.Title, Detail: f.Detail, Link: "#/pantau"}, f.Code, f.Args))
 		}

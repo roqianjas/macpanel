@@ -852,5 +852,11 @@ const system: Record<string, string> = {
   "settings.dom.attn.jobs": "Job cron atau worker ini memanggil nama domain dan perlu diubah sendiri setelah migrasi: {jobs}.",
   "settings.dom.next.jobs": "Perbarui perintah job cron/worker yang memakai nama domain lama: {jobs}.",
   "system.cl.delBodyNoAge": "{size} akan dihapus permanen.",
+  "dep.intro": "Docker sedang menjalankan {n} container. Menghentikannya juga mematikan:",
+  "dep.project": "Proyek Compose, {n} container berjalan",
+  "dep.container": "Container lepas, {n} berjalan",
+  "dep.none": "Tidak ada container yang sedang berjalan.",
+  "dep.unknown": "Daftar yang ikut berhenti tidak bisa dibaca sekarang. Container dan situs di Docker akan berhenti.",
+  "dep.after": "Situs yang bergantung pada Docker akan menjawab error sampai Docker dinyalakan lagi; container dengan kebijakan restart otomatis kembali sendiri.",
 };
 export default system;

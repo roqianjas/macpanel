@@ -852,5 +852,11 @@ const system: Record<string, string> = {
   "settings.dom.attn.jobs": "These cron jobs or workers call the domain name and must be updated by you after the migration: {jobs}.",
   "settings.dom.next.jobs": "Update the cron job/worker commands that use the old domain name: {jobs}.",
   "system.cl.delBodyNoAge": "{size} will be deleted permanently.",
+  "dep.intro": "Docker is running {n} containers. Stopping it also shuts down:",
+  "dep.project": "Compose project, {n} containers running",
+  "dep.container": "Standalone container, {n} running",
+  "dep.none": "No containers are running.",
+  "dep.unknown": "The list of what will stop could not be read right now. Containers and sites on Docker will stop.",
+  "dep.after": "Sites that depend on Docker will answer with an error until Docker is started again; containers with an automatic restart policy come back on their own.",
 };
 export default system;

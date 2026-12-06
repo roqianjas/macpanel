@@ -16,3 +16,32 @@ const ck = (id: string, s: "l" | "w" | "c") => `clean.cat.${id.replace(/:/g, "-"
 export const cleanLabel = (r: CleanRow) => (has(ck(r.id, "l")) ? t(ck(r.id, "l")) : r.label);
 export const cleanWhy = (r: CleanRow) => (has(ck(r.id, "w")) ? t(ck(r.id, "w")) : (r.why ?? ""));
 export const cleanCost = (r: CleanRow) => (has(ck(r.id, "c")) ? t(ck(r.id, "c")) : (r.cost ?? ""));
+
+/** Pesan galat server (teks Indonesia apa adanya) -> kunci terjemahan. Dijaga tes: setiap pesan WriteError di internal/docker harus ada di sini. */
+export const SERVER_ERRORS: Record<string, string> = {
+  "id aplikasi tidak valid": "err.docker.0",
+  "gagal membaca katalog aplikasi": "err.docker.1",
+  "gagal membaca daftar versi (periksa koneksi ke GitHub)": "err.docker.2",
+  "versi tidak valid": "err.docker.3",
+  "ketik ulang id aplikasi untuk menghapus data": "err.docker.4",
+  "URL tidak valid: wajib https, tanpa kredensial": "err.docker.5",
+  "id sumber tidak valid": "err.docker.6",
+  "permintaan tidak valid": "err.docker.7",
+  "nama container tidak valid": "err.docker.8",
+  "gagal membaca log container": "err.docker.9",
+  "aksi: start, stop, restart, remove": "err.docker.10",
+  "ketik ulang nama container untuk konfirmasi": "err.docker.11",
+  "referensi image tidak valid (mis. nginx:1.27 atau postgres:17)": "err.docker.12",
+  "referensi image tidak valid": "err.docker.13",
+  "ketik ulang image untuk konfirmasi": "err.docker.14",
+  "nama proyek tidak valid": "err.docker.15",
+  "aksi: up atau down": "err.docker.16",
+  "gagal membaca log proyek": "err.docker.17",
+  "gagal membaca Docker": "err.docker.18",
+};
+export const errMsg = (msg: string) => (SERVER_ERRORS[msg] && has(SERVER_ERRORS[msg]) ? t(SERVER_ERRORS[msg]) : msg);
+
+export interface AppText { id: string; desc: string; notes?: string }
+/** Aplikasi katalog bawaan: deskripsi dan catatan lewat id; aplikasi dari sumber katalog lain memakai teks aslinya. */
+export const appDesc = (a: AppText) => (has(`docker.app.${a.id}.d`) ? t(`docker.app.${a.id}.d`) : a.desc);
+export const appNotes = (a: AppText) => (a.notes && has(`docker.app.${a.id}.n`) ? t(`docker.app.${a.id}.n`) : (a.notes ?? ""));

@@ -1,3 +1,4 @@
+import { appDesc } from "../../serverText";
 export type AppState = "not_installed" | "stopped" | "running" | "removed";
 
 export type Category = "monitoring" | "database" | "developer" | "productivity" | "network" | "storage" | "media" | "other";
@@ -71,7 +72,8 @@ export function openUrl(a: Pick<AppInfo, "site" | "open_path">): string | null {
 export const isInstalled = (a: AppInfo): boolean => a.state === "running" || a.state === "stopped";
 
 /** Teks yang dicari kolom cari: nama, id, deskripsi, dan kategori (supaya mengetik "database" menemukan semua aplikasi database). */
-export const appSearchText = (a: AppInfo): string => `${a.name} ${a.id} ${a.desc} ${a.category}`;
+/** Teks pencarian: deskripsi dalam bahasa UI dan teks asli, supaya kata kunci dari kedua bahasa ketemu. */
+export const appSearchText = (a: AppInfo): string => `${a.name} ${a.id} ${appDesc(a)} ${a.desc} ${a.category}`;
 
 /** Estimasi memori dari manifest: "~150 MB", "~1.2 GB", atau "" bila tidak diketahui. Hanya perkiraan, bukan ukuran nyata. */
 export function ramLabel(mb: number): string {

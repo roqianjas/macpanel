@@ -854,3 +854,15 @@ textarea.mono { width: 100%; }
 .dom-now.old { margin-left: var(--s2); color: var(--muted); }
 .dom-env summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
 @media (pointer: coarse) { .dom-copy .btn, .dom-pick { min-height: 44px; min-width: 44px; } }
+
+
+/* Dialog Hentikan Docker: daftar yang ikut berhenti (5 per halaman) */
+.dep { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
+.dep p { margin: 0; }
+.dep-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r-ctl); max-height: 360px; overflow-y: auto; }
+.dep-row { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--s2); row-gap: 4px; align-items: start; padding: var(--s2) var(--s3); border-top: 1px solid var(--line-soft); }
+.dep-row:first-child { border-top: 0; }
+.dep-row > svg { margin-top: 2px; flex: none; }
+.dep-name { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.dep-sites { grid-column: 2; display: inline-flex; align-items: flex-start; gap: 6px; min-width: 0; overflow-wrap: anywhere; color: var(--muted); }
+.dep-sites svg { flex: none; margin-top: 2px; }

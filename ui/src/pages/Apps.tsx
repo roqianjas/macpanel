@@ -7,6 +7,7 @@ import { FacetBar } from "../features/list/ListTools";
 import { applyFacet, countFacets, type Facet } from "../features/list/paging";
 import { useT, type Key } from "../i18n";
 import { svcDesc } from "../serverText";
+import DockerDependents from "../features/docker/DockerDependents";
 import { Alert, Card, Chip, ConfirmDialog, Mark, Modal, PageHead, Skeleton, State } from "../ui";
 
 const ORDER = ["Web server", "PHP", "Database", "Cache dan antrean", "Monitoring", "Jaringan", "Alat pengembangan", "Sistem"];
@@ -138,6 +139,7 @@ export default function Apps() {
           word={confirm.s.id}
           verb={confirm.act === "stop" ? t("apps.stop") : confirm.act === "restart" ? t("apps.restart") : t("apps.confirm.removeVerb")}
           body={
+            <div className="stack">
             <p>
               {confirm.act === "remove"
                 ? t("apps.confirm.removeBody")
@@ -146,6 +148,8 @@ export default function Apps() {
                   : t("apps.confirm.brief")}{" "}
               {t("common.reauth")}
             </p>
+            {confirm.s.id === "docker" && confirm.act !== "remove" && <DockerDependents />}
+            </div>
           }
           onConfirm={async () => {
             if (confirm.act === "remove") {

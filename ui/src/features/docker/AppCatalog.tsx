@@ -9,6 +9,7 @@ import { TabIcon } from "../../tabicons";
 import { CatalogSources } from "./CatalogSources";
 import { APP_FACETS } from "./appFacets";
 import { appSearchText, canConfirmInstall, defaultRef, installable, isInstalled, needsReview, ramLabel, removable, removeReady, runningRam, openUrl, stateTone, type AppInfo, type AppInspect, type AppVersions } from "./appModel";
+import { appDesc, appNotes } from "../../serverText";
 
 const PAGE_ROWS = 8;
 
@@ -69,7 +70,7 @@ function AppRow({ a, dockerRunning, onInstall, onRemove }: { a: AppInfo; dockerR
     <tr>
       <th scope="row">
         <span className="app-name"><TabIcon id={a.category} /> {a.name}</span>
-        <span className="small muted app-desc">{a.desc}</span>
+        <span className="small muted app-desc">{appDesc(a)}</span>
         <span className="app-tags">
           <span className="only-low"><Chip tone="mute">{t(`dev.docker.app.cat.${a.category}`)}</Chip></span>
           {ram && <span className="only-low"><Chip tone="mute">{t("dev.docker.app.ram", { ram })}</Chip></span>}
@@ -78,7 +79,7 @@ function AppRow({ a, dockerRunning, onInstall, onRemove }: { a: AppInfo; dockerR
           {a.state === "removed" && <Chip tone="mute">{t("dev.docker.app.dataKept")}</Chip>}
         </span>
         {a.state === "removed" && <span className="small muted app-desc">{t("dev.docker.app.reinstallHint")}</span>}
-        {a.state === "running" && a.notes && <span className="small muted app-desc">{a.notes}</span>}
+        {a.state === "running" && a.notes && <span className="small muted app-desc">{appNotes(a)}</span>}
       </th>
       <td>
         <Chip tone={stateTone(a.state)}>{t(`dev.docker.app.state.${a.state}`)}</Chip>
@@ -173,7 +174,7 @@ function InstallDialog({ app, onClose, onDone }: { app: AppInfo; onClose: () => 
               <ShieldAlert size={16} aria-hidden="true" /> {t("dev.docker.app.authorized")}
             </Alert>
           )}
-          {app.notes && <p className="small muted">{app.notes}</p>}
+          {app.notes && <p className="small muted">{appNotes(app)}</p>}
           {needsReview(app) && <Review app={app} />}
           <div role="radiogroup" className="ver-list" tabIndex={0} aria-label={t("dev.docker.app.pickVersion")}>
             {refs.map((r) => {

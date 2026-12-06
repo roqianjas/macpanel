@@ -1,5 +1,6 @@
 import type { GetUrl, PostUrl } from "./api.gen";
 import { localeTag } from "./i18n";
+import { errMsg } from "./serverText";
 
 export class ApiError extends Error {
   status: number;
@@ -85,7 +86,8 @@ export const post = <T = any>(p: PostUrl, b: unknown = {}) => api<T>("POST", p, 
 export function errText(e: unknown): string {
   if (e instanceof ApiError) {
     const out = typeof e.data?.output === "string" ? e.data.output.trim() : "";
-    return out ? `${e.message}\n${out}` : e.message;
+    const msg = errMsg(e.message);
+    return out ? `${msg}\n${out}` : msg;
   }
   return e instanceof Error ? e.message : String(e);
 }

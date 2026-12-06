@@ -155,6 +155,7 @@ func Routes() []core.Route {
 		{Method: "GET", Path: "/api/sys/docker", Level: core.Full, H: docker.SysDocker},
 		{Method: "GET", Path: "/api/docker", Level: core.Full, H: docker.DockerOverview},
 		{Method: "GET", Path: "/api/docker/stats", Level: core.Full, H: docker.DockerStats},
+		{Method: "GET", Path: "/api/docker/dependents", Level: core.Full, H: docker.DockerDependents},
 		{Method: "GET", Path: "/api/docker/containers/{id}/logs", Level: core.Full, H: docker.DockerLogs},
 		{Method: "POST", Path: "/api/docker/containers/{id}/{action}", Level: core.Full, H: docker.DockerContainer},
 		{Method: "POST", Path: "/api/docker/images/pull", Level: core.Full, H: docker.DockerPull},

@@ -1352,6 +1352,18 @@
         "x-token": true
       }
     },
+    "/api/docker/dependents": {
+      "get": {
+        "operationId": "get_api_docker_dependents",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
     "/api/docker/images/prune": {
       "post": {
         "operationId": "post_api_docker_images_prune",

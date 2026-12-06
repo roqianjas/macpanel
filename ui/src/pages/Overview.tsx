@@ -124,7 +124,7 @@ export default function Overview() {
                   <p className="small muted">{alertDetail(a)}</p>
                 </div>
                 <a className="btn btn-sm" href={a.link}>
-                  {t("ov.alert.view")}<span className="sr"> {a.title}</span>
+                  {t("ov.alert.view")}<span className="sr"> {alertTitle(a)}</span>
                 </a>
               </li>
             ))}

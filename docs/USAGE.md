@@ -990,6 +990,12 @@ Untuk membuka aplikasi container lewat HTTPS, buat situs **Proxy** ke port terse
 ## Image
 Tab **Image**: tarik image (nama huruf kecil, mis. `nginx:1.27`), hapus image, dan bersihkan image yang tidak terpakai.
 
+## Menghentikan Docker
+
+Saat Anda menekan **Stop** atau **Restart** pada Docker di halaman Aplikasi, dialog menampilkan apa yang ikut berhenti: berapa container yang berjalan, proyek Compose atau container lepas apa saja, dan situs nginx yang bergantung padanya. Daftar dibagi per halaman (5 baris) supaya dialog tidak memanjang. Daftar hanya membaca, jadi bila gagal terbaca penghentian tetap bisa dilanjutkan.
+
+Setelah Docker berhenti, situs yang berjalan di dalamnya menjawab error (502) sampai Docker dinyalakan lagi. Panel mengenalinya lewat port loopback di berkas compose proyek, dan memunculkan peringatan **"<situs> menunggu Docker"** (bukan kerusakan situs) dengan tautan ke halaman Docker. Situs yang error padahal Docker berjalan tetap ditandai Kritis. Container dengan kebijakan restart otomatis (`unless-stopped`) kembali sendiri saat Docker dinyalakan.
+
 ## Yang sengaja tidak ada
 - Menjalankan `docker run` dengan argumen bebas, dan shell di dalam container. Akses ke Docker setara akses administrator di VM, jadi panel hanya menyediakan aksi yang sudah dibatasi di atas.
 - Memasang, membuat, atau menghapus volume dan network dari panel.
