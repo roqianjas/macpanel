@@ -135,7 +135,10 @@ def test_scan_reports_unreadable_and_free(env, monkeypatch):
     row = next(x for x in d["rows"] if x["id"] == "homebrew-cache")
     assert row["complete"] is False and d["disk_free"] > 0 and d["safe_bytes"] >= 5000
     carefuls = [x for x in d["rows"] if x["tier"] == "careful"]
-    assert all("items" in x and "age_days" in x for x in carefuls)
+    assert all(("items" in x) == ("age_days" in x) for x in carefuls), "items dan age_days selalu berpasangan"
+    folder = [x for x in carefuls if x["id"].startswith(("bk:", "cx:"))]
+    assert all("items" in x and "age_days" in x for x in folder)
+    assert "items" not in next(x for x in carefuls if x["id"] == "docker-build-all")
 
 
 def test_scan_saved_private(tmp_path):
@@ -323,3 +326,124 @@ def test_docker_prune_refuses_when_docker_is_down(monkeypatch):
     with pytest.raises(clean.CleanError):
         clean.clean_entry(_docker_entry(), apply=True)
     assert not [c for c in calls if "prune" in c]
+
+
+# ---------------------------------------------------------------- entri docker-build-all dan homebrew-old
+
+
+class _Cp:
+    def __init__(self, out="", err="", rc=0):
+        self.stdout, self.stderr, self.returncode = out, err, rc
+
+
+@pytest.mark.parametrize(
+    "txt,want",
+    [
+        ("5.224GB", 5_224_000_000),
+        ("306.6MB", 306_600_000),
+        ("12,345 bytes", None),
+        ("1,5KB", 15_000),
+        ("0B", 0),
+        ("75.2kB", 75_200),
+        ("", None),
+        (None, None),
+        ("abc", None),
+        ("3.5 GB", 3_500_000_000),
+    ],
+)
+def test_parse_size(txt, want):
+    got = clean.parse_size(txt)
+    assert got == want, (txt, got)
+
+
+def _entry(cat, id_):
+    return next(e for e in cat if e["id"] == id_)
+
+
+def test_new_entries_tiers_and_kinds(env):
+    h, r, cat = env
+    d, b = _entry(cat, "docker-build-all"), _entry(cat, "homebrew-old")
+    assert (d["tier"], d["kind"]) == ("careful", "docker-all") and not d["items"]
+    assert (b["tier"], b["kind"], b["busy"]) == ("safe", "brew", ["brew"])
+    assert _entry(cat, "docker-prune")["kind"] == "docker", "entri lama 7 hari tetap ada dan terpisah"
+
+
+def test_docker_all_preview_measures_but_never_prunes(env, monkeypatch):
+    h, r, cat = env
+    calls = []
+    monkeypatch.setattr(clean, "docker_ready", lambda: True)
+
+    def fake(cmd, **kw):
+        calls.append(cmd)
+        if cmd[:3] == ["docker", "system", "df"]:
+            return _Cp('{"Type":"Images","Reclaimable":"1GB (7%)"}\n{"Type":"Build Cache","Reclaimable":"5.224GB"}\n')
+        raise AssertionError("pratinjau tidak boleh menjalankan " + " ".join(cmd))
+
+    monkeypatch.setattr(clean, "sh", fake)
+    res = clean.run(["docker-build-all"], False, False, cat)
+    it = res["items"][0]
+    assert it["bytes"] == 5_224_000_000 and not it.get("error"), res
+    assert all(c[1] != "builder" for c in calls)
+
+
+def test_docker_all_needs_confirm_careful_and_runs_exact_command(env, monkeypatch):
+    h, r, cat = env
+    calls = []
+    monkeypatch.setattr(clean, "docker_ready", lambda: True)
+    monkeypatch.setattr(clean, "sh", lambda cmd, **kw: (calls.append(cmd), _Cp('{"Type":"Build Cache","Reclaimable":"2GB"}\n') if cmd[:3] == ["docker", "system", "df"] else _Cp())[1])
+    res = clean.run(["docker-build-all"], True, False, cat)
+    assert res["skipped"] and "confirm-careful" in res["skipped"][0]["reason"]
+    assert ["docker", "builder", "prune", "-a", "-f"] not in calls
+    clean.run(["docker-build-all"], True, True, cat)
+    assert ["docker", "builder", "prune", "-a", "-f"] in calls
+    assert not any(c[:2] in (["docker", "volume"], ["docker", "system"]) and "prune" in c for c in calls), "volume dan system prune tidak boleh pernah dipakai"
+    assert not any(c[:2] == ["docker", "image"] and "prune" in c for c in calls)
+
+
+def test_docker_all_refuses_when_docker_down(env, monkeypatch):
+    h, r, cat = env
+    monkeypatch.setattr(clean, "docker_ready", lambda: False)
+    monkeypatch.setattr(clean, "sh", lambda cmd, **kw: (_ for _ in ()).throw(AssertionError("tidak boleh menjalankan " + " ".join(cmd))))
+    res = clean.run(["docker-build-all"], True, True, cat)
+    assert res["items"] == [] and "Docker tidak berjalan" in res["skipped"][0]["reason"]
+
+
+def test_docker_all_reports_prune_failure(env, monkeypatch):
+    h, r, cat = env
+    monkeypatch.setattr(clean, "docker_ready", lambda: True)
+    monkeypatch.setattr(clean, "sh", lambda cmd, **kw: _Cp("", "boom: gagal", 1) if cmd[1] == "builder" else _Cp('{"Type":"Build Cache","Reclaimable":"1GB"}\n'))
+    res = clean.run(["docker-build-all"], True, True, cat)
+    assert "boom" in (res["items"][0].get("error") or "")
+
+
+def test_brew_preview_parses_size_and_apply_runs_cleanup_only(env, monkeypatch):
+    h, r, cat = env
+    calls = []
+    monkeypatch.setattr(clean, "running", lambda names: [])
+
+    def fake(cmd, **kw):
+        calls.append(cmd)
+        if cmd[-2:] == ["cleanup", "-n"]:
+            return _Cp("Would remove: /opt/homebrew/Cellar/x/1 (1 files, 1KB)\n==> This operation would free approximately 306.6MB of disk space.\n")
+        return _Cp()
+
+    monkeypatch.setattr(clean, "sh", fake)
+    assert clean.run(["homebrew-old"], False, False, cat)["items"][0]["bytes"] == 306_600_000
+    assert calls == [["/opt/homebrew/bin/brew", "cleanup", "-n"]]
+    calls.clear()
+    clean.run(["homebrew-old"], True, False, cat)
+    assert ["/opt/homebrew/bin/brew", "cleanup"] in calls
+    assert not any("--prune" in c or "autoremove" in c or "uninstall" in c for c in calls), "hanya cleanup bawaan, tidak ada autoremove/uninstall/--prune=all"
+
+
+def test_brew_busy_and_nothing_to_clean_and_failure(env, monkeypatch):
+    h, r, cat = env
+    monkeypatch.setattr(clean, "running", lambda names: ["brew"] if "brew" in names else [])
+    monkeypatch.setattr(clean, "sh", lambda cmd, **kw: (_ for _ in ()).throw(AssertionError("tidak boleh jalan saat brew sibuk")))
+    res = clean.run(["homebrew-old"], True, False, cat)
+    assert res["items"] == [] and "sedang berjalan" in res["skipped"][0]["reason"]
+    monkeypatch.setattr(clean, "running", lambda names: [])
+    monkeypatch.setattr(clean, "sh", lambda cmd, **kw: _Cp("", "", 0))
+    assert clean.entry_size(_entry(cat, "homebrew-old")) == (0, True), "tidak ada yang dibersihkan: 0 byte, tetap lengkap"
+    monkeypatch.setattr(clean, "sh", lambda cmd, **kw: _Cp("", "brew rusak", 1))
+    assert clean.entry_size(_entry(cat, "homebrew-old")) == (0, False), "gagal mengukur: ditandai tidak pasti, bukan 0 yang dipercaya"

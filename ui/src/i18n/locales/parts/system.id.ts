@@ -851,5 +851,6 @@ const system: Record<string, string> = {
   "settings.dom.rolledBack": "Migrasi dibatalkan: konfigurasi dipulihkan dari cadangan.",
   "settings.dom.attn.jobs": "Job cron atau worker ini memanggil nama domain dan perlu diubah sendiri setelah migrasi: {jobs}.",
   "settings.dom.next.jobs": "Perbarui perintah job cron/worker yang memakai nama domain lama: {jobs}.",
+  "system.cl.delBodyNoAge": "{size} akan dihapus permanen.",
 };
 export default system;

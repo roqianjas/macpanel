@@ -97,6 +97,26 @@ def catalog(home=None, root=None):
             [],
             kind="docker",
         ),
+        E(
+            "docker-build-all",
+            "Semua cache build Docker",
+            "careful",
+            [],
+            "Seluruh cache build (lapisan hasil build), termasuk yang baru dipakai. Image, container, volume, dan data tidak disentuh; cache yang sedang dipakai build berjalan dilewati oleh Docker.",
+            "Build image berikutnya mengulang dari awal dan mengunduh lapisan lagi (bisa beberapa menit). Hanya bisa dijalankan saat Docker hidup.",
+            [],
+            kind="docker-all",
+        ),
+        E(
+            "homebrew-old",
+            "Versi lama paket Homebrew",
+            "safe",
+            [],
+            "Versi paket yang sudah digantikan versi baru, dan unduhan lama. Versi yang sedang dipakai tidak dihapus; ini sama dengan yang dilakukan brew cleanup.",
+            "Tidak bisa kembali ke versi lama tanpa memasang ulang.",
+            ["brew"],
+            kind="brew",
+        ),
         E("trash", "Tempat Sampah", "safe", [h / ".Trash"], "Berkas yang sudah Anda buang.", "Tidak bisa dikembalikan setelah dikosongkan.", []),
         E("logs-rotated", f"Log lama (>{LOG_AGE_DAYS} hari)", "safe", [h / "Library/Logs"], "Log berputar (.gz atau .log.N) di ~/Library/Logs.", "Riwayat log lama hilang.", [], kind="logs"),
     ]
@@ -205,7 +225,47 @@ def docker_dangling_bytes():
     return sum(int(x) for x in r.stdout.split() if x.isdigit())
 
 
+_UNITS = {"b": 1, "kb": 1000, "mb": 1000**2, "gb": 1000**3, "tb": 1000**4}
+
+
+def parse_size(txt):
+    """'5.224GB' / '306.6MB' / '12,345 bytes' -> byte (int). None bila tidak dikenali."""
+    m = re.search(r"([0-9][0-9.,]*)\s*([KMGT]?B)\b", txt or "", re.I)
+    if not m:
+        return None
+    try:
+        return int(float(m.group(1).replace(",", "")) * _UNITS[m.group(2).lower()])
+    except (ValueError, KeyError):
+        return None
+
+
+def docker_build_cache_bytes():
+    """Cache build yang bisa dibebaskan (baris 'Build Cache' di `docker system df`). Tidak dikenali -> 0, ditandai tidak pasti."""
+    r = sh(["docker", "system", "df", "--format", "{{json .}}"])
+    for ln in (r.stdout or "").splitlines():
+        try:
+            d = json.loads(ln)
+        except ValueError:
+            continue
+        if d.get("Type") == "Build Cache":
+            return parse_size(str(d.get("Reclaimable", "")).split(" ")[0]), True
+    return 0, False
+
+
+def brew_cleanup_bytes():
+    """`brew cleanup -n` hanya mengukur (tidak menghapus). Baris 'free approximately X' bila ada yang bisa dibersihkan."""
+    r = sh(["/opt/homebrew/bin/brew", "cleanup", "-n"])
+    if r.returncode:
+        return 0, False
+    m = re.search(r"free approximately ([0-9.,]+\s*[KMGT]?B)", r.stdout or "")
+    return ((parse_size(m.group(1)) or 0), True) if m else (0, True)
+
+
 def entry_size(e):
+    if e["kind"] == "docker-all":
+        return docker_build_cache_bytes() if docker_ready() else (0, False)
+    if e["kind"] == "brew":
+        return brew_cleanup_bytes()
     if e["kind"] == "docker":
         return (docker_dangling_bytes(), True) if docker_ready() else (0, False)
     if e["kind"] == "logs":
@@ -337,6 +397,14 @@ def clean_entry(e, apply):
             if r.returncode:
                 errs.append((r.stderr or r.stdout).strip()[-120:])
         return size, ("; ".join(errs[:2]) if errs else None)
+    if e["kind"] == "docker-all":
+        if not docker_ready():
+            raise CleanError("Docker tidak berjalan; nyalakan dulu dari halaman Docker")
+        r = sh(["docker", "builder", "prune", "-a", "-f"])
+        return size, ((r.stderr or r.stdout).strip()[-120:] if r.returncode else None)
+    if e["kind"] == "brew":
+        r = sh(["/opt/homebrew/bin/brew", "cleanup"])
+        return size, ((r.stderr or r.stdout).strip()[-120:] if r.returncode else None)
     if e["kind"] == "logs":
         for f in old_logs(e["paths"][0]):
             try:

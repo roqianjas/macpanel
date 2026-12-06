@@ -148,5 +148,11 @@ const server: Record<string, string> = {
   "clean.cat.app-support.l": "Application Support",
   "clean.cat.app-support.w": "Application data; do not delete manually.",
   "ov.alert.footerNtfy": "Alerts are also sent to your phone through ntfy ({host}).",
+  "clean.cat.docker-build-all.l": "All Docker build cache",
+  "clean.cat.docker-build-all.w": "The whole build cache (layers produced by builds), including recently used ones. Images, containers, volumes and data are not touched; cache in use by a running build is skipped by Docker.",
+  "clean.cat.docker-build-all.c": "The next image build starts from scratch and downloads layers again (can take minutes). Only runs while Docker is running.",
+  "clean.cat.homebrew-old.l": "Old Homebrew package versions",
+  "clean.cat.homebrew-old.w": "Package versions replaced by newer ones, and old downloads. The version in use is kept; this is what brew cleanup does.",
+  "clean.cat.homebrew-old.c": "You cannot return to an old version without reinstalling.",
 };
 export default server;

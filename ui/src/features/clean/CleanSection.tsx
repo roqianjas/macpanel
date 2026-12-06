@@ -187,8 +187,8 @@ export default function CleanSection() {
                   return (
                     <li key={r.id} className="crow crow-act">
                       <div>
-                        <p className="mono clean-name">{shortId(r.id)}</p>
-                        <p className="small muted">{ageLabel(r.age_days)} · {it.length ? `${it.slice(0, 3).join(", ")}${it.length > 3 ? ` ${t("system.cl.more", { n: it.length - 3 })}` : ""}` : t("system.cl.emptyWord")}</p>
+                        <p className={r.items ? "mono clean-name" : "clean-name"}>{r.items ? shortId(r.id) : cleanLabel(r)}</p>
+                        <p className="small muted">{r.items ? `${ageLabel(r.age_days)} · ${it.length ? `${it.slice(0, 3).join(", ")}${it.length > 3 ? ` ${t("system.cl.more", { n: it.length - 3 })}` : ""}` : t("system.cl.emptyWord")}` : `${cleanWhy(r)} ${cleanCost(r)}`}</p>
                       </div>
                       <span className="mono csize">{sizeLabel(r)}</span>
                       <button className="btn btn-danger" onClick={() => setCareful(r)} disabled={busy}>
@@ -257,15 +257,15 @@ export default function CleanSection() {
 
       {careful && (
         <ConfirmDialog
-          title={t("system.cl.delTitle", { name: shortId(careful.id) })}
+          title={t("system.cl.delTitle", { name: careful.items ? shortId(careful.id) : cleanLabel(careful) })}
           word={shortId(careful.id)}
           verb={t("system.cl.delVerb")}
           onClose={() => setCareful(null)}
           body={
             <div className="stack">
-              <p>{t("system.cl.delBody", { size: sizeLabel(careful), age: ageLabel(careful.age_days) })}</p>
+              <p>{careful.items ? t("system.cl.delBody", { size: sizeLabel(careful), age: ageLabel(careful.age_days) }) : t("system.cl.delBodyNoAge", { size: sizeLabel(careful) })}</p>
               <p className="small">{cleanCost(careful)}</p>
-              <p className="small muted">{t("system.cl.contents", { list: (careful.items ?? []).join(", ") || t("system.cl.emptyWord") })}</p>
+              {careful.items && <p className="small muted">{t("system.cl.contents", { list: careful.items.join(", ") || t("system.cl.emptyWord") })}</p>}
             </div>
           }
           onConfirm={async () => {

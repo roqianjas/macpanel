@@ -237,6 +237,7 @@ Tersedia juga di panel: **Sistem → Ruang dan memori**.
 
 - `lab clean scan`: mengukur katalog lokasi yang dikenal, ditambah subfolder langsung `~/Library/Caches` dan `~/.cache` yang ditemukan otomatis (aplikasi baru ikut terdeteksi tanpa perubahan kode), lalu menyimpan hasilnya. Hanya membaca.
 - `lab clean last`: menampilkan hasil analisis terakhir.
+- Katalog juga memuat **Semua cache build Docker** (tingkat Hati-hati; bisa membebaskan beberapa GB, build berikutnya lebih lambat) dan **Versi lama paket Homebrew** (setara `brew cleanup`). Keduanya dihitung ukurannya sebelum dihapus; Docker harus hidup.
 - `lab clean run <id> [<id> ...]`: **pratinjau** apa yang akan dibersihkan. Tambahkan `--apply` untuk benar-benar menghapus. Entri tingkat Hati-hati juga butuh `--confirm-careful`. Cache terdeteksi berkelas Tinjau butuh `--confirm-review`; kelas Terkunci (cache sistem Apple, aplikasinya sedang berjalan, tidak terbaca penuh) tidak pernah dihapus.
 - `lab mem top`: ringkasan memori, pemakai terbesar per layanan, dan saran penghematan.
 

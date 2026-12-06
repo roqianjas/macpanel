@@ -148,5 +148,11 @@ const server: Record<string, string> = {
   "clean.cat.app-support.l": "Application Support",
   "clean.cat.app-support.w": "Data aplikasi; jangan dihapus manual.",
   "ov.alert.footerNtfy": "Peringatan juga dikirim ke ponsel lewat ntfy ({host}).",
+  "clean.cat.docker-build-all.l": "Semua cache build Docker",
+  "clean.cat.docker-build-all.w": "Seluruh cache build (lapisan hasil build), termasuk yang baru dipakai. Image, container, volume, dan data tidak disentuh; cache yang sedang dipakai build berjalan dilewati oleh Docker.",
+  "clean.cat.docker-build-all.c": "Build image berikutnya mengulang dari awal dan mengunduh lapisan lagi (bisa beberapa menit). Hanya bisa dijalankan saat Docker hidup.",
+  "clean.cat.homebrew-old.l": "Versi lama paket Homebrew",
+  "clean.cat.homebrew-old.w": "Versi paket yang sudah digantikan versi baru, dan unduhan lama. Versi yang sedang dipakai tidak dihapus; ini sama dengan yang dilakukan brew cleanup.",
+  "clean.cat.homebrew-old.c": "Tidak bisa kembali ke versi lama tanpa memasang ulang.",
 };
 export default server;

@@ -851,5 +851,6 @@ const system: Record<string, string> = {
   "settings.dom.rolledBack": "Migration rolled back: configuration restored from backup.",
   "settings.dom.attn.jobs": "These cron jobs or workers call the domain name and must be updated by you after the migration: {jobs}.",
   "settings.dom.next.jobs": "Update the cron job/worker commands that use the old domain name: {jobs}.",
+  "system.cl.delBodyNoAge": "{size} will be deleted permanently.",
 };
 export default system;

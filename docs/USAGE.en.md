@@ -820,6 +820,7 @@ Also available in the panel: **System → Space and memory**.
 
 - `lab clean scan`: measures the catalog of known locations, plus the direct subfolders of `~/Library/Caches` and `~/.cache` that are discovered automatically (new apps are detected without code changes), then saves the result. Read-only.
 - `lab clean last`: shows the most recent analysis result.
+- The catalog also has **All Docker build cache** (Careful tier; can free several GB, the next build is slower) and **Old Homebrew package versions** (same as `brew cleanup`). Both are measured before deletion; Docker must be running.
 - `lab clean run <id> [<id> ...]`: **previews** what would be cleaned. Add `--apply` to actually delete. Entries at the Careful level also need `--confirm-careful`. Detected caches of the Review class need `--confirm-review`; the Locked class (Apple system caches, apps that are currently running, not fully readable) is never deleted.
 - `lab mem top`: a memory summary, the biggest consumers per service, and saving suggestions.
 
