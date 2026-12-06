@@ -2,30 +2,142 @@ package system
 
 import (
 	"log"
+	"net/http"
+	"strconv"
 	"time"
 
+	"github.com/roqianjas/macpanel/internal/core"
 	"github.com/roqianjas/macpanel/internal/store"
 )
 
 // Aturan retensi riwayat. Audit disimpan lama (jejak keamanan); keluaran job tidak perlu selama itu.
 // Selalu ada sisa minimum supaya riwayat tidak kosong di instalasi yang jarang dipakai.
+// Masa simpan audit dan job bisa diubah dari panel (pengaturan retention.*), dengan batas bawah agar jejak keamanan
+// tidak bisa dihapus mendadak. Metrik jaringan/perangkat keras tetap 7 hari.
 const (
 	auditKeepDays = 365
 	auditKeepMin  = 1000
 	jobsKeepDays  = 90
 	jobsKeepMin   = 200
+
+	MinAuditDays = 90
+	MinJobsDays  = 7
+	MaxKeepDays  = 3650
+
+	keyAuditDays = "retention.audit_days"
+	keyJobsDays  = "retention.jobs_days"
 )
 
-func pruneHistory(st *store.Store, now time.Time) {
+// retentionDays membaca pengaturan; nilai hilang, bukan angka, atau di luar batas kembali ke bawaan (gagal-aman, bukan menghapus lebih banyak).
+func retentionDays(st *store.Store) (audit, jobs int) {
+	return clampDays(st.Setting(keyAuditDays, ""), auditKeepDays, MinAuditDays), clampDays(st.Setting(keyJobsDays, ""), jobsKeepDays, MinJobsDays)
+}
+
+func clampDays(raw string, def, min int) int {
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < min || n > MaxKeepDays {
+		return def
+	}
+	return n
+}
+
+func pruneHistory(st *store.Store, now time.Time) (audit, jobs int64) {
 	day := int64(24 * 3600)
-	if n, err := st.PruneAudit(now.Unix()-auditKeepDays*day, auditKeepMin); err != nil {
+	ad, jd := retentionDays(st)
+	if n, err := st.PruneAudit(now.Unix()-int64(ad)*day, auditKeepMin); err != nil {
 		log.Printf("retensi audit gagal: %v", err)
-	} else if n > 0 {
-		log.Printf("retensi audit: %d baris lama dibuang (jangkar rantai diperbarui)", n)
+	} else {
+		audit = n
+		if n > 0 {
+			log.Printf("retensi audit: %d baris lama dibuang (jangkar rantai diperbarui)", n)
+		}
 	}
-	if n, err := st.PruneJobs(now.Unix()-jobsKeepDays*day, jobsKeepMin); err != nil {
+	if n, err := st.PruneJobs(now.Unix()-int64(jd)*day, jobsKeepMin); err != nil {
 		log.Printf("retensi job gagal: %v", err)
-	} else if n > 0 {
-		log.Printf("retensi job: %d baris lama dibuang", n)
+	} else {
+		jobs = n
+		if n > 0 {
+			log.Printf("retensi job: %d baris lama dibuang", n)
+		}
 	}
+	return audit, jobs
+}
+
+type histTable struct {
+	store.HistoryStat
+	KeepDays int  `json:"keep_days"`
+	MinDays  int  `json:"min_days"`
+	KeepMin  int  `json:"keep_min"`
+	Editable bool `json:"editable"`
+}
+
+type histInfo struct {
+	DBBytes   int64       `json:"db_bytes"`
+	WALBytes  int64       `json:"wal_bytes"`
+	Tables    []histTable `json:"tables"`
+	MaxDays   int         `json:"max_days"`
+	AuditDays int         `json:"audit_days"`
+	JobsDays  int         `json:"jobs_days"`
+}
+
+func histState(st *store.Store) histInfo {
+	ad, jd := retentionDays(st)
+	db, wal := st.DiskBytes()
+	info := histInfo{DBBytes: db, WALBytes: wal, MaxDays: MaxKeepDays, AuditDays: ad, JobsDays: jd}
+	for _, s := range st.HistoryStats() {
+		t := histTable{HistoryStat: s, KeepDays: 7}
+		switch s.Table {
+		case "audit":
+			t.KeepDays, t.MinDays, t.KeepMin, t.Editable = ad, MinAuditDays, auditKeepMin, true
+		case "jobs":
+			t.KeepDays, t.MinDays, t.KeepMin, t.Editable = jd, MinJobsDays, jobsKeepMin, true
+		}
+		info.Tables = append(info.Tables, t)
+	}
+	return info
+}
+
+// Storage: GET /api/history/storage. Apa yang disimpan panel, sejak kapan, dan berapa lama. Hanya membaca.
+func Storage(a *core.App, w http.ResponseWriter, _ *http.Request, _ *store.Session) {
+	core.WriteJSON(w, 200, histState(a.Store))
+}
+
+// SetRetention: POST /api/history/retention. Mengubah masa simpan audit dan job (batas bawah dijaga), opsional langsung memangkas.
+// Memperpendek masa simpan membuang riwayat lama secara permanen, jadi butuh step-up dan dicatat di audit.
+func SetRetention(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Session) {
+	var in struct {
+		AuditDays *int `json:"audit_days"`
+		JobsDays  *int `json:"jobs_days"`
+		ApplyNow  bool `json:"apply_now"`
+	}
+	if !core.DecodeJSON(w, r, &in) || !core.AdminOnly(w, ss) {
+		return
+	}
+	if in.AuditDays == nil || in.JobsDays == nil {
+		core.WriteError(w, 400, "audit_days dan jobs_days wajib diisi")
+		return
+	}
+	if *in.AuditDays < MinAuditDays || *in.AuditDays > MaxKeepDays {
+		core.WriteError(w, 400, "masa simpan audit harus "+strconv.Itoa(MinAuditDays)+" sampai "+strconv.Itoa(MaxKeepDays)+" hari")
+		return
+	}
+	if *in.JobsDays < MinJobsDays || *in.JobsDays > MaxKeepDays {
+		core.WriteError(w, 400, "masa simpan job harus "+strconv.Itoa(MinJobsDays)+" sampai "+strconv.Itoa(MaxKeepDays)+" hari")
+		return
+	}
+	if !a.RequireStepUp(w, ss) {
+		return
+	}
+	oldA, oldJ := retentionDays(a.Store)
+	a.Store.SetSetting(keyAuditDays, strconv.Itoa(*in.AuditDays))
+	a.Store.SetSetting(keyJobsDays, strconv.Itoa(*in.JobsDays))
+	detail := "audit " + strconv.Itoa(oldA) + "->" + strconv.Itoa(*in.AuditDays) + " hari, job " + strconv.Itoa(oldJ) + "->" + strconv.Itoa(*in.JobsDays) + " hari"
+	var pa, pj int64
+	if in.ApplyNow {
+		pa, pj = pruneHistory(a.Store, a.Now())
+		detail += ", dipangkas sekarang: audit " + strconv.FormatInt(pa, 10) + ", job " + strconv.FormatInt(pj, 10)
+	}
+	a.Store.Audit(ss.User, "retention_set", detail, a.ClientIP(r), a.Now())
+	st := histState(a.Store)
+	core.WriteJSON(w, 200, map[string]any{"storage": st, "pruned": map[string]int64{"audit": pa, "jobs": pj}})
 }

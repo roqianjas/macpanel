@@ -1752,6 +1752,30 @@
         "x-token": true
       }
     },
+    "/api/history/retention": {
+      "post": {
+        "operationId": "post_api_history_retention",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
+    "/api/history/storage": {
+      "get": {
+        "operationId": "get_api_history_storage",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
     "/api/hw": {
       "get": {
         "operationId": "get_api_hw",

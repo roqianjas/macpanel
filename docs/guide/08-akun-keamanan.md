@@ -73,6 +73,14 @@ Penambahan akun menampilkan kunci TOTP dan recovery code sekali saja. Ganti kata
 ## Log aktivitas
 Menu **Aktivitas** mencatat setiap aksi: siapa, apa, kapan, dari IP mana. Catatan saling terkait secara kriptografis sehingga perubahan atau penghapusan diam-diam dapat terdeteksi.
 
+### Penyimpanan riwayat
+Riwayat panel **tidak menumpuk tanpa batas**: panel memangkasnya sendiri kira-kira tiap dua jam. Kartu **Penyimpanan riwayat** di bagian bawah halaman Aktivitas menunjukkan ukuran database panel, serta jumlah catatan, tanggal tertua, dan masa simpan tiap jenis (jejak audit, riwayat proses, metrik sistem, metrik jaringan, kualitas koneksi, pembacaan perangkat keras).
+
+- **Jejak audit** disimpan 365 hari dan **riwayat proses** 90 hari secara bawaan; keduanya selalu menyisakan catatan terbaru (minimal 1000 dan 200 baris) supaya tidak kosong. Metrik jaringan dan perangkat keras tetap 7 hari dan tidak bisa diubah.
+- Admin bisa mengubah masa simpan audit (**90 sampai 3650 hari**; batas bawah menjaga jejak keamanan) dan riwayat proses (**7 sampai 3650 hari**). Nilai yang rusak atau di luar batas kembali ke bawaan, tidak pernah ke nilai yang menghapus lebih banyak.
+- Memperpendek masa simpan baru berlaku pada pemangkasan berikutnya. Opsi **Hapus sekarang** memangkas seketika dan meminta konfirmasi ketik ulang karena penghapusannya permanen. Job yang masih berjalan atau antre tidak pernah dihapus. Perubahan butuh verifikasi ulang dan tercatat di Aktivitas (`retention_set`).
+- Berkas log aplikasi (nginx, database, dsb.) dikelola terpisah oleh `logrotate` harian di luar panel, bukan oleh kartu ini.
+
 ### Proses di latar belakang dan riwayat
 Aksi yang lama (pasang atau hapus aplikasi Docker, pasang PHP atau runtime, backup, pembaruan, ganti versi database, deploy) berjalan di latar belakang, bukan di tab browser. Menutup atau memuat ulang halaman **tidak membatalkannya**.
 

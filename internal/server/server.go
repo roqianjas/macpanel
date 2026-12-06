@@ -242,6 +242,8 @@ func Routes() []core.Route {
 		{Method: "POST", Path: "/api/apps/{id}/remove", Level: core.Full, H: services.AppRemove},
 		{Method: "POST", Path: "/api/sites/{name}/{action}", Level: core.Full, H: sites.SiteToggle},
 		{Method: "GET", Path: "/api/metrics", Level: core.Full, H: system.Metrics},
+		{Method: "GET", Path: "/api/history/storage", Level: core.Full, H: system.Storage},
+		{Method: "POST", Path: "/api/history/retention", Level: core.Full, H: system.SetRetention},
 		{Method: "GET", Path: "/api/hw", Level: core.Full, H: hardware.Hardware},
 		{Method: "GET", Path: "/api/hw/thresholds", Level: core.Full, H: hardware.ThresholdsGet},
 		{Method: "GET", Path: "/api/exposure", Level: core.Full, H: exposure.Handler},

@@ -5,6 +5,7 @@ import { isActive, jobLabel, type JobRowInfo } from "../jobs";
 import { JobDetail, StatusChip, durationOf } from "../features/jobs/JobDetail";
 import { FacetBar } from "../features/list/ListTools";
 import { useCursorList } from "../features/list/useCursorList";
+import { HistoryStorage } from "../features/history/HistoryStorage";
 import { Card, PageHead, State } from "../ui";
 import { useT } from "../i18n";
 
@@ -161,6 +162,7 @@ export default function Activity() {
           <More hasMore={jobs.hasMore} busy={jobs.loadingMore} onMore={jobs.more} what="ops.act.moreJob" />
         </State>
       </Card>
+      <HistoryStorage />
       {open !== null && <JobDetail id={open} onClose={() => setOpen(null)} />}
     </>
   );

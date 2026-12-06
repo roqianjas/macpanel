@@ -73,6 +73,14 @@ Adding an account shows the TOTP key and recovery codes only once. Change your o
 ## Activity log
 The **Activity** menu records every action: who, what, when, and from which IP. Records are cryptographically linked so that silent changes or deletions can be detected.
 
+### History storage
+The panel's history **does not pile up without limit**: the panel trims it by itself about every two hours. The **History storage** card at the bottom of the Activity page shows the size of the panel database, plus the number of records, the oldest date, and the retention of each kind (audit trail, process history, system metrics, network metrics, connection quality, hardware readings).
+
+- The **audit trail** is kept for 365 days and the **process history** for 90 days by default; both always keep the newest records (at least 1000 and 200 rows) so they never go empty. Network and hardware metrics stay at 7 days and cannot be changed.
+- An admin can change the audit retention (**90 to 3650 days**; the lower limit protects the security trail) and the process history retention (**7 to 3650 days**). A corrupt or out-of-range value falls back to the default, never to a value that deletes more.
+- A shorter retention only takes effect at the next trim. The **Delete now** option trims immediately and asks for typed confirmation because the deletion is permanent. Jobs that are running or queued are never deleted. A change needs re-verification and is recorded in Activity (`retention_set`).
+- Application log files (nginx, databases, and so on) are managed separately by the daily `logrotate` outside the panel, not by this card.
+
 ### Background processes and history
 Long actions (installing or removing a Docker app, installing PHP or a runtime, backups, updates, changing the database version, deploys) run in the background, not in a browser tab. Closing or reloading the page **does not cancel them**.
 

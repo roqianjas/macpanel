@@ -872,3 +872,6 @@ textarea.mono { width: 100%; }
 .crow-act .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 @media (pointer: coarse) { .prot { min-height: 44px; } }
 @media (max-width: 640px) { .crow-act .prot, .crow-act .row { grid-column: 1 / -1; } .crow-act .row .btn { flex: 1 1 0; } }
+.tbl.hist-tbl { min-width: 0; } /* 3 kolom pendek: muat di HP tanpa menggulir ke samping (aturan global memaksa 680-720 px) */
+.hist-tbl td:nth-child(2), .hist-tbl th:nth-child(2) { text-align: right; }
+
