@@ -1,0 +1,101 @@
+import { useState } from "react";
+import { CalendarX2, FolderOpen, Trash2 } from "lucide-react";
+import { post } from "../../api";
+import { useT } from "../../i18n";
+import { trackJob } from "../../jobs";
+import { Alert, Card, Chip, ConfirmDialog } from "../../ui";
+import type { Tone } from "../../ui";
+import { orphanIds, type AgentScan, type AgentState } from "./model";
+
+const TONE: Record<AgentState, Tone> = { orphan: "warn", unknown: "mute", protected: "info" };
+
+/** Jadwal otomatis yatim. Klien hanya mengirim id dan aksi; CLI memindai ulang dan menolak yang bukan yatim. */
+export function AgentsSection({ data, reload, onDone }: { data: AgentScan; reload: () => void; onDone: (output: string) => void }) {
+  const t = useT();
+  const rows = data.rows;
+  const ok = orphanIds(rows);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const [confirm, setConfirm] = useState<"disable" | "trash" | null>(null);
+  const sel = [...picked].filter((id) => ok.includes(id));
+  const toggle = (id: string) =>
+    setPicked((p) => {
+      const n = new Set(p);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+
+  return (
+    <Card
+      title={
+        <span className="with-icon">
+          <CalendarX2 aria-hidden="true" size={18} /> {t("system.cl.ag.title")}
+        </span>
+      }
+    >
+      <p className="small muted">{t("system.cl.ag.hint")}</p>
+      {data.unreadable && <Alert tone="warn">{t("system.cl.ag.unreadable")}</Alert>}
+      <p className="small muted">{t("system.cl.ag.meta", { n: data.total, o: ok.length })}</p>
+      {rows.length === 0 ? (
+        <p className="muted">{t("system.cl.ag.none")}</p>
+      ) : (
+        <ul className="cgrid">
+          {rows.map((r) => (
+            <li key={r.id} className="crow">
+              <label className="clean-pick">
+                <input type="checkbox" checked={r.state === "orphan" && picked.has(r.id)} disabled={r.state !== "orphan"} onChange={() => toggle(r.id)} aria-label={t("system.cl.ag.pick", { label: r.label })} />
+                <span>
+                  <span className="clean-name mono wrap-any">{r.label}</span>
+                  <span className="small muted block wrap-any">{r.program ? t("system.cl.ag.program", { path: r.program }) : t("system.cl.ag.noProgram")}</span>
+                  <Chip tone={TONE[r.state]}>{t(`system.cl.ag.st.${r.state}` as never)}</Chip>
+                </span>
+              </label>
+            </li>
+          ))}
+        </ul>
+      )}
+      {ok.length > 0 && (
+        <div className="sticky-bar">
+          <span className="small" aria-live="polite">{sel.length === 0 ? t("system.cl.noneSel") : t("system.cl.selN", { n: sel.length })}</span>
+          <span className="row-end">
+            <button className="btn" onClick={() => setConfirm("disable")} disabled={busy || sel.length === 0}>
+              <FolderOpen aria-hidden="true" size={16} /> {t("system.cl.ag.disable")}
+            </button>
+            <button className="btn btn-danger" onClick={() => setConfirm("trash")} disabled={busy || sel.length === 0}>
+              <Trash2 aria-hidden="true" size={16} /> {t("system.cl.ag.trash")}
+            </button>
+          </span>
+        </div>
+      )}
+      {confirm && (
+        <ConfirmDialog
+          title={t(confirm === "disable" ? "system.cl.ag.title2d" : "system.cl.ag.title2t", { n: sel.length })}
+          word={t("system.cl.word")}
+          verb={t(confirm === "disable" ? "system.cl.ag.disable" : "system.cl.ag.trash")}
+          onClose={() => setConfirm(null)}
+          body={
+            <div className="stack">
+              <p>{t(confirm === "disable" ? "system.cl.ag.bodyD" : "system.cl.ag.bodyT", { n: sel.length })}</p>
+              <ul className="bullets">
+                {rows.filter((r) => sel.includes(r.id)).slice(0, 8).map((r) => <li key={r.id} className="mono wrap-any">{r.label}</li>)}
+              </ul>
+              {sel.length > 8 && <p className="small muted">{t("system.cl.more", { n: sel.length - 8 })}</p>}
+              <p className="small muted">{t("system.cl.ag.reauth")}</p>
+            </div>
+          }
+          onConfirm={async () => {
+            const r = await post<{ job: number }>("/api/clean/agents/act", { action: confirm, ids: sel });
+            setBusy(true);
+            trackJob(r.job, t("system.cl.ag.job"), (j) => {
+              setBusy(false);
+              setPicked(new Set());
+              reload();
+              onDone(j.output);
+            });
+          }}
+        />
+      )}
+    </Card>
+  );
+}

@@ -17,9 +17,10 @@ describe("alasan dilewati berkode", () => {
     expect(skipList([{ id: "a", reason: "x", code: "protected" }, { id: "b", reason: "y" }])).toMatch(/^a \(.+\); b \(y\)$/);
   });
   it("SKIP_CODES sama persis dengan kode di cli/labcli/clean.py dan punya terjemahan en + id", () => {
-    const py = ["clean.py", "cleaninst.py", "cleanpurge.py"].map((f) => readFileSync(new URL(`../../../../cli/labcli/${f}`, import.meta.url), "utf8")).join("\n");
+    const py = ["clean.py", "cleaninst.py", "cleanpurge.py", "cleanagents.py"].map((f) => readFileSync(new URL(`../../../../cli/labcli/${f}`, import.meta.url), "utf8")).join("\n");
     const used = new Set<string>();
     for (const m of py.matchAll(/skip\(\w+, [^\n]*?"([a-z_]+)"(?:\)|,)/g)) used.add(m[1]);
+    for (const m of py.matchAll(/AGENT_SKIP = \{([^}]*)\}/g)) for (const x of m[1].matchAll(/: "([a-z_]+)"/g)) used.add(x[1]);
     for (const m of py.matchAll(/INELIGIBLE = \(([^)]*)\)/g)) for (const x of m[1].matchAll(/"([a-z_]+)"/g)) used.add(x[1]);
     for (const m of py.matchAll(/CleanError\([^\n]*?, "([a-z_]+)"/g)) used.add(m[1]);
     used.add("refused");

@@ -17,6 +17,7 @@ vi.mock("../../api", () => ({
     if (u === "/api/clean/installers") return { rows: [], total: 0, unreadable: [], truncated: false };
     if (u === "/api/clean/large") return { large: null };
     if (u === "/api/clean/purge") return { purge: null };
+    if (u === "/api/clean/optimize") return { agents: { at: 1, rows: [], total: 0, unreadable: false }, optimize: { at: 1, tasks: [{ id: "op:ql-cache", bytes: 0, count: 0, skipped: 0, procs_ok: true, days: 0 }] } };
     return {};
   },
   post: async (u: string, b: unknown) => {
@@ -162,6 +163,12 @@ describe("CleanSection: daftar perlindungan", () => {
     render(<CleanSection />);
     await waitFor(() => expect(screen.getByText(/Installer lama|Old installers/)).toBeTruthy());
     await waitFor(() => expect(screen.getByText(/Tidak ada installer|No installers found/)).toBeTruthy());
+  });
+
+  it("kartu pemeliharaan dan jadwal otomatis tampil di halaman", async () => {
+    render(<CleanSection />);
+    await waitFor(() => expect(screen.getByText(/Pemeliharaan|Maintenance/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Jadwal otomatis|Scheduled jobs/)).toBeTruthy());
   });
 
   it("kartu dependensi proyek tampil di halaman", async () => {

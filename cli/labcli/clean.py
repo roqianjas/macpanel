@@ -809,6 +809,26 @@ def clean_cmd(a):
             d = cleanlarge.load()
         print(json.dumps(d))
         return None
+    if a.cact == "optimize":
+        from labcli import cleanopt
+
+        try:
+            res = cleanopt.scan() if a.oact == "scan" else cleanopt.run(a.ids, a.apply)
+        except CleanError as x:
+            print("lab:", x, file=sys.stderr)
+            return 1
+        print(json.dumps(res))
+        return None
+    if a.cact == "agents":
+        from labcli import cleanagents
+
+        try:
+            res = cleanagents.scan() if a.gact == "scan" else cleanagents.act(a.gact, a.ids, a.apply)
+        except CleanError as x:
+            print("lab:", x, file=sys.stderr)
+            return 1
+        print(json.dumps(res))
+        return None
     if a.cact == "purge":
         from labcli import cleanpurge
 

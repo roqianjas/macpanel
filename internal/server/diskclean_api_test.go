@@ -498,3 +498,110 @@ func TestCleanPurgeBlockedForViewerAndAnonymous(t *testing.T) {
 		t.Fatalf("viewer memicu lab: %q", o.Calls())
 	}
 }
+
+func TestCleanOptimizeReadAndAgentsAct(t *testing.T) {
+	o := testenv.NewOpsEnv(t, testenv.FakeSys)
+	code, body := o.As(o.Cookie, o.Csrf, "GET", "/api/clean/optimize", "")
+	if code != 200 || !strings.Contains(body, `"old.thing"`) || !strings.Contains(body, `"op:saved-state"`) {
+		t.Fatalf("GET: %d %s", code, body)
+	}
+	if strings.Contains(o.Calls(), "--apply") || !strings.Contains(o.Calls(), "[clean][agents][scan]") || !strings.Contains(o.Calls(), "[clean][optimize][scan]") {
+		t.Fatalf("GET harus hanya memindai: %q", o.Calls())
+	}
+	good := `{"action":"disable","ids":["la:0123456789ab"]}`
+	if code, _ := o.As(o.Cookie, o.Csrf, "POST", "/api/clean/agents/act", good); code != 403 {
+		t.Fatalf("tanpa step-up harus 403, dapat %d", code)
+	}
+	if strings.Contains(o.Calls(), "[agents][disable]") {
+		t.Fatalf("tanpa step-up tidak boleh memanggil lab: %q", o.Calls())
+	}
+	o.Stepup()
+	for _, act := range []string{"disable", "trash"} {
+		if code, body := o.As(o.Cookie, o.Csrf, "POST", "/api/clean/agents/act", `{"action":"`+act+`","ids":["la:0123456789ab"]}`); code != 202 {
+			t.Fatalf("%s: %d %s", act, code, body)
+		}
+		if !waitCall(t, o, "[clean][agents]["+act+"][la:0123456789ab][--apply]") {
+			t.Fatalf("argumen %s: %q", act, o.Calls())
+		}
+	}
+}
+
+func TestCleanAgentsAndOptimizeRejectBadInput(t *testing.T) {
+	o := testenv.NewOpsEnv(t, testenv.FakeSys)
+	o.Stepup()
+	many := make([]string, 81)
+	for i := range many {
+		many[i] = fmt.Sprintf(`"la:%012x"`, i)
+	}
+	agents := []string{
+		`{"action":"delete","ids":["la:0123456789ab"]}`, `{"ids":["la:0123456789ab"]}`, `{"action":"disable","ids":[]}`,
+		`{"action":"disable","ids":["la:0123456789ab","la:0123456789ab"]}`, `{"action":"disable","ids":["la:0123456789AB"]}`,
+		`{"action":"disable","ids":["la:0123456789ab\n"]}`, `{"action":"disable","ids":["com.apple.x"]}`, `{"action":"disable","ids":["--apply"]}`,
+		`{"action":"disable","ids":[` + strings.Join(many, ",") + `]}`,
+	}
+	for _, b := range agents {
+		if code, _ := o.As(o.Cookie, o.Csrf, "POST", "/api/clean/agents/act", b); code != 400 {
+			t.Errorf("agents harus 400: %.80s -> %d", b, code)
+		}
+	}
+	opt := []string{`{"ids":[]}`, `{}`, `{"ids":["op:evil"]}`, `{"ids":["op:ql-cache","op:ql-cache"]}`, `{"ids":["op:saved-state","op:ql-cache","op:saved-state"]}`, `{"ids":["../x"]}`, `{"ids":["--apply"]}`}
+	for _, b := range opt {
+		if code, _ := o.As(o.Cookie, o.Csrf, "POST", "/api/clean/optimize/run", b); code != 400 {
+			t.Errorf("optimize harus 400: %.80s -> %d", b, code)
+		}
+	}
+	if strings.Contains(o.Calls(), "[agents][") && strings.Contains(o.Calls(), "--apply") || strings.Contains(o.Calls(), "[optimize][run]") {
+		t.Fatalf("masukan tidak sah sampai ke lab: %q", o.Calls())
+	}
+	if code, _ := o.As(o.Cookie, o.Csrf, "POST", "/api/clean/optimize/run", `{"ids":["op:saved-state","op:ql-cache"]}`); code != 202 {
+		t.Fatalf("dua tugas sah harus 202, dapat %d", code)
+	}
+}
+
+func TestCleanOptimizeBlockedForViewerAndAnonymous(t *testing.T) {
+	o := testenv.NewOpsEnv(t, testenv.FakeSys)
+	for _, c := range [][2]string{{"GET", "/api/clean/optimize"}, {"POST", "/api/clean/agents/act"}, {"POST", "/api/clean/optimize/run"}} {
+		if code, _ := o.As("", "", c[0], c[1], `{"action":"disable","ids":["la:0123456789ab"]}`); code != 401 {
+			t.Fatalf("anonim %s %s harus 401, dapat %d", c[0], c[1], code)
+		}
+	}
+	o.App.Store.DB.Exec("UPDATE users SET role='viewer'")
+	o.Stepup()
+	for _, c := range [][2]string{{"/api/clean/agents/act", `{"action":"disable","ids":["la:0123456789ab"]}`}, {"/api/clean/optimize/run", `{"ids":["op:ql-cache"]}`}} {
+		if code, _ := o.As(o.Cookie, o.Csrf, "POST", c[0], c[1]); code != 403 {
+			t.Fatalf("viewer POST %s harus 403, dapat %d", c[0], code)
+		}
+	}
+	if strings.Contains(o.Calls(), "[agents][disable]") || strings.Contains(o.Calls(), "[optimize][run]") {
+		t.Fatalf("viewer memicu lab: %q", o.Calls())
+	}
+}
+
+func TestCleanOptimizeRunNeedsStepupAndPassesApplyAndShape(t *testing.T) {
+	o := testenv.NewOpsEnv(t, testenv.FakeSys)
+	if code, _ := o.As(o.Cookie, o.Csrf, "POST", "/api/clean/optimize/run", `{"ids":["op:ql-cache"]}`); code != 403 {
+		t.Fatalf("tanpa step-up harus 403, dapat %d", code)
+	}
+	if strings.Contains(o.Calls(), "[optimize][run]") {
+		t.Fatalf("tanpa step-up tidak boleh memanggil lab: %q", o.Calls())
+	}
+	o.Stepup()
+	if code, body := o.As(o.Cookie, o.Csrf, "POST", "/api/clean/optimize/run", `{"ids":["op:saved-state","op:ql-cache"]}`); code != 202 {
+		t.Fatalf("%d %s", code, body)
+	}
+	if !waitCall(t, o, "[clean][optimize][run][op:saved-state][op:ql-cache][--apply]") {
+		t.Fatalf("argumen: %q", o.Calls())
+	}
+}
+
+func TestCleanOptimizeGetKeepsAgentsAndTasksSeparate(t *testing.T) {
+	o := testenv.NewOpsEnv(t, testenv.FakeSys)
+	_, body := o.As(o.Cookie, o.Csrf, "GET", "/api/clean/optimize", "")
+	var v struct {
+		Agents   struct{ Rows []struct{ Label string } } `json:"agents"`
+		Optimize struct{ Tasks []struct{ ID string } }   `json:"optimize"`
+	}
+	if err := json.Unmarshal([]byte(body), &v); err != nil || len(v.Agents.Rows) != 1 || v.Agents.Rows[0].Label != "old.thing" || len(v.Optimize.Tasks) != 2 || v.Optimize.Tasks[0].ID != "op:saved-state" {
+		t.Fatalf("bentuk jawaban salah: %v %s", err, body)
+	}
+}

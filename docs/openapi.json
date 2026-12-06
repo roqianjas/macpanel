@@ -428,6 +428,18 @@
         "x-token": true
       }
     },
+    "/api/clean/agents/act": {
+      "post": {
+        "operationId": "post_api_clean_agents_act",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": false
+      }
+    },
     "/api/clean/history": {
       "get": {
         "operationId": "get_api_clean_history",
@@ -479,6 +491,30 @@
     "/api/clean/large/scan": {
       "post": {
         "operationId": "post_api_clean_large_scan",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": false
+      }
+    },
+    "/api/clean/optimize": {
+      "get": {
+        "operationId": "get_api_clean_optimize",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
+    "/api/clean/optimize/run": {
+      "post": {
+        "operationId": "post_api_clean_optimize_run",
         "responses": {
           "200": {
             "description": "OK"

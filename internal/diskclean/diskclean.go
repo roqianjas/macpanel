@@ -311,3 +311,80 @@ func PurgeRun(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Ses
 	args := append(append([]string{"clean", "purge", "run"}, in.IDs...), "--apply")
 	core.RespondAsync(w, a.StartAsync(ss, a.ClientIP(r), "clean_purge", strings.Join(in.IDs, ","), args, ""))
 }
+
+var (
+	agentIDRE = regexp.MustCompile(`^la:[0-9a-f]{12}\z`)
+	optIDs    = map[string]bool{"op:saved-state": true, "op:ql-cache": true}
+)
+
+// Optimize: GET /api/clean/optimize. Jadwal LaunchAgent bermasalah dan tugas pemeliharaan beserta perkiraan dampaknya. Hanya membaca.
+func Optimize(a *core.App, w http.ResponseWriter, _ *http.Request, _ *store.Session) {
+	ag, ok := pass(w, a.RunLab([]string{"clean", "agents", "scan"}, ""), "tidak bisa membaca daftar LaunchAgent")
+	if !ok {
+		return
+	}
+	op, ok := pass(w, a.RunLab([]string{"clean", "optimize", "scan"}, ""), "tidak bisa membaca tugas pemeliharaan")
+	if !ok {
+		return
+	}
+	core.WriteJSON(w, 200, map[string]any{"agents": ag, "optimize": op})
+}
+
+// AgentsAct: POST /api/clean/agents/act. {action: disable|trash, ids}. Hanya jadwal berstatus yatim yang diproses (CLI memindai ulang). Job; step-up.
+func AgentsAct(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Session) {
+	var in struct {
+		Action string   `json:"action"`
+		IDs    []string `json:"ids"`
+	}
+	if !core.DecodeJSON(w, r, &in) || !core.AdminOnly(w, ss) {
+		return
+	}
+	if in.Action != "disable" && in.Action != "trash" {
+		core.WriteError(w, 400, "aksi harus disable atau trash")
+		return
+	}
+	if len(in.IDs) < 1 || len(in.IDs) > maxIDs {
+		core.WriteError(w, 400, "pilih 1 sampai 80 jadwal")
+		return
+	}
+	seen := map[string]bool{}
+	for _, id := range in.IDs {
+		if !agentIDRE.MatchString(id) || seen[id] {
+			core.WriteError(w, 400, "id jadwal tidak valid atau ganda")
+			return
+		}
+		seen[id] = true
+	}
+	if !a.RequireStepUp(w, ss) {
+		return
+	}
+	args := append(append([]string{"clean", "agents", in.Action}, in.IDs...), "--apply")
+	core.RespondAsync(w, a.StartAsync(ss, a.ClientIP(r), "clean_agents", in.Action+":"+strings.Join(in.IDs, ","), args, ""))
+}
+
+// OptimizeRun: POST /api/clean/optimize/run. {ids} dari daftar tetap. Job; step-up.
+func OptimizeRun(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Session) {
+	var in struct {
+		IDs []string `json:"ids"`
+	}
+	if !core.DecodeJSON(w, r, &in) || !core.AdminOnly(w, ss) {
+		return
+	}
+	if len(in.IDs) < 1 || len(in.IDs) > len(optIDs) {
+		core.WriteError(w, 400, "pilih 1 sampai 2 tugas")
+		return
+	}
+	seen := map[string]bool{}
+	for _, id := range in.IDs {
+		if !optIDs[id] || seen[id] {
+			core.WriteError(w, 400, "tugas tidak dikenal atau ganda")
+			return
+		}
+		seen[id] = true
+	}
+	if !a.RequireStepUp(w, ss) {
+		return
+	}
+	args := append(append([]string{"clean", "optimize", "run"}, in.IDs...), "--apply")
+	core.RespondAsync(w, a.StartAsync(ss, a.ClientIP(r), "clean_optimize", strings.Join(in.IDs, ","), args, ""))
+}

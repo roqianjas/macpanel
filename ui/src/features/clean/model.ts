@@ -63,7 +63,7 @@ export interface Skip {
 }
 
 /** Kode alasan dilewati yang punya terjemahan (dijaga tes terhadap cli/labcli/clean.py). "refused" = teks CLI apa adanya. */
-export const SKIP_CODES = ["bad_folder", "bad_id", "busy", "changed", "docker_down", "gone", "locked", "need_careful", "need_review", "not_folder", "not_in_catalog", "nolock", "procs", "protected", "recent", "running", "served", "show_only", "too_close"] as const;
+export const SKIP_CODES = ["bad_folder", "bad_id", "busy", "changed", "docker_down", "gone", "locked", "need_careful", "need_review", "not_folder", "not_in_catalog", "nolock", "procs", "protected", "recent", "running", "served", "show_only", "too_close", "agent_unknown", "agent_protected"] as const;
 
 export function skipReason(s: Skip): string {
   if (s.code && (SKIP_CODES as readonly string[]).includes(s.code)) return t(`system.cl.skip.${s.code}` as never, s.args);
@@ -347,4 +347,54 @@ export function parsePurge(v: unknown): PurgeScan | null {
 export const purgeable = (rows: readonly PurgeRow[]): string[] => rows.filter((r) => r.state === "ok").map((r) => r.id);
 
 export const purgeBytes = (rows: readonly PurgeRow[], ids: readonly string[]): number => rows.filter((r) => r.state === "ok" && ids.includes(r.id)).reduce((a, r) => a + r.bytes, 0);
+
+export type AgentState = "orphan" | "unknown" | "protected";
+
+export interface AgentRow {
+  id: string;
+  label: string;
+  file: string;
+  program: string;
+  state: AgentState;
+}
+
+export interface AgentScan {
+  at: number;
+  rows: AgentRow[];
+  total: number;
+  unreadable: boolean;
+}
+
+export interface OptTask {
+  id: "op:saved-state" | "op:ql-cache";
+  bytes: number;
+  count: number;
+  skipped: number;
+  procs_ok: boolean;
+  days: number;
+}
+
+export interface OptView {
+  agents: AgentScan;
+  tasks: OptTask[];
+}
+
+const AGENT_STATES: readonly string[] = ["orphan", "unknown", "protected"];
+const OPT_IDS: readonly string[] = ["op:saved-state", "op:ql-cache"];
+
+/** Bentuk salah menghasilkan null (tidak terbaca), bukan tebakan. */
+export function parseOptimize(v: unknown): OptView | null {
+  const d = v as { agents?: AgentScan; optimize?: { tasks?: OptTask[] } } | null;
+  const a = d?.agents;
+  const t = d?.optimize?.tasks;
+  if (!a || !Array.isArray(a.rows) || typeof a.unreadable !== "boolean" || ![a.at, a.total].every(Number.isFinite) || !Array.isArray(t)) return null;
+  const rowsOk = a.rows.every((r) => r && typeof r.id === "string" && typeof r.label === "string" && typeof r.file === "string" && typeof r.program === "string" && AGENT_STATES.includes(r.state));
+  const tasksOk = t.every((x) => x && OPT_IDS.includes(x.id) && [x.bytes, x.count, x.skipped, x.days].every(Number.isFinite) && typeof x.procs_ok === "boolean");
+  return rowsOk && tasksOk ? { agents: a, tasks: t } : null;
+}
+
+/** Hanya jadwal yatim yang boleh dinonaktifkan/dibuang. */
+export const orphanIds = (rows: readonly AgentRow[]): string[] => rows.filter((r) => r.state === "orphan").map((r) => r.id);
+/** Tugas yang punya sesuatu untuk dikerjakan (saved-state: ada kandidat; ql-cache: selalu boleh bila ada cache). */
+export const taskRunnable = (x: OptTask): boolean => x.count > 0;
 

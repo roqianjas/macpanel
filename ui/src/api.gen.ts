@@ -15,6 +15,7 @@ export type GetPath =
   | "/api/clean/history"
   | "/api/clean/installers"
   | "/api/clean/large"
+  | "/api/clean/optimize"
   | "/api/clean/purge"
   | "/api/clean/whitelist"
   | "/api/composer"
@@ -115,8 +116,10 @@ export type PostPath =
   | "/api/backups/extras"
   | "/api/backups/prune"
   | "/api/backups/run"
+  | "/api/clean/agents/act"
   | "/api/clean/installers/trash"
   | "/api/clean/large/scan"
+  | "/api/clean/optimize/run"
   | "/api/clean/preview"
   | "/api/clean/purge/run"
   | "/api/clean/purge/scan"
@@ -239,8 +242,10 @@ export const TOKEN_BLOCKED: readonly string[] = [
   "POST /api/auth/logout",
   "POST /api/auth/stepup",
   "POST /api/auth/totp",
+  "POST /api/clean/agents/act",
   "POST /api/clean/installers/trash",
   "POST /api/clean/large/scan",
+  "POST /api/clean/optimize/run",
   "POST /api/clean/preview",
   "POST /api/clean/purge/run",
   "POST /api/clean/purge/scan",

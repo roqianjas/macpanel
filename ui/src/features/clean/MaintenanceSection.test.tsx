@@ -1,0 +1,167 @@
+// @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import en from "../../i18n/locales/parts/system.en";
+import id from "../../i18n/locales/parts/system.id";
+
+type Ag = { id: string; label: string; file: string; program: string; state: "orphan" | "unknown" | "protected" };
+const ag = (n: number, state: Ag["state"] = "orphan"): Ag => ({ id: `la:${String(n).padStart(12, "0")}`, label: `com.old.thing${n}`, file: `x${n}.plist`, program: state === "unknown" ? "" : `/gone/prog${n}`, state });
+const task = (idv: string, count: number, over: object = {}) => ({ id: idv, bytes: count * 100, count, skipped: 0, procs_ok: true, days: idv === "op:saved-state" ? 30 : 0, ...over });
+const view = (rows: Ag[], tasks: object[], over: object = {}) => ({ agents: { at: 1, rows, total: 20, unreadable: false, ...over }, optimize: { at: 1, tasks } });
+let reply: unknown;
+const posts: { u: string; b: unknown }[] = [];
+let jobDone: ((j: { output: string }) => void) | null = null as ((j: { output: string }) => void) | null;
+vi.mock("../../api", () => ({
+  get: async () => {
+    if (reply instanceof Error) throw reply;
+    return reply;
+  },
+  post: async (u: string, b: unknown) => {
+    posts.push({ u, b });
+    return { job: 9 };
+  },
+  errText: (e: unknown) => String(e),
+  fmtTime: (n: number) => String(n),
+}));
+vi.mock("../../jobs", () => ({ trackJob: (_i: number, _l: string, cb: (j: { output: string }) => void) => { jobDone = cb; } }));
+
+import { MaintenanceSection } from "./MaintenanceSection";
+
+const cards = () => [...document.querySelectorAll(".card")] as HTMLElement[];
+const card = (re: RegExp) => cards().find((c) => re.test(c.querySelector(".with-icon")?.textContent ?? ""))!;
+const boxes = (c: HTMLElement) => [...c.querySelectorAll<HTMLInputElement>(".crow input[type=checkbox]")];
+const T = /Maintenance|Pemeliharaan/;
+const A = /Scheduled jobs|Jadwal otomatis/;
+
+describe("MaintenanceSection", () => {
+  beforeEach(() => { reply = null; posts.length = 0; jobDone = null; });
+  afterEach(cleanup);
+
+  it("tugas tanpa isi tidak bisa dipilih; bar jalankan hanya muncul bila ada yang bisa", async () => {
+    reply = view([], [task("op:saved-state", 0), task("op:ql-cache", 0)]);
+    render(<MaintenanceSection onDone={() => {}} />);
+    await waitFor(() => expect(card(T)).toBeTruthy());
+    expect(boxes(card(T)).map((b) => b.disabled)).toEqual([true, true]);
+    expect(card(T).querySelector(".sticky-bar")).toBeNull();
+    expect(card(A).textContent).toMatch(/No orphaned|Tidak ditemukan jadwal yatim/);
+  });
+
+  it("proses tak terperiksa mematikan saved-state walau ada kandidat; ql-cache tetap bisa", async () => {
+    reply = view([], [task("op:saved-state", 3, { procs_ok: false }), task("op:ql-cache", 1)]);
+    render(<MaintenanceSection onDone={() => {}} />);
+    await waitFor(() => expect(card(T)).toBeTruthy());
+    expect(boxes(card(T)).map((b) => b.disabled)).toEqual([true, false]);
+    expect(card(T).textContent).toMatch(/could not check running apps|tidak bisa memeriksa aplikasi/);
+  });
+
+  it("jalankan: konfirmasi ketik kata, POST hanya id tugas terpilih lalu muat ulang", async () => {
+    reply = view([], [task("op:saved-state", 3), task("op:ql-cache", 1)]);
+    render(<MaintenanceSection onDone={() => {}} />);
+    await waitFor(() => expect(boxes(card(T)).length).toBe(2));
+    fireEvent.click(boxes(card(T))[1]);
+    fireEvent.click(card(T).querySelector(".sticky-bar .btn-danger") as HTMLButtonElement);
+    const dlg = await screen.findByRole("dialog");
+    const input = dlg.querySelector("input") as HTMLInputElement;
+    const go = dlg.querySelector(".btn-danger") as HTMLButtonElement;
+    expect(go.disabled).toBe(true);
+    fireEvent.change(input, { target: { value: input.placeholder } });
+    fireEvent.click(go);
+    await waitFor(() => expect(posts).toEqual([{ u: "/api/clean/optimize/run", b: { ids: ["op:ql-cache"] } }]));
+    await waitFor(() => expect(jobDone).toBeTruthy());
+    reply = view([], [task("op:saved-state", 3), task("op:ql-cache", 0)]);
+    jobDone!({ output: "" });
+    await waitFor(() => expect(boxes(card(T))[1].disabled).toBe(true));
+    expect(boxes(card(T))[0].checked).toBe(false);
+  });
+
+  it("jadwal: hanya yang yatim bisa dicentang; tak pasti dan dilindungi terkunci dengan alasan tertulis", async () => {
+    reply = view([ag(1), ag(2, "unknown"), ag(3, "protected")], [task("op:ql-cache", 0)]);
+    render(<MaintenanceSection onDone={() => {}} />);
+    await waitFor(() => expect(boxes(card(A)).length).toBe(3));
+    expect(boxes(card(A)).map((b) => b.disabled)).toEqual([false, true, true]);
+    for (const b of boxes(card(A)).slice(1)) fireEvent.click(b);
+    expect(boxes(card(A)).map((b) => b.checked)).toEqual([false, false, false]);
+    expect(card(A).querySelector(".sticky-bar")!.textContent).toMatch(/Nothing selected|Belum ada/i);
+    const txt = card(A).textContent ?? "";
+    expect(txt).toMatch(/Program missing|Program hilang/);
+    expect(txt).toMatch(/Cannot tell|Tidak bisa dipastikan/);
+    expect(txt).toMatch(/Protected|Dilindungi/);
+    expect(txt).toMatch(/Program not stated|Program tidak tertulis/);
+  });
+
+  it("tanpa jadwal yatim tidak ada bar aksi", async () => {
+    reply = view([ag(2, "unknown"), ag(3, "protected")], [task("op:ql-cache", 0)]);
+    render(<MaintenanceSection onDone={() => {}} />);
+    await waitFor(() => expect(boxes(card(A)).length).toBe(2));
+    expect(card(A).querySelector(".sticky-bar")).toBeNull();
+  });
+
+  for (const [act, btnIdx] of [["disable", 0], ["trash", 1]] as const) {
+    it(`jadwal ${act}: POST berisi aksi dan id yatim saja`, async () => {
+      reply = view([ag(1), ag(2, "unknown"), ag(4)], [task("op:ql-cache", 0)]);
+      render(<MaintenanceSection onDone={() => {}} />);
+      await waitFor(() => expect(boxes(card(A)).length).toBe(3));
+      for (const b of boxes(card(A))) fireEvent.click(b);
+      fireEvent.click(card(A).querySelectorAll(".sticky-bar .btn")[btnIdx] as HTMLButtonElement);
+      const dlg = await screen.findByRole("dialog");
+      expect(dlg.textContent).toMatch(/com\.old\.thing1/);
+      expect(dlg.textContent).not.toMatch(/thing2/);
+      const input = dlg.querySelector("input") as HTMLInputElement;
+      fireEvent.change(input, { target: { value: input.placeholder } });
+      fireEvent.click(dlg.querySelector(".btn-danger") as HTMLButtonElement);
+      await waitFor(() => expect(posts).toEqual([{ u: "/api/clean/agents/act", b: { action: act, ids: ["la:000000000001", "la:000000000004"] } }]));
+    });
+  }
+
+  it("setelah job selesai seleksi jadwal dikosongkan walau daftar yang sama masih yatim", async () => {
+    reply = view([ag(1), ag(4)], [task("op:ql-cache", 0)]);
+    const done = vi.fn();
+    render(<MaintenanceSection onDone={done} />);
+    await waitFor(() => expect(boxes(card(A)).length).toBe(2));
+    for (const b of boxes(card(A))) fireEvent.click(b);
+    expect(boxes(card(A)).map((b) => b.checked)).toEqual([true, true]);
+    fireEvent.click(card(A).querySelectorAll(".sticky-bar .btn")[0] as HTMLButtonElement);
+    const dlg = await screen.findByRole("dialog");
+    const input = dlg.querySelector("input") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: input.placeholder } });
+    fireEvent.click(dlg.querySelector(".btn-danger") as HTMLButtonElement);
+    await waitFor(() => expect(jobDone).toBeTruthy());
+    jobDone!({ output: "hasil" });
+    await waitFor(() => expect(done).toHaveBeenCalledWith("hasil"));
+    await waitFor(() => expect(boxes(card(A)).map((b) => b.checked)).toEqual([false, false]));
+  });
+
+  it("folder tak terbaca diberi tahu", async () => {
+    reply = view([], [task("op:ql-cache", 0)], { unreadable: true });
+    render(<MaintenanceSection onDone={() => {}} />);
+    await waitFor(() => expect(card(A)).toBeTruthy());
+    expect(card(A).textContent).toMatch(/could not be read|tidak terbaca/);
+  });
+
+  it("bentuk salah atau galat jaringan: tidak terbaca, tanpa undefined, tanpa kartu jadwal", async () => {
+    const good = view([ag(1)], [task("op:ql-cache", 1)]);
+    const g = good as { agents: Record<string, unknown>; optimize: { tasks: Record<string, unknown>[] } };
+    for (const badv of ["x", {}, { agents: g.agents }, { ...good, agents: { ...g.agents, unreadable: "ya" } }, { ...good, agents: { ...g.agents, rows: [{ ...ag(1), state: "boleh" }] } }, { ...good, optimize: { tasks: [{ ...g.optimize.tasks[0], id: "op:evil" }] } }, { ...good, optimize: { tasks: [{ ...g.optimize.tasks[0], procs_ok: 1 }] } }, new Error("putus")]) {
+      reply = badv;
+      const { unmount } = render(<MaintenanceSection onDone={() => {}} />);
+      await waitFor(() => expect(screen.getByText(/could not be read|tidak terbaca/)).toBeTruthy());
+      expect(document.body.textContent).not.toContain("undefined");
+      expect(cards().length).toBe(1);
+      expect(document.querySelector(".sticky-bar")).toBeNull();
+      unmount();
+    }
+  });
+
+  it("semua kunci terjemahan yang dipakai dua kartu ada di en dan id", () => {
+    const src = ["MaintenanceSection.tsx", "AgentsSection.tsx"].map((f) => readFileSync(join(process.cwd(), "src/features/clean", f), "utf8")).join("\n");
+    const keys = new Set([...src.matchAll(/"(system\.cl\.[A-Za-z0-9_.]+)"/g)].map((m) => m[1]));
+    for (const s of ["orphan", "unknown", "protected"]) keys.add(`system.cl.ag.st.${s}`);
+    for (const k of keys) {
+      expect(Object.keys(en), `en ${k}`).toContain(k);
+      expect(Object.keys(id), `id ${k}`).toContain(k);
+    }
+    expect(keys.size).toBeGreaterThan(30);
+  });
+});
