@@ -411,6 +411,12 @@ def reg_dev(top):
     orr = op.add_parser("run", help="jalankan tugas terpilih (pratinjau bila tanpa --apply)")
     orr.add_argument("ids", nargs="+", help="op:saved-state, op:ql-cache")
     orr.add_argument("--apply", action="store_true", help="jalankan; tanpa ini hanya pratinjau")
+    ap_ = cl.add_parser("apps", help="hapus aplikasi macOS milik pengguna ke Tempat Sampah (tanpa sudo; data pribadi dipertahankan)").add_subparsers(dest="aact", required=True)
+    ap_.add_parser("scan", help="daftar aplikasi, status, dan sisa datanya; simpan hasilnya (JSON)")
+    ap_.add_parser("last", help="tampilkan hasil terakhir (JSON, null bila belum ada)")
+    ar = ap_.add_parser("remove", help="pindahkan aplikasi terpilih ke Tempat Sampah (pratinjau bila tanpa --apply)")
+    ar.add_argument("ids", nargs="+", help="id dari lab clean apps scan")
+    ar.add_argument("--apply", action="store_true", help="jalankan; tanpa ini hanya pratinjau")
     ag = cl.add_parser("agents", help="LaunchAgent yatim (program tujuan hilang): lihat, nonaktifkan, atau pindahkan ke Tempat Sampah").add_subparsers(dest="gact", required=True)
     ag.add_parser("scan", help="daftar jadwal yang bukan ok (yatim/tak pasti/dilindungi), hanya membaca (JSON)")
     for nm, hp in (("disable", "nonaktifkan: bootout + ganti nama .disabled (bisa dikembalikan)"), ("trash", "bootout + pindah ke Tempat Sampah")):

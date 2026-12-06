@@ -605,3 +605,78 @@ func TestCleanOptimizeGetKeepsAgentsAndTasksSeparate(t *testing.T) {
 		t.Fatalf("bentuk jawaban salah: %v %s", err, body)
 	}
 }
+
+func TestCleanAppsLastScanAndRemove(t *testing.T) {
+	o := testenv.NewOpsEnv(t, testenv.FakeSys)
+	code, body := o.As(o.Cookie, o.Csrf, "GET", "/api/clean/apps", "")
+	if code != 200 || !strings.Contains(body, `"apps":null`) || !strings.Contains(o.Calls(), "[clean][apps][last]") {
+		t.Fatalf("GET: %d %s | %q", code, body, o.Calls())
+	}
+	if code, body := o.As(o.Cookie, o.Csrf, "POST", "/api/clean/apps/scan", `{}`); code != 202 {
+		t.Fatalf("scan: %d %s", code, body)
+	}
+	if !waitCall(t, o, "[clean][apps][scan]") {
+		t.Fatalf("argumen scan: %q", o.Calls())
+	}
+	if strings.Contains(o.Calls(), "[apps][remove]") {
+		t.Fatalf("pencarian tidak boleh menghapus: %q", o.Calls())
+	}
+	good := `{"ids":["ap:0123456789ab"]}`
+	if code, _ := o.As(o.Cookie, o.Csrf, "POST", "/api/clean/apps/remove", good); code != 403 {
+		t.Fatalf("tanpa step-up harus 403, dapat %d", code)
+	}
+	if strings.Contains(o.Calls(), "[apps][remove]") {
+		t.Fatalf("tanpa step-up tidak boleh memanggil lab: %q", o.Calls())
+	}
+	o.Stepup()
+	if code, body := o.As(o.Cookie, o.Csrf, "POST", "/api/clean/apps/remove", good); code != 202 {
+		t.Fatalf("valid: %d %s", code, body)
+	}
+	if !waitCall(t, o, "[clean][apps][remove][ap:0123456789ab][--apply]") {
+		t.Fatalf("argumen remove: %q", o.Calls())
+	}
+}
+
+func TestCleanAppsRemoveRejectsBadInput(t *testing.T) {
+	o := testenv.NewOpsEnv(t, testenv.FakeSys)
+	o.Stepup()
+	many := make([]string, 11)
+	for i := range many {
+		many[i] = fmt.Sprintf(`"ap:%012x"`, i)
+	}
+	bodies := []string{
+		`{"ids":[]}`, `{}`, `{"ids":["ap:0123456789ab","ap:0123456789ab"]}`, `{"ids":["ap:0123456789AB"]}`, `{"ids":["ap:0123456789a"]}`,
+		`{"ids":["ap:0123456789abc"]}`, `{"ids":["../Applications/X.app"]}`, `{"ids":["/Applications/Safari.app"]}`, `{"ids":["in:0123456789ab"]}`,
+		`{"ids":["ap:0123456789ab\n"]}`, `{"ids":["--apply"]}`, `{"ids":[` + strings.Join(many, ",") + `]}`,
+	}
+	for _, b := range bodies {
+		if code, _ := o.As(o.Cookie, o.Csrf, "POST", "/api/clean/apps/remove", b); code != 400 {
+			t.Errorf("harus 400: %.80s -> %d", b, code)
+		}
+	}
+	if strings.Contains(o.Calls(), "[apps][remove]") {
+		t.Fatalf("masukan tidak sah sampai ke lab: %q", o.Calls())
+	}
+	if code, _ := o.As(o.Cookie, o.Csrf, "POST", "/api/clean/apps/remove", `{"ids":[`+strings.Join(many[:10], ",")+`]}`); code != 202 {
+		t.Fatalf("tepat 10 id sah harus 202, dapat %d", code)
+	}
+}
+
+func TestCleanAppsBlockedForViewerAndAnonymous(t *testing.T) {
+	o := testenv.NewOpsEnv(t, testenv.FakeSys)
+	for _, c := range [][2]string{{"GET", "/api/clean/apps"}, {"POST", "/api/clean/apps/scan"}, {"POST", "/api/clean/apps/remove"}} {
+		if code, _ := o.As("", "", c[0], c[1], `{"ids":["ap:0123456789ab"]}`); code != 401 {
+			t.Fatalf("anonim %s %s harus 401, dapat %d", c[0], c[1], code)
+		}
+	}
+	o.App.Store.DB.Exec("UPDATE users SET role='viewer'")
+	o.Stepup()
+	for _, p := range []string{"/api/clean/apps/scan", "/api/clean/apps/remove"} {
+		if code, _ := o.As(o.Cookie, o.Csrf, "POST", p, `{"ids":["ap:0123456789ab"]}`); code != 403 {
+			t.Fatalf("viewer POST %s harus 403, dapat %d", p, code)
+		}
+	}
+	if strings.Contains(o.Calls(), "[apps][remove]") || strings.Contains(o.Calls(), "[apps][scan]") {
+		t.Fatalf("viewer memicu lab: %q", o.Calls())
+	}
+}

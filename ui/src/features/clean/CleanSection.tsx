@@ -9,6 +9,7 @@ import { Alert, Card, ConfirmDialog, State, useLoad } from "../../ui";
 import { CleanHistory } from "./CleanHistory";
 import { DetectedSection } from "./DetectedSection";
 import { InstallerSection } from "./InstallerSection";
+import { AppsSection } from "./AppsSection";
 import { LargeFilesSection } from "./LargeFilesSection";
 import { MaintenanceSection } from "./MaintenanceSection";
 import { PurgeSection } from "./PurgeSection";
@@ -198,6 +199,8 @@ export default function CleanSection() {
           <InstallerSection onDone={afterRun} />
 
           <PurgeSection onDone={afterRun} />
+
+          <AppsSection onDone={afterRun} />
 
           <MaintenanceSection onDone={afterRun} />
 

@@ -388,3 +388,54 @@ func OptimizeRun(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.
 	args := append(append([]string{"clean", "optimize", "run"}, in.IDs...), "--apply")
 	core.RespondAsync(w, a.StartAsync(ss, a.ClientIP(r), "clean_optimize", strings.Join(in.IDs, ","), args, ""))
 }
+
+// appIDRE: id aplikasi = "ap:" + 12 hex dari hash jalur (dibuat CLI). Klien tidak pernah mengirim jalur.
+var appIDRE = regexp.MustCompile(`^ap:[0-9a-f]{12}\z`)
+
+const maxAppIDs = 10
+
+// Apps: GET /api/clean/apps. Hasil pencarian aplikasi terakhir (null bila belum pernah). Hanya membaca.
+func Apps(a *core.App, w http.ResponseWriter, _ *http.Request, _ *store.Session) {
+	raw, ok := pass(w, a.RunLab([]string{"clean", "apps", "last"}, ""), "tidak bisa membaca daftar aplikasi")
+	if !ok {
+		return
+	}
+	core.WriteJSON(w, 200, map[string]any{"apps": raw})
+}
+
+// AppsScan: POST /api/clean/apps/scan. Mengukur semua aplikasi (puluhan detik), jadi berjalan sebagai job. Tidak mengubah apa pun.
+func AppsScan(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Session) {
+	var in struct{}
+	if !core.DecodeJSON(w, r, &in) || !core.AdminOnly(w, ss) {
+		return
+	}
+	core.RespondAsync(w, a.StartAsync(ss, a.ClientIP(r), "clean_apps_scan", "disk", []string{"clean", "apps", "scan"}, ""))
+}
+
+// AppsRemove: POST /api/clean/apps/remove. Memindahkan aplikasi ke Tempat Sampah (bukan hapus permanen), tanpa sudo. CLI memindai ulang dan
+// hanya bertindak pada id berstatus layak (milik pengguna, tidak dilindungi, tidak berjalan). Job; step-up.
+func AppsRemove(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Session) {
+	var in struct {
+		IDs []string `json:"ids"`
+	}
+	if !core.DecodeJSON(w, r, &in) || !core.AdminOnly(w, ss) {
+		return
+	}
+	if len(in.IDs) < 1 || len(in.IDs) > maxAppIDs {
+		core.WriteError(w, 400, "pilih 1 sampai 10 aplikasi")
+		return
+	}
+	seen := map[string]bool{}
+	for _, id := range in.IDs {
+		if !appIDRE.MatchString(id) || seen[id] {
+			core.WriteError(w, 400, "id aplikasi tidak valid atau ganda")
+			return
+		}
+		seen[id] = true
+	}
+	if !a.RequireStepUp(w, ss) {
+		return
+	}
+	args := append(append([]string{"clean", "apps", "remove"}, in.IDs...), "--apply")
+	core.RespondAsync(w, a.StartAsync(ss, a.ClientIP(r), "clean_apps", strings.Join(in.IDs, ","), args, ""))
+}

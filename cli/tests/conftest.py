@@ -58,7 +58,8 @@ def _isolate_clean_state(tmp_path, monkeypatch):
     monkeypatch.setattr(clean, "SCAN_FILE", tmp_path / "cl" / "scan.json")
     monkeypatch.setattr(clean, "WHITELIST_FILE", tmp_path / "cl" / "whitelist.json")
     monkeypatch.setattr(clean, "HISTORY_FILE", tmp_path / "cl" / "history.jsonl")
-    from labcli import cleanlarge, cleanpurge
+    from labcli import cleanapps, cleanlarge, cleanpurge
 
     monkeypatch.setattr(cleanlarge, "LARGE_FILE", tmp_path / "cl" / "large.json")
     monkeypatch.setattr(cleanpurge, "PURGE_FILE", tmp_path / "cl" / "purge.json")
+    monkeypatch.setattr(cleanapps, "APPS_FILE", tmp_path / "cl" / "apps.json")

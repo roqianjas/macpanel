@@ -155,9 +155,11 @@ describe("MaintenanceSection", () => {
   });
 
   it("semua kunci terjemahan yang dipakai dua kartu ada di en dan id", () => {
-    const src = ["MaintenanceSection.tsx", "AgentsSection.tsx"].map((f) => readFileSync(join(process.cwd(), "src/features/clean", f), "utf8")).join("\n");
+    const src = ["MaintenanceSection.tsx", "AgentsSection.tsx", "AppsSection.tsx"].map((f) => readFileSync(join(process.cwd(), "src/features/clean", f), "utf8")).join("\n");
     const keys = new Set([...src.matchAll(/"(system\.cl\.[A-Za-z0-9_.]+)"/g)].map((m) => m[1]));
     for (const s of ["orphan", "unknown", "protected"]) keys.add(`system.cl.ag.st.${s}`);
+    for (const s of ["ok", "root", "protected", "unknown", "procs", "running"]) keys.add(`system.cl.ap.st.${s}`);
+    for (const k of ["caches", "saved_state", "http_storage", "webkit", "app_support_id", "app_support_name", "preferences", "containers", "launch_agent"]) keys.add(`system.cl.ap.k.${k}`);
     for (const k of keys) {
       expect(Object.keys(en), `en ${k}`).toContain(k);
       expect(Object.keys(id), `id ${k}`).toContain(k);

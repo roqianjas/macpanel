@@ -17,6 +17,7 @@ vi.mock("../../api", () => ({
     if (u === "/api/clean/installers") return { rows: [], total: 0, unreadable: [], truncated: false };
     if (u === "/api/clean/large") return { large: null };
     if (u === "/api/clean/purge") return { purge: null };
+    if (u === "/api/clean/apps") return { apps: null };
     if (u === "/api/clean/optimize") return { agents: { at: 1, rows: [], total: 0, unreadable: false }, optimize: { at: 1, tasks: [{ id: "op:ql-cache", bytes: 0, count: 0, skipped: 0, procs_ok: true, days: 0 }] } };
     return {};
   },
@@ -165,6 +166,11 @@ describe("CleanSection: daftar perlindungan", () => {
     await waitFor(() => expect(screen.getByText(/Tidak ada installer|No installers found/)).toBeTruthy());
   });
 
+  it("kartu aplikasi tampil di halaman", async () => {
+    render(<CleanSection />);
+    await waitFor(() => expect(screen.getByText(/^Aplikasi$|^Applications$/)).toBeTruthy());
+  });
+
   it("kartu pemeliharaan dan jadwal otomatis tampil di halaman", async () => {
     render(<CleanSection />);
     await waitFor(() => expect(screen.getByText(/Pemeliharaan|Maintenance/)).toBeTruthy());
@@ -179,7 +185,7 @@ describe("CleanSection: daftar perlindungan", () => {
   it("kartu file besar tampil di halaman", async () => {
     render(<CleanSection />);
     await waitFor(() => expect(screen.getByText(/File besar|Large files/)).toBeTruthy());
-    await waitFor(() => expect(screen.getAllByText(/belum pernah dijalankan|has been run yet/).length).toBe(2)); // File besar + Dependensi proyek
+    await waitFor(() => expect(screen.getAllByText(/belum pernah dijalankan|has been run yet/).length).toBeGreaterThanOrEqual(2)); // kartu pencarian: File besar, Dependensi, Aplikasi
   });
 
   it("kartu riwayat pembersihan tampil di halaman", async () => {

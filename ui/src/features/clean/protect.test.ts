@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { OLD_DAYS, SKIP_CODES, installerBytes, olderThan, isMasked, parseHistory, parseLarge, parsePurge, purgeBytes, purgeable, skipList, skipReason, tierBytes, type Scan } from "./model";
+import { OLD_DAYS, SKIP_CODES, installerBytes, olderThan, isMasked, parseHistory, parseLarge, parsePurge, purgeBytes, purgeable, parseApps, removableApps, appBytes, skipList, skipReason, tierBytes, type Scan } from "./model";
 import en from "../../i18n/locales/parts/system.en";
 import id from "../../i18n/locales/parts/system.id";
 
@@ -17,9 +17,10 @@ describe("alasan dilewati berkode", () => {
     expect(skipList([{ id: "a", reason: "x", code: "protected" }, { id: "b", reason: "y" }])).toMatch(/^a \(.+\); b \(y\)$/);
   });
   it("SKIP_CODES sama persis dengan kode di cli/labcli/clean.py dan punya terjemahan en + id", () => {
-    const py = ["clean.py", "cleaninst.py", "cleanpurge.py", "cleanagents.py"].map((f) => readFileSync(new URL(`../../../../cli/labcli/${f}`, import.meta.url), "utf8")).join("\n");
+    const py = ["clean.py", "cleaninst.py", "cleanpurge.py", "cleanagents.py", "cleanapps.py"].map((f) => readFileSync(new URL(`../../../../cli/labcli/${f}`, import.meta.url), "utf8")).join("\n");
     const used = new Set<string>();
     for (const m of py.matchAll(/skip\(\w+, [^\n]*?"([a-z_]+)"(?:\)|,)/g)) used.add(m[1]);
+    for (const m of py.matchAll(/APP_SKIP = \{([^}]*)\}/g)) for (const x of m[1].matchAll(/: "([a-z_]+)"/g)) used.add(x[1]);
     for (const m of py.matchAll(/AGENT_SKIP = \{([^}]*)\}/g)) for (const x of m[1].matchAll(/: "([a-z_]+)"/g)) used.add(x[1]);
     for (const m of py.matchAll(/INELIGIBLE = \(([^)]*)\)/g)) for (const x of m[1].matchAll(/"([a-z_]+)"/g)) used.add(x[1]);
     for (const m of py.matchAll(/CleanError\([^\n]*?, "([a-z_]+)"/g)) used.add(m[1]);
@@ -97,6 +98,21 @@ describe("parsePurge, purgeable, purgeBytes", () => {
     expect(purgeBytes(rows, ["pg:0", "pg:1", "pg:2", "pg:3", "pg:4", "pg:5"])).toBe(100);
     expect(purgeBytes(rows, [])).toBe(0);
     expect(purgeBytes(rows, ["pg:9"])).toBe(0);
+  });
+});
+
+describe("parseApps, removableApps, appBytes", () => {
+  const app = (id: string, state: string, bytes = 100, trash = 30) => ({ id, name: "A", version: "1", bundle_id: "com.a.b", path: "/Applications/A.app", bytes, complete: true, state, leftovers: [], trash_bytes: trash });
+  const ok = { at: 1, rows: [app("ap:a", "ok")], total: 1, procs_ok: true };
+  it("menerima bentuk benar dan menolak yang salah", () => {
+    expect(parseApps(ok)).toEqual(ok);
+    for (const bad of [null, undefined, "x", {}, { ...ok, rows: {} }, { ...ok, procs_ok: 1 }, { ...ok, total: NaN }, { ...ok, at: undefined }, { ...ok, rows: [app("a", "boleh")] }, { ...ok, rows: [{ ...app("a", "ok"), trash_bytes: undefined }] }, { ...ok, rows: [{ ...app("a", "ok"), leftovers: {} }] }, { ...ok, rows: [{ ...app("a", "ok"), leftovers: [{ kind: "x", path: "p", bytes: 1, action: "x" }] }] }, { ...ok, rows: [null] }]) expect(parseApps(bad)).toBeNull();
+  });
+  it("hanya ok yang bisa dipilih, dan total memuat aplikasi + sisa", () => {
+    const rows = ["ok", "root", "protected", "unknown", "procs", "running"].map((s, i) => app(`ap:${i}`, s)) as never[];
+    expect(removableApps(rows)).toEqual(["ap:0"]);
+    expect(appBytes(rows, ["ap:0", "ap:1", "ap:5"])).toBe(130);
+    expect(appBytes(rows, [])).toBe(0);
   });
 });
 

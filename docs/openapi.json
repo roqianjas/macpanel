@@ -440,6 +440,42 @@
         "x-token": false
       }
     },
+    "/api/clean/apps": {
+      "get": {
+        "operationId": "get_api_clean_apps",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
+    "/api/clean/apps/remove": {
+      "post": {
+        "operationId": "post_api_clean_apps_remove",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": false
+      }
+    },
+    "/api/clean/apps/scan": {
+      "post": {
+        "operationId": "post_api_clean_apps_scan",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": false
+      }
+    },
     "/api/clean/history": {
       "get": {
         "operationId": "get_api_clean_history",

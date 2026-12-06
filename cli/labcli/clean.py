@@ -819,6 +819,22 @@ def clean_cmd(a):
             return 1
         print(json.dumps(res))
         return None
+    if a.cact == "apps":
+        from labcli import cleanapps
+
+        try:
+            if a.aact == "scan":
+                res = cleanapps.scan()
+                cleanapps.save(res)
+            elif a.aact == "last":
+                res = cleanapps.load()
+            else:
+                res = cleanapps.remove(a.ids, a.apply)
+        except CleanError as x:
+            print("lab:", x, file=sys.stderr)
+            return 1
+        print(json.dumps(res))
+        return None
     if a.cact == "agents":
         from labcli import cleanagents
 

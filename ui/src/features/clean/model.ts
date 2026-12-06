@@ -63,7 +63,7 @@ export interface Skip {
 }
 
 /** Kode alasan dilewati yang punya terjemahan (dijaga tes terhadap cli/labcli/clean.py). "refused" = teks CLI apa adanya. */
-export const SKIP_CODES = ["bad_folder", "bad_id", "busy", "changed", "docker_down", "gone", "locked", "need_careful", "need_review", "not_folder", "not_in_catalog", "nolock", "procs", "protected", "recent", "running", "served", "show_only", "too_close", "agent_unknown", "agent_protected"] as const;
+export const SKIP_CODES = ["bad_folder", "bad_id", "busy", "changed", "docker_down", "gone", "locked", "need_careful", "need_review", "not_folder", "not_in_catalog", "nolock", "procs", "protected", "recent", "running", "served", "show_only", "too_close", "agent_unknown", "agent_protected", "app_unknown", "app_protected", "app_root", "app_procs", "app_running"] as const;
 
 export function skipReason(s: Skip): string {
   if (s.code && (SKIP_CODES as readonly string[]).includes(s.code)) return t(`system.cl.skip.${s.code}` as never, s.args);
@@ -397,4 +397,62 @@ export function parseOptimize(v: unknown): OptView | null {
 export const orphanIds = (rows: readonly AgentRow[]): string[] => rows.filter((r) => r.state === "orphan").map((r) => r.id);
 /** Tugas yang punya sesuatu untuk dikerjakan (saved-state: ada kandidat; ql-cache: selalu boleh bila ada cache). */
 export const taskRunnable = (x: OptTask): boolean => x.count > 0;
+
+export type AppState = "ok" | "root" | "protected" | "unknown" | "procs" | "running";
+export const MAX_APP_PICK = 10;
+
+export interface AppLeftover {
+  kind: string;
+  path: string;
+  bytes: number;
+  readable: boolean;
+  action: "trash" | "keep";
+}
+
+export interface AppRow {
+  id: string;
+  name: string;
+  version: string;
+  bundle_id: string;
+  path: string;
+  bytes: number;
+  complete: boolean;
+  state: AppState;
+  leftovers: AppLeftover[];
+  trash_bytes: number;
+}
+
+export interface AppsScan {
+  at: number;
+  rows: AppRow[];
+  total: number;
+  procs_ok: boolean;
+}
+
+const APP_STATES: readonly string[] = ["ok", "root", "protected", "unknown", "procs", "running"];
+
+/** Bentuk salah menghasilkan null (tidak terbaca), bukan tebakan. */
+export function parseApps(v: unknown): AppsScan | null {
+  const d = v as AppsScan | null;
+  if (!d || !Array.isArray(d.rows) || typeof d.procs_ok !== "boolean" || ![d.at, d.total].every(Number.isFinite)) return null;
+  const ok = d.rows.every(
+    (r) =>
+      r &&
+      typeof r.id === "string" &&
+      typeof r.name === "string" &&
+      typeof r.path === "string" &&
+      typeof r.version === "string" &&
+      APP_STATES.includes(r.state) &&
+      Number.isFinite(r.bytes) &&
+      Number.isFinite(r.trash_bytes) &&
+      Array.isArray(r.leftovers) &&
+      r.leftovers.every((l) => l && typeof l.kind === "string" && typeof l.path === "string" && Number.isFinite(l.bytes) && (l.action === "trash" || l.action === "keep")),
+  );
+  return ok ? d : null;
+}
+
+/** Id aplikasi yang boleh dipilih (hanya status ok). */
+export const removableApps = (rows: readonly AppRow[]): string[] => rows.filter((r) => r.state === "ok").map((r) => r.id);
+/** Ruang yang dipindah ke Tempat Sampah: aplikasi + sisa yang aman, hanya untuk baris layak. */
+export const appBytes = (rows: readonly AppRow[], ids: readonly string[]): number => rows.filter((r) => r.state === "ok" && ids.includes(r.id)).reduce((a, r) => a + r.bytes + r.trash_bytes, 0);
 
