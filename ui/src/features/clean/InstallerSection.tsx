@@ -42,7 +42,7 @@ export function InstallerSection({ onDone }: { onDone: (output: string) => void 
     >
       <p className="small muted">{t("system.cl.inst.hint")}</p>
       <State loading={q.loading && !q.data} error="" skeleton="rows">
-        {q.error || (q.data !== undefined && !data) ? (
+        {q.error || (q.data !== null && !data) ? (
           <Alert tone="warn">{t("system.cl.inst.bad")}</Alert>
         ) : (
           <>

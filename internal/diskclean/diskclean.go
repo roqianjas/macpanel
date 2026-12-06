@@ -244,3 +244,21 @@ func InstallersTrash(a *core.App, w http.ResponseWriter, r *http.Request, ss *st
 	args := append(append([]string{"clean", "installers", "trash"}, in.IDs...), "--apply")
 	core.RespondAsync(w, a.StartAsync(ss, a.ClientIP(r), "clean_installers", strings.Join(in.IDs, ","), args, ""))
 }
+
+// Large: GET /api/clean/large. Hasil pencarian file besar terakhir (null bila belum pernah). Hanya membaca.
+func Large(a *core.App, w http.ResponseWriter, _ *http.Request, _ *store.Session) {
+	raw, ok := pass(w, a.RunLab([]string{"clean", "large", "last"}, ""), "tidak bisa membaca daftar file besar")
+	if !ok {
+		return
+	}
+	core.WriteJSON(w, 200, map[string]any{"large": raw})
+}
+
+// LargeScan: POST /api/clean/large/scan. Menelusuri folder rumah (sampai 60 detik), jadi berjalan sebagai job. Tidak mengubah apa pun.
+func LargeScan(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Session) {
+	var in struct{}
+	if !core.DecodeJSON(w, r, &in) || !core.AdminOnly(w, ss) {
+		return
+	}
+	core.RespondAsync(w, a.StartAsync(ss, a.ClientIP(r), "clean_large", "disk", []string{"clean", "large", "scan"}, ""))
+}

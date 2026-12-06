@@ -64,7 +64,7 @@ export function HistoryStorage() {
     >
       <p className="small muted">{t("ops.hist.hint", { min: MIN_AUDIT_DAYS })}</p>
       <State loading={q.loading && !q.data} error="" skeleton="rows">
-        {q.error || (q.data !== undefined && !info) ? (
+        {q.error || (q.data !== null && !info) ? (
           <Alert tone="warn">{t("ops.hist.bad")}</Alert>
         ) : info ? (
           <Body info={info} />

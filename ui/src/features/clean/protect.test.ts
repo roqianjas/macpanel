@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { OLD_DAYS, SKIP_CODES, installerBytes, olderThan, parseHistory, skipList, skipReason, tierBytes, type Scan } from "./model";
+import { OLD_DAYS, SKIP_CODES, installerBytes, olderThan, isMasked, parseHistory, parseLarge, skipList, skipReason, tierBytes, type Scan } from "./model";
 import en from "../../i18n/locales/parts/system.en";
 import id from "../../i18n/locales/parts/system.id";
 
@@ -58,3 +58,24 @@ describe("model installer", () => {
     expect(installerBytes(rows, [])).toBe(0);
   });
 });
+
+describe("parseLarge", () => {
+  const ok = { at: 1, rows: [{ path: "~/a", bytes: 5, age_days: 1 }], total: 5, dirs: 1, unreadable: [], complete: true, truncated: false };
+  it("menerima bentuk benar dan menolak yang salah tanpa menebak", () => {
+    expect(parseLarge(ok)).toEqual(ok);
+    expect(parseLarge({ ...ok, rows: [] })).toEqual({ ...ok, rows: [] });
+    for (const bad of [null, undefined, "x", 1, {}, { ...ok, rows: {} }, { ...ok, unreadable: "Desktop" }, { ...ok, unreadable: undefined }, { ...ok, complete: "ya" }, { ...ok, at: "1" }, { ...ok, total: NaN }, { ...ok, dirs: undefined }, { ...ok, rows: [{ path: 1, bytes: 5, age_days: 1 }] }, { ...ok, rows: [{ path: "~/a", bytes: "5", age_days: 1 }] }, { ...ok, rows: [{ path: "~/a", bytes: 5 }] }, { ...ok, rows: [null] }]) {
+      expect(parseLarge(bad)).toBeNull();
+    }
+  });
+});
+
+describe("isMasked", () => {
+  it("mengenali penanda penyamaran server di mana pun dalam jalur", () => {
+    expect(isMasked("~/a/[disamarkan].gguf")).toBe(true);
+    expect(isMasked("~/[disamarkan]")).toBe(true);
+    expect(isMasked("~/Movies/film.mov")).toBe(false);
+    expect(isMasked("")).toBe(false);
+  });
+});
+

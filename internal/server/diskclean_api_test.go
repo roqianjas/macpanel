@@ -389,3 +389,40 @@ func TestCleanInstallersViewerAndAnonymousBlocked(t *testing.T) {
 		t.Fatalf("viewer memicu lab: %q", o.Calls())
 	}
 }
+
+func TestCleanLargeLastAndScan(t *testing.T) {
+	o := testenv.NewOpsEnv(t, testenv.FakeSys)
+	code, body := o.As(o.Cookie, o.Csrf, "GET", "/api/clean/large", "")
+	if code != 200 || !strings.Contains(body, `"large":null`) {
+		t.Fatalf("GET: %d %s", code, body)
+	}
+	if !strings.Contains(o.Calls(), "[clean][large][last]") {
+		t.Fatalf("argumen: %q", o.Calls())
+	}
+	if code, body := o.As(o.Cookie, o.Csrf, "POST", "/api/clean/large/scan", `{}`); code != 202 {
+		t.Fatalf("scan: %d %s", code, body)
+	}
+	if !waitCall(t, o, "[clean][large][scan]") {
+		t.Fatalf("argumen scan: %q", o.Calls())
+	}
+	if strings.Contains(o.Calls(), "--apply") || strings.Contains(o.Calls(), "[clean][run]") {
+		t.Fatalf("pencarian file besar tidak boleh menghapus: %q", o.Calls())
+	}
+}
+
+func TestCleanLargeBlockedForViewerAndAnonymous(t *testing.T) {
+	o := testenv.NewOpsEnv(t, testenv.FakeSys)
+	if code, _ := o.As("", "", "GET", "/api/clean/large", ""); code != 401 {
+		t.Fatalf("anonim GET harus 401, dapat %d", code)
+	}
+	if code, _ := o.As("", "", "POST", "/api/clean/large/scan", `{}`); code != 401 {
+		t.Fatalf("anonim POST harus 401, dapat %d", code)
+	}
+	o.App.Store.DB.Exec("UPDATE users SET role='viewer'")
+	if code, _ := o.As(o.Cookie, o.Csrf, "POST", "/api/clean/large/scan", `{}`); code != 403 {
+		t.Fatalf("viewer POST harus 403, dapat %d", code)
+	}
+	if strings.Contains(o.Calls(), "[large][scan]") {
+		t.Fatalf("viewer memicu lab: %q", o.Calls())
+	}
+}

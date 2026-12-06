@@ -276,3 +276,31 @@ export const installerBytes = (rows: readonly Installer[], ids: Iterable<string>
   for (const id of ids) n += by.get(id) ?? 0;
   return n;
 };
+
+export interface LargeFile {
+  path: string;
+  bytes: number;
+  age_days: number;
+}
+
+export interface LargeScan {
+  at: number;
+  rows: LargeFile[];
+  total: number;
+  dirs: number;
+  unreadable: string[];
+  complete: boolean;
+  truncated: boolean;
+}
+
+/** Bentuk salah menghasilkan null. Pemanggil membedakan "belum pernah dipindai" (jawaban server `null`) dari "tidak terbaca" (bentuk salah). */
+export function parseLarge(v: unknown): LargeScan | null {
+  const d = v as LargeScan | null;
+  if (!d || !Array.isArray(d.rows) || !Array.isArray(d.unreadable) || typeof d.complete !== "boolean" || ![d.at, d.total, d.dirs].every(Number.isFinite)) return null;
+  return d.rows.every((r) => r && typeof r.path === "string" && Number.isFinite(r.bytes) && Number.isFinite(r.age_days)) ? d : null;
+}
+
+/** Filter rahasia server mengganti runtutan panjang dengan penanda ini; jalur yang memuatnya tidak boleh disalin. */
+export const MASK = "[disamarkan]";
+export const isMasked = (path: string) => path.includes(MASK);
+

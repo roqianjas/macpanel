@@ -359,6 +359,7 @@ const FakeSys = `case "$1 $2" in
 "clean last") printf '{"at":1700000000,"rows":[{"id":"go-build","label":"Cache build Go","tier":"safe","bytes":1000,"complete":true,"why":"x","cost":"y","paths":["~/a"]}],"safe_bytes":1000,"careful_bytes":0,"disk_free":5}';;
 "clean run") printf '{"dry_run":true,"items":[],"skipped":[],"bytes":0}';;
 "clean history") printf '{"runs":2,"total_freed":3000,"entries":[{"at":1700000100,"ids":["go-build"],"bytes":2000,"items":[{"id":"go-build","bytes":2000,"error":""}],"skipped":[]},{"at":1700000000,"ids":["npm-cache"],"bytes":1000,"items":[{"id":"npm-cache","bytes":1000,"error":""}],"skipped":[]}]}';;
+"clean large") case "$3" in last) printf 'null';; scan) printf '{"at":1700000000,"rows":[{"path":"~/Movies/film.mov","bytes":9000000000,"age_days":400}],"total":9000000000,"dirs":10,"unreadable":[],"complete":true,"truncated":false}';; esac;;
 "clean installers") case "$3" in scan) printf '{"at":1700000000,"rows":[{"id":"in:0123456789ab","name":"app.dmg","where":"Downloads","bytes":5000,"age_days":40}],"total":5000,"unreadable":[],"truncated":false}';; trash) printf '{"dry_run":false,"items":[],"skipped":[],"bytes":0}';; esac;;
 "clean whitelist") printf '{"ids":["go-build"]}';;
 "clean scan") printf '{"rows":[]}';;

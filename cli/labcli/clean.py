@@ -799,6 +799,16 @@ def clean_cmd(a):
     if a.cact == "history":
         print(json.dumps(load_history(a.limit)))
         return None
+    if a.cact == "large":
+        from labcli import cleanlarge
+
+        if a.lact == "scan":
+            d = cleanlarge.scan()
+            cleanlarge.save(d)
+        else:
+            d = cleanlarge.load()
+        print(json.dumps(d))
+        return None
     if a.cact == "installers":
         from labcli import cleaninst
 

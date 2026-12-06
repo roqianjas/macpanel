@@ -31,7 +31,7 @@ export function CleanHistory() {
     >
       <p className="small muted">{t("system.cl.hist.hint")}</p>
       <State loading={q.loading && !q.data} error="" skeleton="rows">
-        {q.error || (q.data !== undefined && !h) ? (
+        {q.error || (q.data !== null && !h) ? (
           <p className="small muted">{t("system.cl.hist.bad")}</p>
         ) : !h || h.entries.length === 0 ? (
           <p className="muted">{t("system.cl.hist.none")}</p>

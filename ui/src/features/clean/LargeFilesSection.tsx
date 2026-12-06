@@ -1,0 +1,110 @@
+import { useState } from "react";
+import { Copy, FileSearch } from "lucide-react";
+import { errText, get, post } from "../../api";
+import { fmtBytes } from "../../lib";
+import { useT } from "../../i18n";
+import { trackJob } from "../../jobs";
+import { Alert, Card, State, useLoad } from "../../ui";
+import { ListSearch, Pager, useListView } from "../list/ListTools";
+import { ageLabel, isMasked, parseLarge, scanAge } from "./model";
+
+export const LARGE_PAGE = 8;
+
+const baseName = (p: string) => p.split("/").filter(Boolean).pop() ?? p;
+
+/** File besar di folder rumah. Hanya membaca: tidak ada aksi hapus, hanya salin jalur. */
+export function LargeFilesSection() {
+  const t = useT();
+  const q = useLoad(() => get<{ large: unknown }>("/api/clean/large"));
+  const raw = q.data?.large;
+  const data = parseLarge(raw);
+  const bad = !!q.error || (q.data !== null && raw !== null && !data);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [note, setNote] = useState("");
+  const lv = useListView(data?.rows ?? [], (r) => r.path, LARGE_PAGE);
+  const now = Math.floor(Date.now() / 1000);
+
+  const scan = () => {
+    setBusy(true);
+    setErr("");
+    post("/api/clean/large/scan", {})
+      .then((r: { job: number }) =>
+        trackJob(r.job, t("system.cl.large.job"), () => {
+          setBusy(false);
+          q.reload();
+        }),
+      )
+      .catch((e) => {
+        setErr(errText(e));
+        setBusy(false);
+      });
+  };
+  const copy = async (path: string) => {
+    try {
+      await navigator.clipboard.writeText(path);
+      setNote(t("system.copied", { v: path }));
+    } catch {
+      setNote(t("system.clipFail"));
+    }
+  };
+
+  return (
+    <Card
+      title={
+        <span className="with-icon">
+          <FileSearch aria-hidden="true" size={18} /> {t("system.cl.large.title")}
+        </span>
+      }
+      action={
+        <button className="btn btn-primary" onClick={scan} disabled={busy}>
+          {busy ? t("system.cl.working") : data ? t("system.cl.large.rescan") : t("system.cl.large.find")}
+        </button>
+      }
+    >
+      <p className="small muted">{t("system.cl.large.hint")}</p>
+      <State loading={q.loading && !q.data} error="" skeleton="rows">
+        {bad ? (
+          <Alert tone="warn">{t("system.cl.large.bad")}</Alert>
+        ) : !data ? (
+          <p className="muted">{t("system.cl.large.none")}</p>
+        ) : (
+          <>
+            {!data.complete && <Alert tone="warn">{t("system.cl.large.stopped")}</Alert>}
+            {data.unreadable.length > 0 && <Alert tone="warn">{t("system.cl.large.unreadable", { list: data.unreadable.join(", ") })}</Alert>}
+            {data.rows.length === 0 ? (
+              <p className="muted">{t("system.cl.large.empty")}</p>
+            ) : (
+              <>
+                <p className="small muted">{t("system.cl.large.meta", { age: scanAge(data.at, now), n: data.rows.length, size: fmtBytes(data.total) })}</p>
+                <ListSearch lv={lv} label={t("system.cl.large.search")} hint={t("system.cl.large.searchHint")} minItems={LARGE_PAGE + 1} />
+                <ul className="cgrid">
+                  {lv.view.rows.map((r) => (
+                    <li key={r.path} className="crow crow-act">
+                      <div>
+                        <p className="clean-name mono wrap-any">{r.path}</p>
+                        <p className="small muted">{r.age_days < 1 ? t("system.cl.large.modToday") : t("system.cl.large.mod", { age: ageLabel(r.age_days) })}</p>
+                      </div>
+                      <span className="mono csize">{fmtBytes(r.bytes)}</span>
+                      {isMasked(r.path) ? (
+                        <p className="small muted csize-note">{t("system.cl.large.masked")}</p>
+                      ) : (
+                        <button className="btn btn-sm" onClick={() => void copy(r.path)} aria-label={t("system.cl.large.copyOf", { name: baseName(r.path) })}>
+                          <Copy aria-hidden="true" size={14} /> {t("system.cl.large.copy")}
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                <Pager lv={lv} />
+                {data.truncated && <p className="small muted">{t("system.cl.large.truncated", { n: data.rows.length })}</p>}
+              </>
+            )}
+          </>
+        )}
+      </State>
+      {err && <Alert>{err}</Alert>}
+      {note && <p className="small muted" aria-live="polite">{note}</p>}
+    </Card>
+  );
+}

@@ -252,6 +252,8 @@ func Routes() []core.Route {
 		{Method: "POST", Path: "/api/clean/scan", Level: core.Full, H: diskclean.Scan},
 		{Method: "POST", Path: "/api/clean/preview", Level: core.Full, H: diskclean.Preview},
 		{Method: "POST", Path: "/api/clean/run", Level: core.Full, H: diskclean.Run},
+		{Method: "GET", Path: "/api/clean/large", Level: core.Full, H: diskclean.Large},
+		{Method: "POST", Path: "/api/clean/large/scan", Level: core.Full, H: diskclean.LargeScan},
 		{Method: "GET", Path: "/api/clean/installers", Level: core.Full, H: diskclean.Installers},
 		{Method: "POST", Path: "/api/clean/installers/trash", Level: core.Full, H: diskclean.InstallersTrash},
 		{Method: "GET", Path: "/api/clean/history", Level: core.Full, H: diskclean.History},

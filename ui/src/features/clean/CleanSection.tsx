@@ -9,6 +9,7 @@ import { Alert, Card, ConfirmDialog, State, useLoad } from "../../ui";
 import { CleanHistory } from "./CleanHistory";
 import { DetectedSection } from "./DetectedSection";
 import { InstallerSection } from "./InstallerSection";
+import { LargeFilesSection } from "./LargeFilesSection";
 import { ProtectButton } from "./ProtectButton";
 import { ageLabel, estimate, group, isBusy, isStale, parseRun, runSummary, scanAge, sizeLabel, skipList, tierBytes, type RunResult, type Scan, type ScanRow } from "./model";
 
@@ -193,6 +194,8 @@ export default function CleanSection() {
           <DetectedSection rows={g.detected} onDone={afterRun} wl={wl} wlBad={wlBad} onProtect={setProtect} />
 
           <InstallerSection onDone={afterRun} />
+
+          <LargeFilesSection />
 
           <Card
             title={
