@@ -14,6 +14,7 @@ vi.mock("../../api", () => ({
       return wl;
     }
     if (u === "/api/clean/history") return { runs: 0, total_freed: 0, entries: [] };
+    if (u === "/api/clean/installers") return { rows: [], total: 0, unreadable: [], truncated: false };
     return {};
   },
   post: async (u: string, b: unknown) => {
@@ -153,6 +154,12 @@ describe("CleanSection: daftar perlindungan", () => {
     await waitFor(() => expect(box(GO).disabled).toBe(true));
     expect(total()).not.toMatch(/140/);
     expect(total()).toMatch(/\b40\b/);
+  });
+
+  it("kartu installer lama tampil di halaman", async () => {
+    render(<CleanSection />);
+    await waitFor(() => expect(screen.getByText(/Installer lama|Old installers/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Tidak ada installer|No installers found/)).toBeTruthy());
   });
 
   it("kartu riwayat pembersihan tampil di halaman", async () => {

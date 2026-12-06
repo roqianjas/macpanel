@@ -440,6 +440,30 @@
         "x-token": true
       }
     },
+    "/api/clean/installers": {
+      "get": {
+        "operationId": "get_api_clean_installers",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
+    "/api/clean/installers/trash": {
+      "post": {
+        "operationId": "post_api_clean_installers_trash",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": false
+      }
+    },
     "/api/clean/preview": {
       "post": {
         "operationId": "post_api_clean_preview",

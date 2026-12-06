@@ -204,3 +204,43 @@ func Protect(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Sess
 	}
 	a.Record(w, ss, a.ClientIP(r), "clean_unprotect", in.ID, a.Mutate([]string{"clean", "whitelist", "remove", in.ID}, ""))
 }
+
+// installerIDRE: id installer = "in:" + 12 hex dari hash jalur relatif (dibuat CLI). Klien tidak pernah mengirim jalur.
+var installerIDRE = regexp.MustCompile(`^in:[0-9a-f]{12}\z`)
+
+// Installers: GET /api/clean/installers. Daftar installer lama di Downloads/Desktop. Hanya membaca.
+func Installers(a *core.App, w http.ResponseWriter, _ *http.Request, _ *store.Session) {
+	raw, ok := pass(w, a.RunLab([]string{"clean", "installers", "scan"}, ""), "tidak bisa membaca daftar installer")
+	if !ok {
+		return
+	}
+	core.WriteJSON(w, 200, raw)
+}
+
+// InstallersTrash: POST /api/clean/installers/trash. Memindahkan ke Tempat Sampah (bukan hapus permanen); CLI memindai ulang dan hanya
+// bertindak pada id yang ada di hasil segar. Berjalan sebagai job; butuh step-up.
+func InstallersTrash(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Session) {
+	var in struct {
+		IDs []string `json:"ids"`
+	}
+	if !core.DecodeJSON(w, r, &in) || !core.AdminOnly(w, ss) {
+		return
+	}
+	if len(in.IDs) < 1 || len(in.IDs) > maxIDs {
+		core.WriteError(w, 400, "pilih 1 sampai 80 installer")
+		return
+	}
+	seen := map[string]bool{}
+	for _, id := range in.IDs {
+		if !installerIDRE.MatchString(id) || seen[id] {
+			core.WriteError(w, 400, "id installer tidak valid atau ganda")
+			return
+		}
+		seen[id] = true
+	}
+	if !a.RequireStepUp(w, ss) {
+		return
+	}
+	args := append(append([]string{"clean", "installers", "trash"}, in.IDs...), "--apply")
+	core.RespondAsync(w, a.StartAsync(ss, a.ClientIP(r), "clean_installers", strings.Join(in.IDs, ","), args, ""))
+}

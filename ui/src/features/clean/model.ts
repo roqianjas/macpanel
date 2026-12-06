@@ -63,7 +63,7 @@ export interface Skip {
 }
 
 /** Kode alasan dilewati yang punya terjemahan (dijaga tes terhadap cli/labcli/clean.py). "refused" = teks CLI apa adanya. */
-export const SKIP_CODES = ["bad_folder", "busy", "docker_down", "locked", "need_careful", "need_review", "not_folder", "not_in_catalog", "protected", "show_only", "too_close"] as const;
+export const SKIP_CODES = ["bad_folder", "bad_id", "busy", "changed", "docker_down", "gone", "locked", "need_careful", "need_review", "not_folder", "not_in_catalog", "protected", "show_only", "too_close"] as const;
 
 export function skipReason(s: Skip): string {
   if (s.code && (SKIP_CODES as readonly string[]).includes(s.code)) return t(`system.cl.skip.${s.code}` as never, s.args);
@@ -241,3 +241,38 @@ export function sumBytes(rows: readonly ScanRow[], ids: Iterable<string>): numbe
   }
   return n;
 }
+
+export interface Installer {
+  id: string;
+  name: string;
+  where: string;
+  bytes: number;
+  age_days: number;
+}
+
+export interface Installers {
+  rows: Installer[];
+  total: number;
+  unreadable: string[];
+  truncated: boolean;
+}
+
+/** Jawaban dengan bentuk salah dianggap tidak terbaca (null), jangan menebak. */
+export function parseInstallers(v: unknown): Installers | null {
+  const d = v as Installers | null;
+  if (!d || !Array.isArray(d.rows) || !Array.isArray(d.unreadable)) return null;
+  if (!d.rows.every((r) => r && typeof r.id === "string" && typeof r.name === "string" && Number.isFinite(r.bytes) && Number.isFinite(r.age_days))) return null;
+  return d;
+}
+
+/** Ambang "lama" untuk tombol pilih cepat. */
+export const OLD_DAYS = 30;
+
+export const olderThan = (rows: readonly Installer[], days: number) => rows.filter((r) => r.age_days >= days).map((r) => r.id);
+
+export const installerBytes = (rows: readonly Installer[], ids: Iterable<string>) => {
+  const by = new Map(rows.map((r) => [r.id, r.bytes]));
+  let n = 0;
+  for (const id of ids) n += by.get(id) ?? 0;
+  return n;
+};

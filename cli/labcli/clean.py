@@ -451,15 +451,21 @@ def whitelist_remove(id_, path=None):
 # ------------------------------------------------------------------ riwayat pembersihan
 
 
+def _hid(i):
+    """Id yang dicatat di riwayat: hanya bentuk id sah. Masukan ngawur (jalur, `..`) tidak pernah disimpan."""
+    ok = isinstance(i, str) and re.fullmatch(r"(?:(?:bk|cx|lc|xc|in):)?[A-Za-z0-9][A-Za-z0-9._-]{0,89}", i) and ".." not in i
+    return i if ok else "(id tidak sah)"
+
+
 def record_history(res, ids, now=None, path=None):
     """Catat satu eksekusi nyata (bukan pratinjau). Hanya id, byte, dan galat; tidak ada jalur. Gagal menulis tidak menggagalkan pembersihan."""
     p = Path(path or HISTORY_FILE)
     entry = dict(
         at=int(now if now is not None else time.time()),
-        ids=list(ids),
+        ids=[_hid(i) for i in ids],
         bytes=sum(i["bytes"] for i in res["items"] if not i.get("error")),
-        items=[dict(id=i["id"], bytes=i["bytes"], error=(i.get("error") or "")[:160]) for i in res["items"]],
-        skipped=[dict(id=s["id"], reason=s["reason"][:160], code=s.get("code", "")) for s in res["skipped"]],
+        items=[dict(id=_hid(i["id"]), bytes=i["bytes"], error=(i.get("error") or "")[:160]) for i in res["items"]],
+        skipped=[dict(id=_hid(s["id"]), reason=s["reason"][:160], code=s.get("code", "")) for s in res["skipped"]],
     )
     try:
         lines = p.read_text().splitlines() if p.exists() else []
@@ -792,6 +798,16 @@ def clean_cmd(a):
         return None
     if a.cact == "history":
         print(json.dumps(load_history(a.limit)))
+        return None
+    if a.cact == "installers":
+        from labcli import cleaninst
+
+        try:
+            res = cleaninst.scan() if a.iact == "scan" else cleaninst.trash(a.ids, a.apply)
+        except CleanError as x:
+            print("lab:", x, file=sys.stderr)
+            return 1
+        print(json.dumps(res))
         return None
     if a.cact == "whitelist":
         try:

@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -321,6 +322,70 @@ func TestCleanProtectBlockedForViewer(t *testing.T) {
 		}
 	}
 	if strings.Contains(o.Calls(), "[whitelist][add]") || strings.Contains(o.Calls(), "[whitelist][remove]") {
+		t.Fatalf("viewer memicu lab: %q", o.Calls())
+	}
+}
+
+func TestCleanInstallersListAndTrash(t *testing.T) {
+	o := testenv.NewOpsEnv(t, testenv.FakeSys)
+	if code, body := o.As(o.Cookie, o.Csrf, "GET", "/api/clean/installers", ""); code != 200 || !strings.Contains(body, `"app.dmg"`) {
+		t.Fatalf("GET installers: %d %s", code, body)
+	}
+	if !strings.Contains(o.Calls(), "[clean][installers][scan]") {
+		t.Fatalf("argumen scan: %q", o.Calls())
+	}
+	good := `{"ids":["in:0123456789ab"]}`
+	if code, _ := o.As(o.Cookie, o.Csrf, "POST", "/api/clean/installers/trash", good); code != 403 {
+		t.Fatalf("tanpa step-up harus 403, dapat %d", code)
+	}
+	if strings.Contains(o.Calls(), "[installers][trash]") {
+		t.Fatalf("tidak boleh ada panggilan trash: %q", o.Calls())
+	}
+	o.Stepup()
+	if code, body := o.As(o.Cookie, o.Csrf, "POST", "/api/clean/installers/trash", good); code != 202 {
+		t.Fatalf("valid: %d %s", code, body)
+	}
+	if !waitCall(t, o, "[clean][installers][trash][in:0123456789ab][--apply]") {
+		t.Fatalf("argumen trash: %q", o.Calls())
+	}
+}
+
+func TestCleanInstallersTrashRejectsBadInput(t *testing.T) {
+	o := testenv.NewOpsEnv(t, testenv.FakeSys)
+	o.Stepup()
+	many := make([]string, 81)
+	for i := range many {
+		many[i] = fmt.Sprintf(`"in:%012x"`, i) // 81 id unik, supaya yang diuji benar-benar batas jumlah, bukan deteksi duplikat
+	}
+	bodies := []string{
+		`{"ids":[]}`, `{}`, `{"ids":["in:0123456789ab","in:0123456789ab"]}`, `{"ids":["in:0123456789AB"]}`, `{"ids":["in:0123456789a"]}`,
+		`{"ids":["in:0123456789abc"]}`, `{"ids":["../etc/passwd"]}`, `{"ids":["/path/to/Downloads/a.dmg"]}`, `{"ids":["go-build"]}`,
+		`{"ids":["in:0123456789ab\n"]}`, `{"ids":[` + strings.Join(many, ",") + `]}`,
+	}
+	for _, b := range bodies {
+		if code, _ := o.As(o.Cookie, o.Csrf, "POST", "/api/clean/installers/trash", b); code != 400 {
+			t.Errorf("harus 400: %.80s -> %d", b, code)
+		}
+	}
+	if strings.Contains(o.Calls(), "[installers][trash]") {
+		t.Fatalf("masukan tidak sah tidak boleh sampai ke lab: %q", o.Calls())
+	}
+}
+
+func TestCleanInstallersViewerAndAnonymousBlocked(t *testing.T) {
+	o := testenv.NewOpsEnv(t, testenv.FakeSys)
+	if code, _ := o.As("", "", "GET", "/api/clean/installers", ""); code != 401 {
+		t.Fatalf("anonim GET harus 401, dapat %d", code)
+	}
+	if code, _ := o.As("", "", "POST", "/api/clean/installers/trash", `{"ids":["in:0123456789ab"]}`); code != 401 {
+		t.Fatalf("anonim POST harus 401, dapat %d", code)
+	}
+	o.App.Store.DB.Exec("UPDATE users SET role='viewer'")
+	o.Stepup()
+	if code, _ := o.As(o.Cookie, o.Csrf, "POST", "/api/clean/installers/trash", `{"ids":["in:0123456789ab"]}`); code != 403 {
+		t.Fatalf("viewer POST harus 403, dapat %d", code)
+	}
+	if strings.Contains(o.Calls(), "[installers][trash]") {
 		t.Fatalf("viewer memicu lab: %q", o.Calls())
 	}
 }
