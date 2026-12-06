@@ -32,6 +32,7 @@ import { MaintenanceSection } from "./MaintenanceSection";
 const cards = () => [...document.querySelectorAll(".card")] as HTMLElement[];
 const card = (re: RegExp) => cards().find((c) => re.test(c.querySelector(".with-icon")?.textContent ?? ""))!;
 const boxes = (c: HTMLElement) => [...c.querySelectorAll<HTMLInputElement>(".crow input[type=checkbox]")];
+const showAllBtn = () => [...card(A).querySelectorAll("button")].find((b) => /Show protected|Hide protected|Tampilkan jadwal|Sembunyikan jadwal/.test(b.textContent ?? "")) as HTMLButtonElement;
 const T = /Maintenance|Pemeliharaan/;
 const A = /Scheduled jobs|Jadwal otomatis/;
 
@@ -79,6 +80,9 @@ describe("MaintenanceSection", () => {
   it("jadwal: hanya yang yatim bisa dicentang; tak pasti dan dilindungi terkunci dengan alasan tertulis", async () => {
     reply = view([ag(1), ag(2, "unknown"), ag(3, "protected")], [task("op:ql-cache", 0)]);
     render(<MaintenanceSection onDone={() => {}} />);
+    await waitFor(() => expect(boxes(card(A)).length).toBe(1));
+    expect(boxes(card(A))[0].disabled).toBe(false);
+    fireEvent.click(showAllBtn());
     await waitFor(() => expect(boxes(card(A)).length).toBe(3));
     expect(boxes(card(A)).map((b) => b.disabled)).toEqual([false, true, true]);
     for (const b of boxes(card(A)).slice(1)) fireEvent.click(b);
@@ -94,6 +98,8 @@ describe("MaintenanceSection", () => {
   it("tanpa jadwal yatim tidak ada bar aksi", async () => {
     reply = view([ag(2, "unknown"), ag(3, "protected")], [task("op:ql-cache", 0)]);
     render(<MaintenanceSection onDone={() => {}} />);
+    await waitFor(() => expect(card(A)).toBeTruthy());
+    fireEvent.click(showAllBtn());
     await waitFor(() => expect(boxes(card(A)).length).toBe(2));
     expect(card(A).querySelector(".sticky-bar")).toBeNull();
   });
@@ -102,7 +108,7 @@ describe("MaintenanceSection", () => {
     it(`jadwal ${act}: POST berisi aksi dan id yatim saja`, async () => {
       reply = view([ag(1), ag(2, "unknown"), ag(4)], [task("op:ql-cache", 0)]);
       render(<MaintenanceSection onDone={() => {}} />);
-      await waitFor(() => expect(boxes(card(A)).length).toBe(3));
+      await waitFor(() => expect(boxes(card(A)).length).toBe(2)); // yang tak yatim dilipat
       for (const b of boxes(card(A))) fireEvent.click(b);
       fireEvent.click(card(A).querySelectorAll(".sticky-bar .btn")[btnIdx] as HTMLButtonElement);
       const dlg = await screen.findByRole("dialog");
@@ -166,4 +172,19 @@ describe("MaintenanceSection", () => {
     }
     expect(keys.size).toBeGreaterThan(30);
   });
+
+  it("jadwal berhalaman 8 baris dengan pencarian; yang tak yatim dilipat secara bawaan dan tombol bisa membuka/menutup", async () => {
+    const many = [...Array.from({ length: 3 }, (_, i) => ag(i + 1)), ...Array.from({ length: 14 }, (_, i) => ({ ...ag(i + 10, "protected"), label: `com.macminiops.p${i}` }))];
+    reply = view(many, [task("op:ql-cache", 0)]);
+    render(<MaintenanceSection onDone={() => {}} />);
+    await waitFor(() => expect(boxes(card(A)).length).toBe(3));
+    expect(card(A).textContent).toMatch(/\(14\)/);
+    expect(card(A).querySelector(".pager, [aria-label*=Page], nav")).toBeNull();
+    fireEvent.click(showAllBtn());
+    await waitFor(() => expect(boxes(card(A)).length).toBe(8));
+    expect(card(A).textContent).toMatch(/Page 1 of 3|Halaman 1 dari 3|1 of 3|1 dari 3/);
+    fireEvent.click(showAllBtn());
+    await waitFor(() => expect(boxes(card(A)).length).toBe(3));
+  });
 });
+

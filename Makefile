@@ -1,5 +1,5 @@
 # MacPanel: satu pintu untuk gerbang kualitas, build, dan deploy.
-#   make check    gerbang penuh (format, vet, tes Go -race, UI, CLI)  ~5 menit
+#   make check    gerbang penuh (format, vet, tes Go -race, UI, CLI)  ~12 menit
 #   make quick    gerbang cepat tanpa -race
 #   make cli-live tes CLI yang menyentuh mesin nyata (database sementara zz_*)
 #   make build    UI + biner panel
@@ -43,8 +43,9 @@ lint:
 test:
 	$(GO) test -count=1 ./...
 
+# -timeout eksplisit: paket internal/server ~10 menit di bawah -race dan sempat menabrak batas bawaan Go (10m) tanpa ada tes yang rusak.
 race:
-	$(GO) test -race -count=1 ./...
+	$(GO) test -race -count=1 -timeout 30m ./...
 
 # Spesifikasi OpenAPI dan tipe path UI diturunkan dari tabel rute Go. Edit rute lalu jalankan `make gen-api`.
 gen-api:
