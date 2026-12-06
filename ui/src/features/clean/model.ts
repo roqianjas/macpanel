@@ -63,7 +63,7 @@ export interface Skip {
 }
 
 /** Kode alasan dilewati yang punya terjemahan (dijaga tes terhadap cli/labcli/clean.py). "refused" = teks CLI apa adanya. */
-export const SKIP_CODES = ["bad_folder", "bad_id", "busy", "changed", "docker_down", "gone", "locked", "need_careful", "need_review", "not_folder", "not_in_catalog", "protected", "show_only", "too_close"] as const;
+export const SKIP_CODES = ["bad_folder", "bad_id", "busy", "changed", "docker_down", "gone", "locked", "need_careful", "need_review", "not_folder", "not_in_catalog", "nolock", "procs", "protected", "recent", "running", "served", "show_only", "too_close"] as const;
 
 export function skipReason(s: Skip): string {
   if (s.code && (SKIP_CODES as readonly string[]).includes(s.code)) return t(`system.cl.skip.${s.code}` as never, s.args);
@@ -303,4 +303,48 @@ export function parseLarge(v: unknown): LargeScan | null {
 /** Filter rahasia server mengganti runtutan panjang dengan penanda ini; jalur yang memuatnya tidak boleh disalin. */
 export const MASK = "[disamarkan]";
 export const isMasked = (path: string) => path.includes(MASK);
+
+export type PurgeState = "ok" | "served" | "running" | "procs" | "nolock" | "recent";
+
+export interface PurgeRow {
+  id: string;
+  project: string;
+  kind: "node" | "php";
+  bytes: number;
+  idle_days: number;
+  state: PurgeState;
+}
+
+export interface PurgeScan {
+  at: number;
+  rows: PurgeRow[];
+  total: number;
+  ok_total: number;
+  dirs: number;
+  unreadable: string[];
+  complete: boolean;
+  truncated: boolean;
+  procs_ok: boolean;
+  nginx_ok: boolean;
+  days: number;
+}
+
+const PURGE_STATES: readonly string[] = ["ok", "served", "running", "procs", "nolock", "recent"];
+
+/** Bentuk salah menghasilkan null; pemanggil membedakan "belum pernah dicari" (null dari server) dari "tidak terbaca". */
+export function parsePurge(v: unknown): PurgeScan | null {
+  const d = v as PurgeScan | null;
+  if (!d || !Array.isArray(d.rows) || !Array.isArray(d.unreadable)) return null;
+  if (typeof d.complete !== "boolean" || typeof d.procs_ok !== "boolean" || typeof d.nginx_ok !== "boolean") return null;
+  if (![d.at, d.total, d.ok_total, d.dirs, d.days].every(Number.isFinite)) return null;
+  const ok = d.rows.every(
+    (r) => r && typeof r.id === "string" && typeof r.project === "string" && (r.kind === "node" || r.kind === "php") && Number.isFinite(r.bytes) && Number.isFinite(r.idle_days) && PURGE_STATES.includes(r.state),
+  );
+  return ok ? d : null;
+}
+
+/** Id baris yang boleh dihapus (hanya status ok). Satu-satunya pintu seleksi: baris lain tidak pernah masuk. */
+export const purgeable = (rows: readonly PurgeRow[]): string[] => rows.filter((r) => r.state === "ok").map((r) => r.id);
+
+export const purgeBytes = (rows: readonly PurgeRow[], ids: readonly string[]): number => rows.filter((r) => r.state === "ok" && ids.includes(r.id)).reduce((a, r) => a + r.bytes, 0);
 

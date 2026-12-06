@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { OLD_DAYS, SKIP_CODES, installerBytes, olderThan, isMasked, parseHistory, parseLarge, skipList, skipReason, tierBytes, type Scan } from "./model";
+import { OLD_DAYS, SKIP_CODES, installerBytes, olderThan, isMasked, parseHistory, parseLarge, parsePurge, purgeBytes, purgeable, skipList, skipReason, tierBytes, type Scan } from "./model";
 import en from "../../i18n/locales/parts/system.en";
 import id from "../../i18n/locales/parts/system.id";
 
@@ -17,9 +17,10 @@ describe("alasan dilewati berkode", () => {
     expect(skipList([{ id: "a", reason: "x", code: "protected" }, { id: "b", reason: "y" }])).toMatch(/^a \(.+\); b \(y\)$/);
   });
   it("SKIP_CODES sama persis dengan kode di cli/labcli/clean.py dan punya terjemahan en + id", () => {
-    const py = ["clean.py", "cleaninst.py"].map((f) => readFileSync(new URL(`../../../../cli/labcli/${f}`, import.meta.url), "utf8")).join("\n");
+    const py = ["clean.py", "cleaninst.py", "cleanpurge.py"].map((f) => readFileSync(new URL(`../../../../cli/labcli/${f}`, import.meta.url), "utf8")).join("\n");
     const used = new Set<string>();
     for (const m of py.matchAll(/skip\(\w+, [^\n]*?"([a-z_]+)"(?:\)|,)/g)) used.add(m[1]);
+    for (const m of py.matchAll(/INELIGIBLE = \(([^)]*)\)/g)) for (const x of m[1].matchAll(/"([a-z_]+)"/g)) used.add(x[1]);
     for (const m of py.matchAll(/CleanError\([^\n]*?, "([a-z_]+)"/g)) used.add(m[1]);
     used.add("refused");
     expect([...used].filter((c) => c !== "refused").sort()).toEqual([...SKIP_CODES].sort());
@@ -76,6 +77,25 @@ describe("isMasked", () => {
     expect(isMasked("~/[disamarkan]")).toBe(true);
     expect(isMasked("~/Movies/film.mov")).toBe(false);
     expect(isMasked("")).toBe(false);
+  });
+});
+
+describe("parsePurge, purgeable, purgeBytes", () => {
+  const row = (id: string, state: string, bytes = 10) => ({ id, project: "~/a", kind: "node", bytes, idle_days: 40, state });
+  const ok = { at: 1, rows: [row("pg:a", "ok")], total: 10, ok_total: 10, dirs: 1, unreadable: [], complete: true, truncated: false, procs_ok: true, nginx_ok: true, days: 30 };
+  it("menerima bentuk benar dan menolak yang salah tanpa menebak", () => {
+    expect(parsePurge(ok)).toEqual(ok);
+    expect(parsePurge({ ...ok, rows: [] })).toEqual({ ...ok, rows: [] });
+    for (const bad of [null, undefined, "x", 1, {}, { ...ok, rows: {} }, { ...ok, unreadable: "x" }, { ...ok, complete: 1 }, { ...ok, procs_ok: undefined }, { ...ok, nginx_ok: "true" }, { ...ok, days: NaN }, { ...ok, ok_total: undefined }, { ...ok, rows: [row("pg:a", "boleh")] }, { ...ok, rows: [{ ...row("pg:a", "ok"), kind: "go" }] }, { ...ok, rows: [{ ...row("pg:a", "ok"), bytes: "1" }] }, { ...ok, rows: [{ ...row("pg:a", "ok"), idle_days: undefined }] }, { ...ok, rows: [null] }]) {
+      expect(parsePurge(bad)).toBeNull();
+    }
+  });
+  it("hanya status ok yang bisa dipilih dan dihitung", () => {
+    const rows = ["ok", "served", "running", "procs", "nolock", "recent"].map((s, i) => row(`pg:${i}`, s, 100)) as never[];
+    expect(purgeable(rows)).toEqual(["pg:0"]);
+    expect(purgeBytes(rows, ["pg:0", "pg:1", "pg:2", "pg:3", "pg:4", "pg:5"])).toBe(100);
+    expect(purgeBytes(rows, [])).toBe(0);
+    expect(purgeBytes(rows, ["pg:9"])).toBe(0);
   });
 });
 

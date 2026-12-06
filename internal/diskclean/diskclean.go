@@ -262,3 +262,52 @@ func LargeScan(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Se
 	}
 	core.RespondAsync(w, a.StartAsync(ss, a.ClientIP(r), "clean_large", "disk", []string{"clean", "large", "scan"}, ""))
 }
+
+// purgeIDRE: id hapus-ketergantungan = "pg:" + 12 hex dari hash jalur relatif (dibuat CLI). Klien tidak pernah mengirim jalur.
+var purgeIDRE = regexp.MustCompile(`^pg:[0-9a-f]{12}\z`)
+
+// Purge: GET /api/clean/purge. Hasil pencarian node_modules/vendor terakhir (null bila belum pernah). Hanya membaca.
+func Purge(a *core.App, w http.ResponseWriter, _ *http.Request, _ *store.Session) {
+	raw, ok := pass(w, a.RunLab([]string{"clean", "purge", "last"}, ""), "tidak bisa membaca daftar node_modules/vendor")
+	if !ok {
+		return
+	}
+	core.WriteJSON(w, 200, map[string]any{"purge": raw})
+}
+
+// PurgeScan: POST /api/clean/purge/scan. Menelusuri folder rumah (sampai 60 detik), jadi berjalan sebagai job. Tidak mengubah apa pun.
+func PurgeScan(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Session) {
+	var in struct{}
+	if !core.DecodeJSON(w, r, &in) || !core.AdminOnly(w, ss) {
+		return
+	}
+	core.RespondAsync(w, a.StartAsync(ss, a.ClientIP(r), "clean_purge_scan", "disk", []string{"clean", "purge", "scan"}, ""))
+}
+
+// PurgeRun: POST /api/clean/purge/run. Menghapus node_modules/vendor (permanen, bisa dipasang ulang dari lockfile). CLI memindai ulang dan hanya
+// bertindak pada id yang di hasil segar berstatus layak (tidak dilayani nginx, tidak dipakai proses, tidak aktif, punya lockfile). Job; step-up.
+func PurgeRun(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Session) {
+	var in struct {
+		IDs []string `json:"ids"`
+	}
+	if !core.DecodeJSON(w, r, &in) || !core.AdminOnly(w, ss) {
+		return
+	}
+	if len(in.IDs) < 1 || len(in.IDs) > maxIDs {
+		core.WriteError(w, 400, "pilih 1 sampai 80 folder")
+		return
+	}
+	seen := map[string]bool{}
+	for _, id := range in.IDs {
+		if !purgeIDRE.MatchString(id) || seen[id] {
+			core.WriteError(w, 400, "id folder tidak valid atau ganda")
+			return
+		}
+		seen[id] = true
+	}
+	if !a.RequireStepUp(w, ss) {
+		return
+	}
+	args := append(append([]string{"clean", "purge", "run"}, in.IDs...), "--apply")
+	core.RespondAsync(w, a.StartAsync(ss, a.ClientIP(r), "clean_purge", strings.Join(in.IDs, ","), args, ""))
+}

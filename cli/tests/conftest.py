@@ -52,9 +52,13 @@ def _isolate_catalog(tmp_path, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _isolate_clean_state(tmp_path, monkeypatch):
-    """Tes tidak boleh membaca atau menulis hasil analisis, daftar perlindungan, atau riwayat pembersihan milik mesin ini."""
+    """Tes tidak boleh membaca atau menulis hasil analisis, daftar perlindungan, riwayat, hasil file besar, atau hasil Purge milik mesin ini."""
     from labcli import clean
 
     monkeypatch.setattr(clean, "SCAN_FILE", tmp_path / "cl" / "scan.json")
     monkeypatch.setattr(clean, "WHITELIST_FILE", tmp_path / "cl" / "whitelist.json")
     monkeypatch.setattr(clean, "HISTORY_FILE", tmp_path / "cl" / "history.jsonl")
+    from labcli import cleanlarge, cleanpurge
+
+    monkeypatch.setattr(cleanlarge, "LARGE_FILE", tmp_path / "cl" / "large.json")
+    monkeypatch.setattr(cleanpurge, "PURGE_FILE", tmp_path / "cl" / "purge.json")

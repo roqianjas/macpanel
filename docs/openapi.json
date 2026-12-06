@@ -500,6 +500,42 @@
         "x-token": false
       }
     },
+    "/api/clean/purge": {
+      "get": {
+        "operationId": "get_api_clean_purge",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
+    "/api/clean/purge/run": {
+      "post": {
+        "operationId": "post_api_clean_purge_run",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": false
+      }
+    },
+    "/api/clean/purge/scan": {
+      "post": {
+        "operationId": "post_api_clean_purge_scan",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": false
+      }
+    },
     "/api/clean/run": {
       "post": {
         "operationId": "post_api_clean_run",

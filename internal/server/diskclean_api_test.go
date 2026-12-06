@@ -426,3 +426,75 @@ func TestCleanLargeBlockedForViewerAndAnonymous(t *testing.T) {
 		t.Fatalf("viewer memicu lab: %q", o.Calls())
 	}
 }
+
+func TestCleanPurgeLastScanAndRun(t *testing.T) {
+	o := testenv.NewOpsEnv(t, testenv.FakeSys)
+	code, body := o.As(o.Cookie, o.Csrf, "GET", "/api/clean/purge", "")
+	if code != 200 || !strings.Contains(body, `"purge":null`) || !strings.Contains(o.Calls(), "[clean][purge][last]") {
+		t.Fatalf("GET: %d %s | %q", code, body, o.Calls())
+	}
+	if code, body := o.As(o.Cookie, o.Csrf, "POST", "/api/clean/purge/scan", `{}`); code != 202 {
+		t.Fatalf("scan: %d %s", code, body)
+	}
+	if !waitCall(t, o, "[clean][purge][scan]") {
+		t.Fatalf("argumen scan: %q", o.Calls())
+	}
+	if strings.Contains(o.Calls(), "[purge][scan][--apply]") || strings.Contains(o.Calls(), "[purge][run]") {
+		t.Fatalf("pencarian tidak boleh menghapus: %q", o.Calls())
+	}
+	good := `{"ids":["pg:0123456789ab"]}`
+	if code, _ := o.As(o.Cookie, o.Csrf, "POST", "/api/clean/purge/run", good); code != 403 {
+		t.Fatalf("tanpa step-up harus 403, dapat %d", code)
+	}
+	if strings.Contains(o.Calls(), "[purge][run]") {
+		t.Fatalf("tanpa step-up tidak boleh ada panggilan run: %q", o.Calls())
+	}
+	o.Stepup()
+	if code, body := o.As(o.Cookie, o.Csrf, "POST", "/api/clean/purge/run", good); code != 202 {
+		t.Fatalf("valid: %d %s", code, body)
+	}
+	if !waitCall(t, o, "[clean][purge][run][pg:0123456789ab][--apply]") {
+		t.Fatalf("argumen run: %q", o.Calls())
+	}
+}
+
+func TestCleanPurgeRunRejectsBadInput(t *testing.T) {
+	o := testenv.NewOpsEnv(t, testenv.FakeSys)
+	o.Stepup()
+	many := make([]string, 81)
+	for i := range many {
+		many[i] = fmt.Sprintf(`"pg:%012x"`, i)
+	}
+	bodies := []string{
+		`{"ids":[]}`, `{}`, `{"ids":["pg:0123456789ab","pg:0123456789ab"]}`, `{"ids":["pg:0123456789AB"]}`, `{"ids":["pg:0123456789a"]}`,
+		`{"ids":["pg:0123456789abc"]}`, `{"ids":["../etc/passwd"]}`, `{"ids":["/path/to/proj/node_modules"]}`, `{"ids":["in:0123456789ab"]}`,
+		`{"ids":["pg:0123456789ab\n"]}`, `{"ids":["--apply"]}`, `{"ids":[` + strings.Join(many, ",") + `]}`,
+	}
+	for _, b := range bodies {
+		if code, _ := o.As(o.Cookie, o.Csrf, "POST", "/api/clean/purge/run", b); code != 400 {
+			t.Errorf("harus 400: %.80s -> %d", b, code)
+		}
+	}
+	if strings.Contains(o.Calls(), "[purge][run]") {
+		t.Fatalf("masukan tidak sah tidak boleh sampai ke lab: %q", o.Calls())
+	}
+}
+
+func TestCleanPurgeBlockedForViewerAndAnonymous(t *testing.T) {
+	o := testenv.NewOpsEnv(t, testenv.FakeSys)
+	for _, c := range [][2]string{{"GET", "/api/clean/purge"}, {"POST", "/api/clean/purge/scan"}, {"POST", "/api/clean/purge/run"}} {
+		if code, _ := o.As("", "", c[0], c[1], `{"ids":["pg:0123456789ab"]}`); code != 401 {
+			t.Fatalf("anonim %s %s harus 401, dapat %d", c[0], c[1], code)
+		}
+	}
+	o.App.Store.DB.Exec("UPDATE users SET role='viewer'")
+	o.Stepup()
+	for _, p := range []string{"/api/clean/purge/scan", "/api/clean/purge/run"} {
+		if code, _ := o.As(o.Cookie, o.Csrf, "POST", p, `{"ids":["pg:0123456789ab"]}`); code != 403 {
+			t.Fatalf("viewer POST %s harus 403, dapat %d", p, code)
+		}
+	}
+	if strings.Contains(o.Calls(), "[purge][run]") || strings.Contains(o.Calls(), "[purge][scan]") {
+		t.Fatalf("viewer memicu lab: %q", o.Calls())
+	}
+}

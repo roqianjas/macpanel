@@ -809,6 +809,22 @@ def clean_cmd(a):
             d = cleanlarge.load()
         print(json.dumps(d))
         return None
+    if a.cact == "purge":
+        from labcli import cleanpurge
+
+        try:
+            if a.pact == "scan":
+                res = cleanpurge.scan()
+                cleanpurge.save(res)
+            elif a.pact == "last":
+                res = cleanpurge.load()
+            else:
+                res = cleanpurge.purge(a.ids, a.apply)
+        except CleanError as x:
+            print("lab:", x, file=sys.stderr)
+            return 1
+        print(json.dumps(res))
+        return None
     if a.cact == "installers":
         from labcli import cleaninst
 
