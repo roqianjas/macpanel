@@ -256,14 +256,140 @@ def test_disconnect_turns_system_proxy_off_before_dropping_warp(env):
 
 # ----------------------------------------------------------------- penjaga
 
+T0 = 1_000_000.0
 
-def test_guard_disables_system_proxy_when_warp_stops_serving(env):
+
+def _down(f, st, t, n=1):
+    """WARP berhenti melayani; jalankan penjaga n kali dengan jeda GUARD_INTERVAL mulai t. Kembalikan hasil terakhir."""
+    f.state = "Disconnected"
+    r = None
+    for k in range(n):
+        r = W.guard_once(run=f, state_path=st, now=t + k * W.GUARD_INTERVAL)
+    return r
+
+
+def _gstate(st):
+    import json
+
+    return json.loads(st.read_text()).get("guard", {})
+
+
+def test_guard_waits_out_the_grace_period_then_disables_and_stays_alive(env, capsys):
     f, st, g = env
     W.sysproxy_on(run=f, state_path=st)
-    assert W.guard_once(run=f, state_path=st) == "ok"
+    assert W.guard_once(run=f, state_path=st, now=T0) == "ok"
     f.state = "Disconnected"
-    assert W.guard_once(run=f, state_path=st) == "disabled"
+    assert W.guard_once(run=f, state_path=st, now=T0) == "waiting"
+    assert W.guard_once(run=f, state_path=st, now=T0 + W.GUARD_GRACE - 1) == "waiting"
+    assert any(s["on"] for s in f.svc.values()), "belum lewat toleransi: proxy sistem harus tetap menyala"
+    assert W.guard_once(run=f, state_path=st, now=T0 + W.GUARD_GRACE) == "disabled"
     assert all(not s["on"] for s in f.svc.values())
+    assert g["removed"] == 0, "penjaga harus tetap hidup untuk menyalakan lagi"
+    assert W.sysproxy_info(f)["auto_off"] == {"at": T0 + W.GUARD_GRACE}
+    out = capsys.readouterr().out
+    assert "dimatikan sementara" in out, "kejadian harus tercatat di log (dulu penjaga mencopot dirinya sebelum sempat menulis)"
+
+
+def test_guard_survives_a_blip_shorter_than_the_grace_period(env, capsys):
+    f, st, _ = env
+    W.sysproxy_on(run=f, state_path=st)
+    assert _down(f, st, T0, n=2) == "waiting"  # 0 dtk dan 15 dtk
+    f.state = "Connected"
+    assert W.guard_once(run=f, state_path=st, now=T0 + 2 * W.GUARD_INTERVAL) == "ok"
+    assert any(s["on"] for s in f.svc.values()) and W.sysproxy_info(f)["auto_off"] is None
+    assert "fail_since" not in _gstate(st)
+    assert "tidak ada tindakan" in capsys.readouterr().out, "pulih dalam toleransi dicatat supaya pola putusnya WARP terlihat"
+
+
+def test_guard_blip_counter_restarts_after_each_recovery(env):
+    f, st, _ = env
+    W.sysproxy_on(run=f, state_path=st)
+    _down(f, st, T0, n=3)  # 0, 15, 30 dtk: belum 45
+    f.state = "Connected"
+    W.guard_once(run=f, state_path=st, now=T0 + 45)
+    assert _down(f, st, T0 + 60) == "waiting", "gagal baru menghitung dari awal, bukan dari kegagalan sebelum pulih"
+    assert any(s["on"] for s in f.svc.values())
+
+
+def test_guard_turns_the_proxy_back_on_after_warp_is_stable(env, capsys):
+    f, st, g = env
+    W.sysproxy_on(run=f, state_path=st)
+    _down(f, st, T0, n=4)  # 0..45: dimatikan
+    assert W.sysproxy_info(f)["auto_off"] is not None
+    f.state = "Connected"
+    t = T0 + 100
+    assert W.guard_once(run=f, state_path=st, now=t) == "waiting"
+    assert W.guard_once(run=f, state_path=st, now=t + W.GUARD_RESTORE_STABLE - 1) == "waiting"
+    assert not any(s["on"] for s in f.svc.values()), "belum stabil: jangan menyalakan"
+    assert W.guard_once(run=f, state_path=st, now=t + W.GUARD_RESTORE_STABLE) == "restored"
+    assert all(s["on"] for s in f.svc.values())
+    assert W.sysproxy_info(f)["auto_off"] is None and _gstate(st) == {}
+    assert "dinyalakan lagi otomatis" in capsys.readouterr().out
+    assert W.guard_once(run=f, state_path=st, now=t + 60) == "ok"
+
+
+def test_guard_restore_timer_resets_if_warp_flaps(env):
+    f, st, _ = env
+    W.sysproxy_on(run=f, state_path=st)
+    _down(f, st, T0, n=4)
+    f.state = "Connected"
+    t = T0 + 100
+    W.guard_once(run=f, state_path=st, now=t)
+    f.state = "Disconnected"
+    assert W.guard_once(run=f, state_path=st, now=t + 20) == "waiting"
+    f.state = "Connected"
+    assert W.guard_once(run=f, state_path=st, now=t + 40) == "waiting"
+    assert W.guard_once(run=f, state_path=st, now=t + 40 + W.GUARD_RESTORE_STABLE - 1) == "waiting", "putus di tengah: hitungan stabil mulai lagi"
+    assert not any(s["on"] for s in f.svc.values())
+
+
+def test_failed_automatic_restore_keeps_the_plan_and_the_guard(env, capsys):
+    f, st, g = env
+    W.sysproxy_on(run=f, state_path=st)
+    _down(f, st, T0, n=4)
+    f.state = "Connected"
+    f.fail_set_on = next(iter(f.svc))  # macOS menolak mengatur proxy untuk layanan ini
+    t = T0 + 100
+    W.guard_once(run=f, state_path=st, now=t)
+    installed = g["installed"]
+    assert W.guard_once(run=f, state_path=st, now=t + W.GUARD_RESTORE_STABLE) == "waiting"
+    assert "gagal menyalakan lagi" in capsys.readouterr().out
+    gs = _gstate(st)
+    assert "auto_off" in gs and "ok_since" not in gs, "rencana nyala ulang tetap berlaku, hitungan stabil diulang"
+    assert g["installed"] == installed + 1 and W.PLIST.exists(), "rollback tidak boleh mencopot penjaga"
+    f.fail_set_on = None
+    assert W.guard_once(run=f, state_path=st, now=t + 100) == "waiting"
+    assert W.guard_once(run=f, state_path=st, now=t + 100 + W.GUARD_RESTORE_STABLE) == "restored"
+
+
+def test_manual_off_cancels_the_automatic_restore(env):
+    f, st, g = env
+    W.sysproxy_on(run=f, state_path=st)
+    _down(f, st, T0, n=4)
+    W.sysproxy_off(run=f, state_path=st)  # Anda mematikannya sendiri
+    assert W.sysproxy_info(f)["auto_off"] is None and g["removed"] == 1
+    f.state = "Connected"
+    assert W.guard_once(run=f, state_path=st, now=T0 + 500) == "idle"
+    assert not any(s["on"] for s in f.svc.values()), "dimatikan sengaja: jangan dinyalakan lagi diam-diam"
+
+
+def test_manual_on_clears_the_pending_restore(env):
+    f, st, _ = env
+    W.sysproxy_on(run=f, state_path=st)
+    _down(f, st, T0, n=4)
+    f.state = "Connected"
+    W.sysproxy_on(run=f, state_path=st)
+    assert W.sysproxy_info(f)["auto_off"] is None and _gstate(st) == {}
+
+
+def test_guard_gives_up_after_the_maximum_and_removes_itself(env, capsys):
+    f, st, g = env
+    W.sysproxy_on(run=f, state_path=st)
+    _down(f, st, T0, n=4)
+    assert W.guard_once(run=f, state_path=st, now=T0 + W.GUARD_GRACE + W.GUARD_AUTO_MAX - 1) == "waiting"
+    assert W.guard_once(run=f, state_path=st, now=T0 + W.GUARD_GRACE + W.GUARD_AUTO_MAX + 1) == "gave-up"
+    assert g["removed"] == 1 and W.sysproxy_info(f)["auto_off"] is None
+    assert "menyerah" in capsys.readouterr().out
 
 
 def test_guard_is_idle_and_removes_itself_when_nothing_to_guard(env):
@@ -271,12 +397,21 @@ def test_guard_is_idle_and_removes_itself_when_nothing_to_guard(env):
     assert W.guard_once(run=f, state_path=st) == "idle" and g["removed"] == 1
 
 
-def test_guard_survives_a_brief_reconnect_without_acting(env, monkeypatch):
+def test_guard_keeps_other_state_when_saving(env):
     f, st, _ = env
     W.sysproxy_on(run=f, state_path=st)
-    seq = iter([False, True])
-    monkeypatch.setattr(W, "proxy_alive", lambda *a, **k: next(seq))
-    assert W.guard_once(run=f, state_path=st) == "ok", "WARP yang sempat menyambung ulang tidak boleh langsung memutus proxy sistem"
+    _down(f, st, T0)
+    assert set(W.load_state(st)["services"]) == set(f.svc), "catatan pengaturan lama tidak boleh hilang saat status penjaga disimpan"
+
+
+def test_guard_command_writes_nothing_to_the_log_when_everything_is_fine(env, capsys, monkeypatch):
+    f, st, _ = env
+    W.sysproxy_on(run=f, state_path=st)
+    monkeypatch.setattr(W, "_run", f)
+    import types
+
+    W.warp_cmd(types.SimpleNamespace(act="guard"))
+    assert capsys.readouterr().out == "", "log penjaga dulu berisi 'ok' tiap 15 dtk (10 ribu baris) dan menyembunyikan kejadian nyata"
 
 
 # ----------------------------------------------------------------- uji IP
@@ -583,7 +718,8 @@ def test_guard_turns_system_proxy_off_when_the_ACTIVE_non_warp_source_dies(tor_a
     assert W.guard_once(run=f, state_path=st) == "ok"
     live[40010] = False
     f.state = "Connected"  # WARP sehat tidak boleh menyelamatkan sumber aktif yang mati
-    assert W.guard_once(run=f, state_path=st) == "disabled"
+    assert W.guard_once(run=f, state_path=st, now=T0) == "waiting"
+    assert W.guard_once(run=f, state_path=st, now=T0 + W.GUARD_GRACE) == "disabled"
     assert all(not s["on"] for s in f.svc.values())
 
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Boxes, Check, Copy, Download, EyeOff, Globe, Laptop, Plug, Trash2, Unplug } from "lucide-react";
-import { errText, get, post } from "../../api";
+import { errText, fmtTime, get, post } from "../../api";
 import { useT } from "../../i18n";
 import { Alert, Card, Chip, ConfirmDialog, Field, State, usePoll } from "../../ui";
 import { ageSeconds, appBlockReason, appMode, canSysproxy, foreignServices, phase, PHASE_TONE, type AppProxy, type IpCheck, type WarpStatus } from "./model";
@@ -270,6 +270,7 @@ export default function WarpSection() {
             </ul>
             {!w.sysproxy.enabled && !canSysproxy(w) && <p className="small muted">{t("warp.sys.needsWarp")}</p>}
             {foreign.length > 0 && <Alert tone="warn">{t("warp.sys.foreignNote", { names: foreign.join(", ") })}</Alert>}
+            {!w.sysproxy.enabled && w.sysproxy.auto_off && <Alert tone="warn">{t("warp.sys.autoOff", { time: fmtTime(w.sysproxy.auto_off.at) })}</Alert>}
             <p className="small muted">{t("warp.sys.guard")}</p>
             <p className="small muted">{t("warp.sys.bypass")} <span className="mono">{w.sysproxy.bypass.join(", ")}</span></p>
             <p className="small muted">{t("warp.sys.safari")}</p>

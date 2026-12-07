@@ -1146,7 +1146,7 @@ If WARP is not installed yet, the WARP card shows an **Install WARP** form. The 
 
 ## Automatic guard
 
-A system proxy pointing at a dead WARP cuts the internet in the apps that follow it. For that reason, while the system proxy is on, a small LaunchAgent checks the WARP proxy every few seconds. If WARP disconnects or stops serving, the system proxy is turned off by itself and the previous settings are restored. Disconnecting WARP through the panel or `lab` also turns off the system proxy first.
+A system proxy pointing at a dead WARP cuts the internet in the apps that follow it. For that reason, while the system proxy is on, a small LaunchAgent checks the WARP proxy every few seconds. The local WARP proxy sometimes refuses connections for a few seconds and then recovers by itself, so the guard only acts when WARP has not served for **45 seconds in a row**: the system proxy is turned off and the previous settings are restored. The guard keeps running, and once WARP has served steadily for **30 seconds** the system proxy is turned back on automatically (for up to 12 hours, after which the guard stops). If you turn the system proxy off yourself, or disconnect WARP through the panel or `lab`, the automatic restore is cancelled. Events are written to `~/Library/Logs/macminiops-warp-guard.log` (events only, no routine lines).
 
 ## From the terminal
 

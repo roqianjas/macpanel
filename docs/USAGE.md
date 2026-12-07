@@ -1146,7 +1146,7 @@ Bila WARP belum terpasang, kartu WARP menampilkan formulir **Pasang WARP**. Pane
 
 ## Penjaga otomatis
 
-Proxy sistem yang menunjuk ke WARP yang mati akan memutus internet di aplikasi yang mengikutinya. Karena itu, saat proxy sistem menyala, sebuah LaunchAgent kecil memeriksa proxy WARP tiap beberapa detik. Bila WARP terputus atau tidak melayani, proxy sistem dimatikan sendiri dan pengaturan lama dikembalikan. Memutus WARP lewat panel atau `lab` juga mematikan proxy sistem lebih dulu.
+Proxy sistem yang menunjuk ke WARP yang mati akan memutus internet di aplikasi yang mengikutinya. Karena itu, saat proxy sistem menyala, sebuah LaunchAgent kecil memeriksa proxy WARP tiap beberapa detik. Proxy lokal WARP kadang menolak koneksi beberapa detik lalu pulih sendiri, jadi penjaga baru bertindak bila WARP tidak melayani **45 detik berturut-turut**: proxy sistem dimatikan dan pengaturan lama dikembalikan. Penjaga tetap berjalan, dan begitu WARP melayani stabil **30 detik** proxy sistem dinyalakan lagi otomatis (paling lama 12 jam, setelah itu penjaga berhenti). Bila Anda mematikan proxy sistem sendiri, atau memutus WARP lewat panel atau `lab`, nyala ulang otomatis dibatalkan. Kejadian tercatat di `~/Library/Logs/macminiops-warp-guard.log` (hanya kejadian, tidak ada baris rutin).
 
 ## Dari terminal
 

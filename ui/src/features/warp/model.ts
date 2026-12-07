@@ -18,6 +18,7 @@ export interface WarpStatus {
     services: { service: string; enabled: boolean; server: string; port: number; foreign: boolean }[];
     guard: boolean;
     bypass: string[];
+    auto_off?: { at: number } | null;
   };
   safe_modes: string[];
   proxy_url: string;

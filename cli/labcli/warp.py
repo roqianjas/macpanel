@@ -38,6 +38,11 @@ LABEL = "com.macminiops.warp-guard"
 PLIST = HOME / "Library" / "LaunchAgents" / f"{LABEL}.plist"
 LOG = HOME / "Library" / "Logs" / "macminiops-warp-guard.log"
 GUARD_INTERVAL = 15
+# Proxy lokal WARP terbukti sering menolak koneksi beberapa detik lalu pulih sendiri (log 2026-12-07: 22:27, 22:58, 23:01, 23:03). Dua cek berjarak 3 dtk
+# terlalu sensitif dan mematikan proxy sistem berulang kali. Kini: toleransi GUARD_GRACE dtk gagal terus-menerus, lalu nyala lagi sendiri.
+GUARD_GRACE = 45  # detik gagal berturut-turut sebelum proxy sistem dimatikan
+GUARD_RESTORE_STABLE = 30  # detik WARP harus melayani terus sebelum proxy sistem dinyalakan lagi otomatis
+GUARD_AUTO_MAX = 12 * 3600  # setelah ini penjaga berhenti mencoba menyalakan lagi
 
 
 class WarpError(Exception):
@@ -356,7 +361,14 @@ def sysproxy_info(run=None):
     for s in svcs:
         sk = service_socks(s, run)
         rows.append({"service": s, "enabled": is_ours(sk), "server": sk["server"], "port": sk["port"], "foreign": sk["enabled"] and not is_ours(sk)})
-    return {"enabled": any(r["enabled"] for r in rows), "services": rows, "guard": PLIST.exists(), "bypass": list(BYPASS)}
+    auto = (load_state().get("guard") or {}).get("auto_off")
+    return {
+        "enabled": any(r["enabled"] for r in rows),
+        "services": rows,
+        "guard": PLIST.exists(),
+        "bypass": list(BYPASS),
+        "auto_off": {"at": auto["at"]} if isinstance(auto, dict) and isinstance(auto.get("at"), (int, float)) else None,
+    }
 
 
 def _set_bypass(svc, items, run):
@@ -404,14 +416,18 @@ def sysproxy_on(run=None, state_path=None, wait=True):
                 raise WarpError(f"proxy untuk {svc} tidak tercatat setelah diatur")
             done.append(svc)
     except WarpError:
-        sysproxy_off(run, state_path, only=done)
+        sysproxy_off(run, state_path, only=done, keep_guard=True)
         raise
+    state = load_state(state_path)
+    if state.pop("guard", None) is not None:  # dinyalakan (oleh Anda atau penjaga): tidak ada lagi yang menunggu nyala ulang
+        save_state(state, state_path)
     install_guard()
     return done
 
 
-def sysproxy_off(run=None, state_path=None, only=None):
-    """Kembalikan proxy sistem persis seperti sebelum dinyalakan (termasuk daftar bypass lama). Idempoten."""
+def sysproxy_off(run=None, state_path=None, only=None, keep_guard=False):
+    """Kembalikan proxy sistem persis seperti sebelum dinyalakan (termasuk daftar bypass lama). Idempoten.
+    keep_guard=True (hanya dari penjaga sendiri): jangan batalkan rencana nyala ulang otomatis dan jangan copot penjaga."""
     run = run or _run
     state = load_state(state_path)
     restored = []
@@ -429,8 +445,10 @@ def sysproxy_off(run=None, state_path=None, only=None):
         _set_bypass(svc, prev["prev_bypass"], run)
         state["services"].pop(svc, None)
         restored.append(svc)
+    if not keep_guard:
+        state.pop("guard", None)  # dimatikan sengaja (Anda, putus WARP, copot): batalkan nyala ulang otomatis
     save_state(state, state_path)
-    if not state["services"]:
+    if not state["services"] and not keep_guard:
         remove_guard()
     return restored
 
@@ -473,27 +491,84 @@ def remove_guard():
         pass
 
 
-def guard_once(run=None, state_path=None):
-    """Dipanggil tiap beberapa detik oleh LaunchAgent: bila proxy sistem menyala tetapi WARP tidak lagi melayani, matikan proxy sistem
-    (internet di Chrome/Safari tidak boleh mati hanya karena WARP putus)."""
+def _glog(msg):
+    print(time.strftime("%F %T"), msg, flush=True)
+
+
+def guard_once(run=None, state_path=None, now=None):
+    """Dipanggil tiap GUARD_INTERVAL dtk oleh LaunchAgent. Proxy sistem menyala tetapi sumber proxy tidak melayani: tunggu GUARD_GRACE dtk (WARP sering
+    menolak koneksi sebentar lalu pulih sendiri); bila masih gagal, matikan proxy sistem supaya internet tidak ikut mati dan CATAT di log. Penjaga tetap
+    hidup: begitu sumber melayani stabil GUARD_RESTORE_STABLE dtk, proxy sistem dinyalakan lagi (maksimal GUARD_AUTO_MAX dtk). Dimatikan sengaja
+    (panel, lab, putus WARP) membatalkan nyala ulang itu. Hasil: ok | waiting | disabled | restored | idle | gave-up."""
     run = run or _run
-    if not sysproxy_info(run)["enabled"]:
-        if not load_state(state_path)["services"]:
-            remove_guard()
-        return "idle"
+    now = time.time() if now is None else now
 
     def serving():
         sid, port = active_source(run)
         return warp_info(run)["proxy_alive"] if sid == "warp" else proxy_alive(PROXY_HOST, port)
 
+    state = load_state(state_path)
+    g = state.setdefault("guard", {})
+
+    def keep():
+        if g:
+            state["guard"] = g
+        else:
+            state.pop("guard", None)
+        save_state(state, state_path)
+
+    if not sysproxy_info(run)["enabled"]:
+        auto = g.get("auto_off")
+        if not isinstance(auto, dict):
+            if not state["services"]:
+                remove_guard()
+            return "idle"
+        if now - auto.get("at", now) > GUARD_AUTO_MAX:
+            g.clear()
+            keep()
+            remove_guard()
+            _glog("menyerah menyalakan lagi proxy sistem: WARP tidak pulih dalam %d jam" % (GUARD_AUTO_MAX // 3600))
+            return "gave-up"
+        if not serving():
+            if g.pop("ok_since", None) is not None:
+                keep()
+            return "waiting"
+        g.setdefault("ok_since", now)
+        if now - g["ok_since"] < GUARD_RESTORE_STABLE:
+            keep()
+            return "waiting"
+        keep()
+        try:
+            done = sysproxy_on(run, state_path)
+        except WarpError as e:
+            _glog("gagal menyalakan lagi proxy sistem: " + str(e))
+            g.pop("ok_since", None)
+            state = load_state(state_path)
+            state["guard"] = g
+            save_state(state, state_path)
+            install_guard()  # rollback tidak boleh mencopot penjaga: rencana nyala ulang masih berlaku
+            return "waiting"
+        _glog("WARP sudah melayani stabil: proxy sistem dinyalakan lagi otomatis (%s)" % ", ".join(done))
+        return "restored"
+
     if serving():
+        if g.pop("fail_since", None) is not None:
+            keep()
+            _glog("proxy WARP menjawab lagi sebelum batas %d dtk: tidak ada tindakan" % GUARD_GRACE)
         return "ok"
-    # coba lagi sekali sebelum bertindak: sumber kadang sempat menyambung ulang
-    time.sleep(3)
-    if serving():
-        return "ok"
-    sysproxy_off(run, state_path)
-    print(time.strftime("%F %T"), "sumber proxy aktif tidak melayani: proxy sistem dimatikan otomatis", flush=True)
+    since = g.get("fail_since")
+    if not isinstance(since, (int, float)):
+        g["fail_since"] = now
+        keep()
+        _glog("sumber proxy tidak menjawab; menunggu %d dtk sebelum proxy sistem dimatikan" % GUARD_GRACE)
+        return "waiting"
+    if now - since < GUARD_GRACE:
+        return "waiting"
+    _glog("sumber proxy tidak melayani selama %d dtk: proxy sistem dimatikan sementara, menyala lagi otomatis saat WARP pulih" % int(now - since))
+    g.pop("fail_since", None)
+    g["auto_off"] = {"at": now}
+    keep()
+    sysproxy_off(run, state_path, keep_guard=True)
     return "disabled"
 
 
@@ -594,7 +669,7 @@ def warp_uninstall(runner, run=None):
 
 def status(run=None):
     info = warp_info(run)
-    info["sysproxy"] = sysproxy_info(run) if info["cli"] else {"enabled": False, "services": [], "guard": False, "bypass": list(BYPASS)}
+    info["sysproxy"] = sysproxy_info(run) if info["cli"] else {"enabled": False, "services": [], "guard": False, "bypass": list(BYPASS), "auto_off": None}
     info["safe_modes"] = list(SAFE_MODES)
     info["proxy_url"] = f"socks5://{PROXY_HOST}:{info['proxy_port']}"
     info["docker_proxy_url"] = f"socks5://host.docker.internal:{info['proxy_port']}"
@@ -625,7 +700,9 @@ def warp_cmd(a):
             else:
                 print(json.dumps(sysproxy_info(), ensure_ascii=False))
         elif a.act == "guard":
-            print(guard_once())
+            r = guard_once()
+            if sys.stdout.isatty():  # LaunchAgent: log hanya berisi kejadian (guard_once menulisnya sendiri), bukan "ok" tiap 15 dtk
+                print(r)
         elif a.act == "app":
             from labcli import appproxy
 
