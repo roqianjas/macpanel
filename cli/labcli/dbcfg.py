@@ -19,7 +19,7 @@ MYSQL_KEYS = {
     "max_connections": (lambda s: re.fullmatch(r"\d{2,4}", s) and 10 <= int(s) <= 2000, "10-2000"),
     "innodb_buffer_pool_size": (lambda s: MY_SIZE.match(s) and 64 <= (int(s[:-1]) * (1024 if s[-1] == "G" else 1)) <= 8192, "64M-8G, mis. 512M"),
     "max_allowed_packet": (lambda s: MY_SIZE.match(s) and 1 <= (int(s[:-1]) * (1024 if s[-1] == "G" else 1)) <= 1024, "1M-1G, mis. 64M"),
-    "slow_query_log": (lambda s: s in ("0", "1"), "0 atau 1"),
+    "slow_query_log": (lambda s: s in ("0", "1"), "0 / 1"),
     "long_query_time": (lambda s: re.fullmatch(r"\d{1,2}(\.\d)?", s) and float(s) <= 60, "detik, 0-60"),
 }
 

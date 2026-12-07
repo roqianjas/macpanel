@@ -22,7 +22,7 @@ INI_KEYS = {
     "max_execution_time": (lambda s: INT.match(s), "detik, 0 = tanpa batas"),
     "max_input_time": (lambda s: INT.match(s), "detik"),
     "max_input_vars": (lambda s: re.fullmatch(r"\d{3,6}", s), "mis. 3000"),
-    "display_errors": (lambda s: s in ("0", "1"), "0 atau 1"),
+    "display_errors": (lambda s: s in ("0", "1"), "0 / 1"),
     "date.timezone": (lambda s: re.fullmatch(r"[A-Za-z0-9_+/-]{1,40}", s), "mis. Asia/Jakarta"),
 }
 

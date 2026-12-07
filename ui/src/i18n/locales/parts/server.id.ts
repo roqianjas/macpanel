@@ -197,5 +197,6 @@ const server: Record<string, string> = {
   "alert.site.docker.t": "{host} menunggu Docker",
   "alert.site.docker.d": "Situs ini berjalan di Docker ({project}), dan Docker sedang berhenti. Nyalakan Docker untuk memulihkannya.",
   "err.docker.18": "gagal membaca Docker",
+  "err.backup.0": "Disk tujuan tidak terpasang atau salinan hilang",
 };
 export default server;

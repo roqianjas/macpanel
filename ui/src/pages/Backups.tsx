@@ -9,6 +9,7 @@ import { newestName } from "../features/list/paging";
 import { Alert, Card, ConfirmDialog, Field, Modal, PageHead, State, useLoad } from "../ui";
 import { CleanupCard, ExtrasCard } from "./BackupCleanup";
 import { useT } from "../i18n";
+import { errMsg } from "../serverText";
 
 interface Row {
   name: string;
@@ -66,7 +67,7 @@ export default function Backups() {
       />
       {q.data && !q.data.offsite && (
         <Alert tone="warn">
-          {q.data.offsite_info?.configured ? t("ops.bk.offsiteFail", { err: q.data.offsite_info.error ?? "" }) : t("ops.bk.offsite")}
+          {q.data.offsite_info?.configured ? t("ops.bk.offsiteFail", { err: errMsg(q.data.offsite_info.error ?? "") }) : t("ops.bk.offsite")}
         </Alert>
       )}
       {note && <Alert tone={note.tone}>{note.text}</Alert>}

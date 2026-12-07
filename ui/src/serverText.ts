@@ -4,11 +4,13 @@ import { LOCALES, currentLang } from "./i18n";
 /** Teks yang dibuat server: terjemahkan lewat kunci stabil (id layanan, kode peringatan); bila belum ada terjemahannya pakai teks server apa adanya. */
 const has = (k: string) => k in (LOCALES[currentLang()]?.messages ?? {});
 
-export const svcDesc = (id: string, fallback: string) => (has(`svc.desc.${id}`) ? t(`svc.desc.${id}`) : fallback);
+/** Semua versi PHP-FPM berbagi deskripsi yang sama: versi baru tanpa kunci sendiri memakai teks php-8.5, bukan teks Indonesia dari server. */
+const SVC_SHARED = (id: string) => (id.startsWith("php-") ? "svc.desc.php-8.5" : "");
+export const svcDesc = (id: string, fallback: string) => (has(`svc.desc.${id}`) ? t(`svc.desc.${id}`) : has(SVC_SHARED(id)) ? t(SVC_SHARED(id)) : fallback);
 
 export interface AlertLike { title: string; detail: string; code?: string; args?: Record<string, string | number> }
 export const alertTitle = (a: AlertLike) => (a.code && has(`alert.${a.code}.t`) ? t(`alert.${a.code}.t`, a.args) : a.title);
-export const alertDetail = (a: AlertLike) => (a.code && has(`alert.${a.code}.d`) ? t(`alert.${a.code}.d`, a.args) : a.detail);
+export const alertDetail = (a: AlertLike) => (a.code && has(`alert.${a.code}.d`) ? t(`alert.${a.code}.d`, a.args && typeof a.args.err === "string" ? { ...a.args, err: errMsg(a.args.err) } : a.args) : a.detail);
 
 export interface CleanRow { id: string; label: string; why?: string; cost?: string }
 const ck = (id: string, s: "l" | "w" | "c") => `clean.cat.${id.replace(/:/g, "-")}.${s}`;
@@ -39,7 +41,14 @@ export const SERVER_ERRORS: Record<string, string> = {
   "gagal membaca log proyek": "err.docker.17",
   "gagal membaca Docker": "err.docker.18",
 };
-export const errMsg = (msg: string) => (SERVER_ERRORS[msg] && has(SERVER_ERRORS[msg]) ? t(SERVER_ERRORS[msg]) : msg);
+/** Pesan galat non-Docker yang dikirim server (backup offsite). Dijaga serverText.test.ts. */
+export const OTHER_ERRORS: Record<string, string> = {
+  "disk tujuan tidak terpasang atau salinan hilang": "err.backup.0",
+};
+export const errMsg = (msg: string) => {
+  const k = SERVER_ERRORS[msg] ?? OTHER_ERRORS[msg];
+  return k && has(k) ? t(k) : msg;
+};
 
 export interface AppText { id: string; desc: string; notes?: string }
 /** Aplikasi katalog bawaan: deskripsi dan catatan lewat id; aplikasi dari sumber katalog lain memakai teks aslinya. */

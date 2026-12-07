@@ -463,7 +463,7 @@ textarea.mono { width: 100%; }
 .crow { display: grid; grid-template-columns: minmax(0, 1fr) 120px; gap: var(--s3); align-items: center; padding: 10px 0; border-top: 1px solid var(--line-soft); }
 .crow:first-child { border-top: 0; }
 .crow-act { grid-template-columns: minmax(0, 1fr) minmax(96px, 140px) auto; }
-.crow-act .csize { white-space: normal; min-width: 0; overflow-wrap: anywhere; } /* teks seperti "≥ 0 B (sebagian tidak terbaca)" membungkus, bukan tertimpa tombol */
+.crow .csize { white-space: normal; min-width: 0; overflow-wrap: anywhere; } /* teks seperti "≥ 0 B (sebagian tidak terbaca)" membungkus, bukan tertimpa tombol */
 .csize { text-align: right; white-space: nowrap; }
 .sticky-bar { position: sticky; bottom: 0; display: flex; justify-content: space-between; align-items: center; gap: var(--s3); flex-wrap: wrap; margin-top: var(--s3); padding: var(--s3); background: var(--surface); border: 1px solid var(--line-soft); border-radius: 12px; }
 @media (max-width: 640px) { .crow, .crow-act { grid-template-columns: minmax(0, 1fr) fit-content(38%); } .crow-act .btn { grid-column: 1 / -1; } }
@@ -612,7 +612,7 @@ textarea.mono { width: 100%; }
 .pmenu-title { font-weight: 700; }
 .pmenu-item { display: flex; align-items: center; gap: var(--s3); min-height: 44px; padding: 0 var(--s3); border: 0; background: none; color: var(--text); font: inherit; border-radius: var(--r-ctl); cursor: pointer; text-decoration: none; text-align: left; width: 100%; }
 .pmenu-item:hover, .pmenu-item:focus-visible { background: var(--raised); }
-@media (max-width: 760px) { .pmenu-name, .pmenu-chev { display: none; } .pmenu-btn { padding: 4px; } }
+@media (max-width: 760px) { .pmenu-name, .pmenu-chev { display: none; } .pmenu-btn { padding: 4px; min-width: 44px; justify-content: center; } }
 .user-row { gap: var(--s3); } .user-row > div { flex: 1; min-width: 0; }
 
 /* Skeleton konsisten: bila tidak berada di dalam kartu/dialog, ia tampil sebagai kartu sendiri, sama seperti isi yang akan datang */
@@ -798,6 +798,8 @@ textarea.mono { width: 100%; }
 .docs-toc-m { margin-bottom: var(--s3); border: 1px solid var(--line); border-radius: var(--r-ctl, 10px); padding: 0 var(--s3); }
 .docs-toc-m summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; }
 .docs-toc-m .docs-toc-list { margin-bottom: var(--s2); }
+.docs-toc-m .docs-toc-list button { min-height: 44px; display: flex; align-items: center; } /* target sentuh 44 px di HP */
+.clean-empty summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
 .docs-pager { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); margin-top: var(--s5); padding-top: var(--s4); border-top: 1px solid var(--line); }
 .docs-pg { display: flex; align-items: center; gap: var(--s2); padding: var(--s3); border: 1px solid var(--line); border-radius: var(--r-card); color: var(--text); text-decoration: none; min-height: 64px; }
 .docs-pg:hover { background: var(--raised); }

@@ -173,7 +173,7 @@ export default function CleanSection() {
                   </ul>
                   {filled.length === 0 && <p className="muted">{t("system.cl.allEmpty")}</p>}
                   {empty.length > 0 && (
-                    <details className="small muted">
+                    <details className="small muted clean-empty">
                       <summary>{t("system.cl.emptyN", { n: empty.length })}</summary>
                       <p>{empty.map((r) => cleanLabel(r)).join(", ")}.</p>
                     </details>
