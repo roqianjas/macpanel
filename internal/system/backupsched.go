@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 )
 
 // OffsiteInfo: keadaan salinan offsite (disk eksternal). Sumber kebenaran sama dengan `lab backup dest status`:
@@ -23,6 +24,7 @@ var (
 	reEvery   = regexp.MustCompile(`(?m)^EVERY_DAYS=(\d{1,2})$`)
 	reEnabled = regexp.MustCompile(`(?m)^ENABLED=([01])$`)
 	reOffDir  = regexp.MustCompile(`(?m)^OFFSITE_DIR=(/Volumes/.+)$`)
+	reBackDir = regexp.MustCompile(`(?m)^BACKUP_DIR=(/Volumes/[A-Za-z0-9._@+ -]{1,80}(?:/[A-Za-z0-9._@+ -]{1,80}){0,3})$`)
 )
 
 // backupSchedule membaca backup.conf: jadwal otomatis aktif atau tidak, dan tiap berapa hari. Rusak/tidak ada = aktif, harian.
@@ -81,4 +83,60 @@ func offsiteInfo(home string, now int64) *OffsiteInfo {
 	}
 	o.OK = true
 	return o
+}
+
+// backupLocation: lokasi backup aktif dari backup-dest.conf ("" = disk internal). Nilai yang tidak lolos pola dianggap internal.
+func backupLocation(home string) string {
+	b, err := os.ReadFile(filepath.Join(home, ".config/macminiops/backup-dest.conf"))
+	if err != nil {
+		return ""
+	}
+	m := reBackDir.FindSubmatch(b)
+	if m == nil || strings.Contains(string(m[1]), "..") {
+		return ""
+	}
+	return string(m[1])
+}
+
+// isMountedDir: folder lokasi ada DAN volume /Volumes/<disk>-nya benar-benar terpasang (beda perangkat dari /Volumes), bukan sisa folder kosong.
+func isMountedDir(loc string) bool {
+	parts := strings.Split(loc, "/") // "", "Volumes", "<disk>", ...
+	if len(parts) < 3 {
+		return false
+	}
+	vol := "/Volumes/" + parts[2]
+	var a, b syscall.Stat_t
+	if syscall.Stat(vol, &a) != nil || syscall.Stat("/Volumes", &b) != nil || a.Dev == b.Dev {
+		return false
+	}
+	st, err := os.Stat(loc)
+	return err == nil && st.IsDir()
+}
+
+// catalogNewest: backup terbaru yang tercatat di katalog (disk internal) untuk satu lokasi; dipakai saat disk lokasinya dicabut.
+func catalogNewest(home, loc string) (at int64, name string, count int) {
+	b, err := os.ReadFile(filepath.Join(home, ".config/macminiops/backup-catalog.json"))
+	if err != nil {
+		return
+	}
+	var c struct {
+		Items []struct {
+			Loc  string `json:"loc"`
+			Name string `json:"name"`
+			At   int64  `json:"at"`
+		} `json:"items"`
+	}
+	if json.Unmarshal(b, &c) != nil {
+		return
+	}
+	for _, i := range c.Items {
+		if i.Loc != loc {
+			continue
+		}
+		count++
+		if i.Name > name {
+			name, at = i.Name, i.At
+		}
+	}
+	return
 }

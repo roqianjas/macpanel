@@ -32,6 +32,8 @@ const server: Record<string, string> = {
   "alert.ssl.soon.t": "Certificate for {host} expires soon",
   "alert.ssl.soon.d": "{n} days left",
   "alert.ssl.soon.d.one": "{n} day left",
+  "alert.backup.loc.t": "Backup location not found",
+  "alert.backup.loc.d": "Disk {disk} is not plugged in. Plug it in; a backup runs by itself when one is due.",
   "alert.backup.none.t": "No backup yet",
   "alert.backup.none.d": "Run your first backup",
   "alert.backup.offsite.t": "Offsite copy has a problem",

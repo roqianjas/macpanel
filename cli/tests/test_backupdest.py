@@ -113,7 +113,7 @@ def test_record_for_other_dir_is_ignored(env):
 def test_clear_removes_destination(env):
     bd.cmd_dest(A(dir=str(env / "mm"), age=AGE_OK))
     bd.cmd_dest(A("clear"))
-    assert bd.read_dest() == {"OFFSITE_DIR": "", "AGE_RECIPIENT": ""}
+    assert bd.read_dest() == {"OFFSITE_DIR": "", "AGE_RECIPIENT": "", "BACKUP_DIR": ""}
 
 
 def test_dotdot_inside_a_valid_looking_path_is_rejected(env):
@@ -121,3 +121,9 @@ def test_dotdot_inside_a_valid_looking_path_is_rejected(env):
     vol = env.parent
     with pytest.raises(SystemExit):
         bd.cmd_dest(A(dir=f"{vol}/disk/../disk/mm"))  # ada, bisa ditulis, dan lolos DIR_RE: hanya pemeriksaan ".." yang menolaknya
+
+
+def test_clear_keeps_the_active_backup_location(env):
+    bd.write_dest({"OFFSITE_DIR": str(env / "mm"), "BACKUP_DIR": str(env)})
+    bd.cmd_dest(A("clear"))
+    assert bd.read_dest()["BACKUP_DIR"] == str(env) and bd.read_dest()["OFFSITE_DIR"] == ""

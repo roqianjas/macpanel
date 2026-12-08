@@ -368,9 +368,45 @@
         "x-token": true
       }
     },
+    "/api/backups/location": {
+      "post": {
+        "operationId": "post_api_backups_location",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
+    "/api/backups/locations": {
+      "get": {
+        "operationId": "get_api_backups_locations",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
     "/api/backups/ls": {
       "get": {
         "operationId": "get_api_backups_ls",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
+    "/api/backups/move": {
+      "post": {
+        "operationId": "post_api_backups_move",
         "responses": {
           "200": {
             "description": "OK"

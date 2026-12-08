@@ -12,7 +12,7 @@ from labcli import backup as B
 SCRIPT = os.path.join(os.path.dirname(__file__), "..", "backup.sh")
 
 
-def run_script(tmp_path, conf, force=False, last_age_h=None):
+def run_script(tmp_path, conf, force=False, last_age_h=None, dest=None, extra_env=None, lock_pid=None):
     home = tmp_path / "h"
     (home / ".config/macminiops").mkdir(parents=True)
     mp = tmp_path / "mp"
@@ -24,7 +24,12 @@ def run_script(tmp_path, conf, force=False, last_age_h=None):
         d.mkdir()
         t = time.time() - last_age_h * 3600
         os.utime(d, (t, t))
-    env = dict(os.environ, HOME=str(home), MACPANEL_HOME=str(mp))
+    if dest is not None:
+        (home / ".config/macminiops/backup-dest.conf").write_text(dest)
+    if lock_pid is not None:
+        (mp / "backup/.lock").mkdir()
+        (mp / "backup/.lock/pid").write_text(str(lock_pid))
+    env = dict(os.environ, HOME=str(home), MACPANEL_HOME=str(mp), **(extra_env or {}))
     env.pop("BACKUP_FORCE", None)
     if force:
         env["BACKUP_FORCE"] = "1"
@@ -120,3 +125,49 @@ def test_manual_run_forces_backup(monkeypatch):
     with pytest.raises(SystemExit):
         B.backup(types.SimpleNamespace(act="run"))
     assert seen["env"]["BACKUP_FORCE"] == "1", "backup manual tidak boleh ikut dilewati oleh jadwal"
+
+
+# ----------------------------------------------------------------- lokasi backup tunggal (disk eksternal bisa dicabut)
+
+GONE = "BACKUP_DIR=/Volumes/zz-tidak-ada-disk-ini\n"
+
+
+def last_json(tmp_path):
+    import json
+
+    f = tmp_path / "h/.config/macminiops/backup-last.json"
+    return json.loads(f.read_text()) if f.exists() else None
+
+
+def test_scheduled_run_skips_with_a_warning_when_the_location_disk_is_gone(tmp_path):
+    r = run_script(tmp_path, None, dest=GONE)
+    assert r.returncode == 0 and "tidak ditemukan" in r.stdout and "saat disk dicolok" in r.stdout
+    last = last_json(tmp_path)
+    assert last["ok"] is False and last["loc"] == "/Volumes/zz-tidak-ada-disk-ini" and last["error"] == "lokasi tidak ditemukan"
+    assert not list((tmp_path / "mp/backup/staging").iterdir()), "tidak ada backup parsial saat lokasi tidak ada"
+    assert not (tmp_path / "mp/backup/.work").exists()
+
+
+def test_manual_run_fails_loudly_when_the_location_disk_is_gone(tmp_path):
+    r = run_script(tmp_path, None, force=True, dest=GONE)
+    assert r.returncode == 3 and "tidak ditemukan" in r.stdout, "manual tidak boleh tampak sukses"
+
+
+def test_mount_trigger_stays_silent_when_the_location_disk_is_not_the_one_plugged_in(tmp_path):
+    r = run_script(tmp_path, None, dest=GONE, extra_env={"BACKUP_ON_MOUNT": "1"})
+    assert r.returncode == 0 and r.stdout == "" and last_json(tmp_path) is None
+
+
+def test_mount_trigger_does_nothing_when_the_location_is_internal(tmp_path):
+    r = run_script(tmp_path, None, extra_env={"BACKUP_ON_MOUNT": "1"})
+    assert r.returncode == 0 and r.stdout == "" and not list((tmp_path / "mp/backup/staging").iterdir())
+
+
+def test_a_second_run_is_refused_while_one_is_running(tmp_path):
+    r = run_script(tmp_path, None, lock_pid=os.getpid())
+    assert r.returncode == 0 and "sedang berjalan" in r.stdout
+
+
+def test_a_stale_lock_from_a_dead_run_is_cleared(tmp_path):
+    r = run_script(tmp_path, None, lock_pid=2**22 - 3)
+    assert "sedang berjalan" not in r.stdout and "dilewati" not in r.stdout

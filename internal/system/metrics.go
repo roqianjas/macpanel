@@ -364,13 +364,30 @@ type BackupInfo struct {
 	Auto      bool         `json:"auto"`
 	EveryDays int          `json:"every_days"`
 	Offsite   *OffsiteInfo `json:"offsite,omitempty"`
+	// Loc: nama disk lokasi backup aktif ("" = disk internal). LocMissing: disk lokasinya sedang tidak terpasang; At/Name/Count berasal dari katalog.
+	Loc        string `json:"loc,omitempty"`
+	LocMissing bool   `json:"loc_missing,omitempty"`
 }
 
 func backupInfo(a *core.App) *BackupInfo {
-	dirs, _ := os.ReadDir(a.Root + "/backup/staging")
+	auto, every := backupSchedule(a.Home)
+	loc := backupLocation(a.Home)
+	root := a.Root + "/backup/staging"
+	if loc != "" {
+		root = loc + "/macmini-backup"
+		if !isMountedDir(loc) {
+			// Disk lokasi dicabut: ingatan dari katalog (disk internal), bukan "belum ada backup".
+			at, name, count := catalogNewest(a.Home, loc)
+			if count == 0 {
+				return nil
+			}
+			return &BackupInfo{At: at, Count: count, Local: false, Name: name, Auto: auto, EveryDays: every, Loc: strings.TrimPrefix(loc, "/Volumes/"), LocMissing: true}
+		}
+	}
+	dirs, _ := os.ReadDir(root)
 	names := []string{}
 	for _, d := range dirs {
-		if d.IsDir() {
+		if d.IsDir() && len(d.Name()) == 15 && d.Name()[0] == '2' {
 			names = append(names, d.Name())
 		}
 	}
@@ -379,12 +396,11 @@ func backupInfo(a *core.App) *BackupInfo {
 	}
 	sort.Strings(names)
 	last := names[len(names)-1]
-	st, err := os.Stat(a.Root + "/backup/staging/" + last)
+	st, err := os.Stat(root + "/" + last)
 	if err != nil {
 		return nil
 	}
-	auto, every := backupSchedule(a.Home)
-	return &BackupInfo{At: st.ModTime().Unix(), Count: len(names), Local: true, Name: last, Auto: auto, EveryDays: every, Offsite: offsiteInfo(a.Home, a.Now().Unix())}
+	return &BackupInfo{At: st.ModTime().Unix(), Count: len(names), Local: loc == "", Name: last, Auto: auto, EveryDays: every, Offsite: offsiteInfo(a.Home, a.Now().Unix()), Loc: strings.TrimPrefix(loc, "/Volumes/")}
 }
 
 func systemInfo(a *core.App) SystemInfo {

@@ -12,8 +12,20 @@ Site `.env` files, 9Router data, and `db.env` are **not** included in plain text
 
 Without a public key, this step is skipped with a clear message in the log; no secrets are stored in plain text.
 
-## Offsite copy (external disk)
-A copy on the same disk is not a real backup. Set a destination on an external disk:
+## Backup location (one location, selectable)
+Backups are written to **one location** at a time. In the **Backup location** card (Backup page) you choose between the internal disk and any external disk that is plugged in. The list is read from the system (not a fixed list) with each disk's format and free space, so a new disk shows up by itself.
+
+- **The internal disk is not a real backup**: if the Mac mini fails or is lost, the backups go with it. The panel warns you when you pick it. Choose an external disk when you have one.
+- **exFAT, FAT, and NTFS have no file permissions.** Backups contain database dumps, so anyone who plugs that disk into another computer can read them. The panel warns about these formats. APFS (preferably encrypted) is safer.
+- An external disk keeps backups in `macmini-backup/<date-time>/`. The panel assembles a backup on the internal disk, copies it to the disk, **verifies the checksum**, and only then counts it as done.
+- **Disk unplugged**: its rows stay in the list labelled *Not found*, with Browse and select disabled. The overview shows a backup-location-not-found warning. If a scheduled backup is due while the disk is missing, it is **skipped with a warning** (not a silent failure) and runs by itself once the disk is plugged in, only if one is actually due. A manual `lab backup run` fails with a clear message.
+- **Changing the location** does not move old backups: they stay where they are and stay in the list with their location. Select backups and use **Move to the location in use** to bring them over: each backup is copied, its checksum is verified, and only then the original is deleted (failed verification = the original stays).
+- Retention (count and age) only applies to the location in use. Backups at an old location are not pruned automatically; delete them by hand if needed.
+- Choosing a location **turns off the old offsite copy** (below): there is now one location.
+- From the terminal: `lab backup loc list` (JSON), `lab backup loc set --loc internal` or `--loc "/Volumes/<disk>"`, `lab backup loc move --names <date-time> ...`.
+
+## Old offsite copy (external disk)
+This section applies if you have not chosen a location in the **Backup location** card. Choosing a location turns this offsite copy off. A copy on the same disk is not a real backup. Set a destination on an external disk:
 
 - `lab backup dest set --dir "/Volumes/<nama disk>/<folder>"` (the folder must already exist and be writable).
 - Each backup is then copied to `macmini-backup/<tanggal-jam>/` on that disk, **verified with a checksum**, and the number of copies follows the local retention. `lab backup dest status` shows the latest result.
@@ -31,4 +43,4 @@ A copy on the same disk is not a real backup. Set a destination on an external d
 - **Clean up**: delete by selection or automatically according to retention, with a preview before it runs. Only files matching the dump or extraction pattern are deleted.
 
 ## Important
-Without an offsite destination, backups are stored on the same disk as the data. That protects against accidental deletion, but **not** against disk failure or loss of the device. Set up the offsite destination above, and test restoring regularly (extract a file from an archive and load a dump into a temporary database).
+When the backup location is the internal disk, backups are stored on the same disk as the data. That protects against accidental deletion, but **not** against disk failure or loss of the device. Choose an external disk in the **Backup location** card, and test restoring regularly (extract a file from an archive and load a dump into a temporary database).

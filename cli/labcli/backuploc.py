@@ -1,0 +1,330 @@
+"""lab backup loc: SATU lokasi backup yang bisa dipilih (disk internal atau disk eksternal yang terbaca), katalog backup, dan pemindahan.
+
+Model:
+  - Lokasi aktif disimpan sebagai BACKUP_DIR di backup-dest.conf (kosong = disk internal, ~/MacPanel/backup/staging).
+    Disk eksternal: backup ditulis ke <BACKUP_DIR>/macmini-backup/<cap waktu>.
+  - Daftar disk TIDAK ditulis tetap: dibaca dari `mount` (/Volumes/<nama>) + `diskutil info`, jadi disk apa pun yang sedang terpasang muncul.
+  - Katalog (backup-catalog.json, di disk internal) mengingat backup di tiap lokasi. Disk dicabut: barisnya tetap ada dan ditandai tidak ditemukan.
+  - Backup lama tetap di lokasi lamanya; `move` menyalinnya ke lokasi aktif, memverifikasi checksum, baru menghapus sumber.
+Memilih lokasi mematikan salinan offsite lama (OFFSITE_DIR): modelnya kini satu lokasi.
+"""
+
+import json
+import os
+import plistlib
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+from labcli import backupdest as bd
+from labcli.core import ENV, HOME, OPS, ROOT, die, sh
+
+INTERNAL = "internal"
+SUBDIR = "macmini-backup"
+INTERNAL_ROOT = ROOT / "backup/staging"
+CATALOG = HOME / ".config/macminiops/backup-catalog.json"
+NAME_RE = re.compile(r"^\d{8}-\d{6}$")
+MOUNT_LABEL = "com.macminiops.backup-mount"
+MOUNT_PLIST = HOME / "Library/LaunchAgents" / f"{MOUNT_LABEL}.plist"
+MOUNT_LOG = HOME / "Library/Logs/macminiops-backup.log"
+MOUNT_RE = re.compile(r"^\S+ on (/Volumes/[^/]+) \(([^)]*)\)$")
+WEAK_FS = {"exfat", "msdos", "ntfs", "fat32", "fat16", "fat"}  # tanpa izin berkas: siapa pun yang mencolok disk bisa membaca isinya
+MAX_PER_LOC = 60
+MAX_MOVE = 10
+
+
+def _run(argv, timeout=15):
+    try:
+        return subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.SubprocessError):
+        return subprocess.CompletedProcess(argv, 1, "", "")
+
+
+def valid_loc(loc):
+    if loc == INTERNAL:
+        return True
+    d = (loc or "").rstrip("/")
+    return bool(bd.DIR_RE.match(d)) and ".." not in d.split("/")
+
+
+def active():
+    d = bd.read_dest().get("BACKUP_DIR", "")
+    return d if d and valid_loc(d) else INTERNAL
+
+
+def root_of(loc):
+    return INTERNAL_ROOT if loc == INTERNAL else Path(loc) / SUBDIR
+
+
+def is_mounted(loc):
+    return True if loc == INTERNAL else bd.mounted(loc)
+
+
+def display_name(loc):
+    return "" if loc == INTERNAL else loc[len("/Volumes/") :]
+
+
+# ---------------------------------------------------------------- disk yang terbaca
+
+
+def volumes(run=None):
+    """Volume yang sedang terpasang di /Volumes (bukan volume sistem tersembunyi). Dibaca dari sistem, tidak ditulis tetap."""
+    run = run or _run
+    out = []
+    for ln in run(["/sbin/mount"]).stdout.splitlines():
+        m = MOUNT_RE.match(ln.strip())
+        if not m:
+            continue
+        mp, flags = m.group(1), [f.strip() for f in m.group(2).split(",")]
+        if "nobrowse" in flags or "local" not in flags or os.path.islink(mp):
+            continue
+        fs = flags[0].lower() if flags else ""
+        internal = None
+        try:
+            info = plistlib.loads(run(["/usr/sbin/diskutil", "info", "-plist", mp]).stdout.encode() or b"")
+            internal = bool(info["Internal"]) if "Internal" in info else None
+        except (plistlib.InvalidFileException, ValueError, KeyError, TypeError, AttributeError):
+            internal = None
+        try:
+            du = shutil.disk_usage(mp)
+            total, free = du.total, du.free
+        except OSError:
+            total = free = 0
+        root = Path(mp) / SUBDIR
+        found = sum(1 for p in root.glob("20*") if NAME_RE.match(p.name) and p.is_dir() and not p.is_symlink()) if root.is_dir() and not root.is_symlink() else 0
+        out.append(
+            {
+                "id": mp,
+                "name": display_name(mp),
+                "fs": fs,
+                "kind": "internal_disk" if internal else "external",
+                "total": total,
+                "free": free,
+                "writable": os.access(mp, os.W_OK),
+                "weak_perms": fs in WEAK_FS,
+                "found": found,
+            }
+        )
+    return sorted(out, key=lambda v: v["name"].lower())
+
+
+# ---------------------------------------------------------------- katalog
+
+
+def _clean_item(i):
+    try:
+        loc, name = i["loc"], i["name"]
+        if not valid_loc(loc) or not NAME_RE.match(name):
+            return None
+        files = [f for f in i.get("files", []) if isinstance(f, str)][:40]
+        return {"loc": loc, "name": name, "at": int(i["at"]), "size": int(i["size"]), "files": files}
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def load_catalog():
+    try:
+        raw = json.loads(CATALOG.read_text())
+        items = [c for c in (_clean_item(i) for i in raw.get("items", [])) if c]
+    except (OSError, ValueError, AttributeError):
+        items = []
+    return {"items": items}
+
+
+def save_catalog(cat):
+    CATALOG.parent.mkdir(parents=True, exist_ok=True)
+    tmp = CATALOG.with_suffix(".tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        json.dump(cat, f)
+    os.replace(tmp, CATALOG)
+
+
+def scan_root(loc):
+    root = root_of(loc)
+    if not root.is_dir() or root.is_symlink():
+        return []
+    rows = []
+    for d in sorted(root.glob("20*"), reverse=True)[:MAX_PER_LOC]:
+        if not NAME_RE.match(d.name) or d.is_symlink() or not d.is_dir():
+            continue
+        fs = [f for f in d.iterdir() if f.is_file()]
+        rows.append({"loc": loc, "name": d.name, "at": int(d.stat().st_mtime), "size": sum(f.stat().st_size for f in fs), "files": sorted(f.name for f in fs)})
+    return rows
+
+
+def refresh():
+    """Pindai lokasi yang terpasang dan perbarui katalog; lokasi yang tidak terpasang dibiarkan apa adanya (tidak ditemukan, bukan hilang)."""
+    cat = load_catalog()
+    items = cat["items"]
+    for loc in {INTERNAL, active()} | {i["loc"] for i in items}:
+        if is_mounted(loc):
+            items = [i for i in items if i["loc"] != loc] + scan_root(loc)
+    cat["items"] = sorted(items, key=lambda i: (i["name"], i["loc"]), reverse=True)
+    save_catalog(cat)
+    return cat
+
+
+def listing():
+    return [dict(i, available=is_mounted(i["loc"])) for i in refresh()["items"]]
+
+
+def find(name):
+    """(lokasi, folder) backup `name` di lokasi yang sedang terpasang; lokasi aktif lebih dulu."""
+    if not NAME_RE.match(name or ""):
+        die("nama backup tidak valid")
+    act = active()
+    # internal selalu dicari (jangan bergantung pada katalog yang mungkin belum diperbarui), lalu lokasi lain yang pernah dikenal
+    for loc in dict.fromkeys([act, INTERNAL, *(i["loc"] for i in load_catalog()["items"])]):
+        if is_mounted(loc):
+            p = root_of(loc) / name
+            if p.is_dir() and not p.is_symlink():
+                return loc, p
+    return None
+
+
+def available_names():
+    """Semua nama backup yang sedang bisa dibaca (union semua lokasi terpasang), terbaru dulu."""
+    return sorted({i["name"] for i in listing() if i["available"]}, reverse=True)
+
+
+# ---------------------------------------------------------------- lokasi
+
+
+def locations(run=None):
+    act, vols, cat = active(), {v["id"]: v for v in volumes(run)}, load_catalog()
+    ids = [INTERNAL, *vols]
+    for loc in [i["loc"] for i in cat["items"]] + [act]:
+        if loc not in ids:
+            ids.append(loc)
+    rows = []
+    for loc in ids:
+        v = vols.get(bd.volume_of(loc)) if loc != INTERNAL else None
+        count = sum(1 for i in cat["items"] if i["loc"] == loc)
+        if loc == INTERNAL:
+            du = shutil.disk_usage(HOME)
+            row = {"fs": "apfs", "total": du.total, "free": du.free, "writable": True, "weak_perms": False, "found": count}
+        elif v:
+            row = {k: v[k] for k in ("fs", "total", "free", "writable", "weak_perms", "found")}
+        else:
+            row = {"fs": "", "total": 0, "free": 0, "writable": False, "weak_perms": False, "found": 0}
+        rows.append(
+            {
+                "id": loc,
+                "name": display_name(loc),
+                "kind": "internal" if loc == INTERNAL else "external",
+                "mounted": is_mounted(loc),
+                "active": loc == act,
+                "count": count,
+                **row,
+            }
+        )
+    return rows
+
+
+def sync_mount_agent(on):
+    """LaunchAgent StartOnMount: saat disk lokasi dicolok dan backup sudah waktunya, jalankan (backup.sh mode BACKUP_ON_MOUNT)."""
+    uid = os.getuid()
+    sh(["/bin/launchctl", "bootout", f"gui/{uid}/{MOUNT_LABEL}"])
+    if not on:
+        MOUNT_PLIST.unlink(missing_ok=True)
+        return
+    MOUNT_PLIST.parent.mkdir(parents=True, exist_ok=True)
+    pl = {
+        "Label": MOUNT_LABEL,
+        "ProgramArguments": ["/bin/bash", str(OPS / "scripts/backup.sh")],
+        "EnvironmentVariables": {"HOME": str(HOME), "PATH": ENV["PATH"], "BACKUP_ON_MOUNT": "1"},
+        "StartOnMount": True,
+        "Nice": 10,
+        "StandardOutPath": str(MOUNT_LOG),
+        "StandardErrorPath": str(MOUNT_LOG),
+    }
+    MOUNT_PLIST.write_bytes(plistlib.dumps(pl))
+    r = sh(["/bin/launchctl", "bootstrap", f"gui/{uid}", str(MOUNT_PLIST)])
+    if r.returncode:
+        die("agen pemicu saat disk dicolok gagal dipasang: " + (r.stderr or r.stdout).strip()[-160:])
+
+
+def set_location(loc):
+    if not valid_loc(loc):
+        die("lokasi harus 'internal' atau folder di bawah /Volumes/<nama disk> (maks 4 tingkat, tanpa '..')")
+    d = loc.rstrip("/") if loc != INTERNAL else INTERNAL
+    if d != INTERNAL:
+        if not os.path.isdir(d) or os.path.islink(d):
+            die(f"{d} tidak ditemukan atau berupa symlink; colok disk dan buat folder dulu")
+        if not os.path.ismount(bd.volume_of(d)):
+            die(f"{bd.volume_of(d)} bukan volume yang sedang terpasang")
+        root = root_of(d)
+        if root.is_symlink():
+            die(f"{root} berupa symlink")
+        try:
+            root.mkdir(mode=0o700, exist_ok=True)
+            probe = root / f".macpanel-write-test-{os.getpid()}"
+            probe.write_text("x")
+            probe.unlink()
+        except OSError:
+            die(f"{d} tidak bisa ditulis oleh user ini")
+    cfg = bd.read_dest()
+    had_offsite = bool(cfg["OFFSITE_DIR"])
+    cfg["BACKUP_DIR"] = "" if d == INTERNAL else d
+    cfg["OFFSITE_DIR"] = ""  # satu lokasi: salinan offsite lama tidak dijalankan lagi
+    bd.write_dest(cfg)
+    sync_mount_agent(d != INTERNAL)
+    refresh()
+    return {"active": d, "cleared_offsite": had_offsite}
+
+
+# ---------------------------------------------------------------- pindahkan
+
+
+def _verify(folder):
+    r = subprocess.run(["/usr/bin/shasum", "-a", "256", "-c", "SHA256SUMS"], cwd=folder, capture_output=True, text=True)
+    return r.returncode == 0
+
+
+def move(names):
+    """Salin backup dari lokasi lama ke lokasi aktif, verifikasi checksum, baru hapus sumbernya."""
+    if not names or len(names) > MAX_MOVE:
+        die(f"pilih 1-{MAX_MOVE} backup")
+    act = active()
+    if not is_mounted(act):
+        die("lokasi aktif sedang tidak terpasang")
+    dst_root = root_of(act)
+    dst_root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    plan = []
+    for n in names:
+        hit = find(n)
+        if not hit:
+            die(f"backup {n} tidak ditemukan di lokasi yang terpasang")
+        loc, src = hit
+        if loc == act:
+            die(f"backup {n} sudah ada di lokasi aktif")
+        if (dst_root / n).exists():
+            die(f"backup {n} sudah ada di lokasi aktif")
+        plan.append((n, src, sum(f.stat().st_size for f in src.iterdir() if f.is_file())))
+    need = sum(s for _, _, s in plan)
+    if shutil.disk_usage(dst_root).free < need * 1.1 + 64 * 1024 * 1024:
+        die("ruang kosong di lokasi aktif tidak cukup")
+    for n, src, _ in plan:
+        tmp = dst_root / f".moving-{n}"
+        shutil.rmtree(tmp, ignore_errors=True)
+        shutil.copytree(src, tmp, symlinks=False)
+        if not _verify(tmp):
+            shutil.rmtree(tmp, ignore_errors=True)
+            die(f"verifikasi checksum {n} gagal; sumber tidak dihapus")
+        os.replace(tmp, dst_root / n)
+        shutil.rmtree(src)
+        print(f"dipindahkan: {n} -> {display_name(act) or 'internal'}")
+    refresh()
+    print(f"OK: {len(plan)} backup dipindahkan ({need // (1024 * 1024)} MB), checksum terverifikasi sebelum sumber dihapus")
+
+
+def cmd(a):
+    if a.lact == "list":
+        print(json.dumps({"active": active(), "locations": locations(), "backups": len(listing())}))
+    elif a.lact == "set":
+        r = set_location(a.loc)
+        print(f"OK: lokasi backup = {r['active']}." + (" Salinan offsite lama dimatikan (satu lokasi)." if r["cleared_offsite"] else ""))
+    elif a.lact == "move":
+        move(a.names)

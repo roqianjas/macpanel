@@ -12,8 +12,20 @@ Berkas `.env` situs, data 9Router, dan `db.env` **tidak** ikut dalam teks biasa.
 
 Tanpa kunci publik, langkah ini dilewati dengan pesan jelas di log; tidak ada rahasia yang disimpan dalam teks biasa.
 
-## Salinan offsite (disk eksternal)
-Salinan di disk yang sama bukan backup sungguhan. Atur tujuan di disk eksternal:
+## Lokasi backup (satu lokasi, bisa dipilih)
+Backup ditulis ke **satu lokasi** dalam satu waktu. Di kartu **Lokasi backup** (halaman Backup) Anda memilih antara disk internal dan disk eksternal apa pun yang sedang terpasang. Daftar diambil dari sistem (bukan daftar tetap), lengkap dengan format dan sisa ruangnya, jadi disk baru muncul sendiri.
+
+- **Disk internal bukan backup sungguhan**: bila Mac mini rusak atau hilang, backup ikut hilang. Panel memberi peringatan saat Anda memilihnya. Pilih disk eksternal bila ada.
+- **Format exFAT, FAT, dan NTFS tidak punya izin berkas.** Backup berisi dump database, jadi siapa pun yang mencolok disk itu ke komputer lain bisa membacanya. Panel memperingatkan format ini. APFS (sebaiknya terenkripsi) lebih aman.
+- Disk eksternal menyimpan backup di folder `macmini-backup/<tanggal-jam>/`. Panel menyusun backup di disk internal, menyalinnya ke disk, **memverifikasi checksum**, baru menganggapnya selesai.
+- **Disk dicabut**: barisnya tetap ada di daftar dengan label *Tidak ditemukan*, dan tombol Jelajahi/pilih dinonaktifkan. Ringkasan menampilkan peringatan lokasi tidak ditemukan. Saat jadwal tiba dan disk tidak ada, backup **dilewati dengan peringatan** (bukan gagal diam-diam) dan berjalan sendiri begitu disk dicolok, hanya bila memang sudah waktunya. `lab backup run` manual gagal dengan pesan jelas.
+- **Mengganti lokasi** tidak memindahkan backup lama: backup lama tetap di tempatnya dan tetap tampil di daftar dengan lokasinya. Pilih backup lalu **Pindahkan ke lokasi yang dipakai** untuk membawanya: tiap backup disalin, checksum diverifikasi, baru aslinya dihapus (gagal verifikasi = aslinya tetap).
+- Retensi (jumlah dan umur) hanya berlaku di lokasi yang dipakai. Backup di lokasi lama tidak dipangkas otomatis; hapus manual bila perlu.
+- Memilih lokasi **mematikan salinan offsite lama** (di bawah): modelnya kini satu lokasi.
+- Dari terminal: `lab backup loc list` (JSON), `lab backup loc set --loc internal` atau `--loc "/Volumes/<disk>"`, `lab backup loc move --names <tanggal-jam> ...`.
+
+## Salinan offsite lama (disk eksternal)
+Bagian ini berlaku bila Anda belum memilih lokasi di kartu **Lokasi backup**. Memilih lokasi mematikan salinan offsite ini. Salinan di disk yang sama bukan backup sungguhan. Atur tujuan di disk eksternal:
 
 - `lab backup dest set --dir "/Volumes/<nama disk>/<folder>"` (folder harus sudah ada dan bisa ditulis).
 - Setiap backup lalu disalin ke `macmini-backup/<tanggal-jam>/` di disk itu, **diverifikasi dengan checksum**, dan jumlahnya mengikuti retensi lokal. `lab backup dest status` menampilkan hasil terakhir.
@@ -31,4 +43,4 @@ Salinan di disk yang sama bukan backup sungguhan. Atur tujuan di disk eksternal:
 - **Bersihkan**: hapus per pilihan atau otomatis menurut retensi, dengan pratinjau sebelum dijalankan. Hanya berkas berpola dump atau ekstrak yang dihapus.
 
 ## Penting
-Tanpa tujuan offsite, backup disimpan di disk yang sama dengan data. Itu melindungi dari salah hapus, tetapi **bukan** dari kerusakan disk atau kehilangan perangkat. Atur tujuan offsite di atas, dan uji pemulihan secara berkala (mengekstrak berkas dari arsip dan memuat dump ke database sementara).
+Bila lokasi backup adalah disk internal, backup disimpan di disk yang sama dengan data. Itu melindungi dari salah hapus, tetapi **bukan** dari kerusakan disk atau kehilangan perangkat. Pilih disk eksternal di kartu **Lokasi backup**, dan uji pemulihan secara berkala (mengekstrak berkas dari arsip dan memuat dump ke database sementara).

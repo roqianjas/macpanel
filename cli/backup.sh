@@ -6,23 +6,62 @@ MP="${MACPANEL_HOME:-$HOME/MacPanel}"
 set -euo pipefail
 export PATH=/opt/homebrew/bin:$PATH
 TS=$(date +%Y%m%d-%H%M%S)
-OUT="$MP/backup/staging/$TS"
 KEEP=7
 CONF="$HOME/.config/macminiops/backup.conf"
+# Lokasi backup AKTIF (satu lokasi): BACKUP_DIR di backup-dest.conf; kosong = disk internal. Disk eksternal: <BACKUP_DIR>/macmini-backup/<TS>.
+DEST_CONF="$HOME/.config/macminiops/backup-dest.conf"
+BACKUP_DIR=""
+if [ -f "$DEST_CONF" ]; then BACKUP_DIR=$(sed -n 's/^BACKUP_DIR=\(\/Volumes\/.*\)$/\1/p' "$DEST_CONF" | head -1); fi
+LASTJSON="$HOME/.config/macminiops/backup-last.json"
+if [ -n "$BACKUP_DIR" ]; then
+  ROOTDIR="$BACKUP_DIR/macmini-backup"
+  VOLX="/Volumes/$(echo "${BACKUP_DIR#/Volumes/}" | cut -d/ -f1)"
+  if ! mount | grep -q " on $VOLX " || [ ! -d "$BACKUP_DIR" ]; then
+    # dipicu saat ada disk lain dicolok: diam saja. Jadwal/manual: catat dan beri tahu.
+    [ -n "${BACKUP_ON_MOUNT:-}" ] && exit 0
+    printf '{"ok":false,"loc":"%s","at":%s,"error":"lokasi tidak ditemukan"}\n' "$BACKUP_DIR" "$(date +%s)" > "$LASTJSON"; chmod 600 "$LASTJSON"
+    echo "PERINGATAN: lokasi backup $BACKUP_DIR tidak ditemukan (disk dicabut?). Backup dilewati; berjalan otomatis saat disk dicolok."
+    [ -n "${BACKUP_FORCE:-}" ] && exit 3
+    exit 0
+  fi
+else
+  ROOTDIR="$MP/backup/staging"
+  [ -n "${BACKUP_ON_MOUNT:-}" ] && exit 0   # pemicu saat disk dicolok hanya untuk lokasi eksternal
+fi
 if [ -f "$CONF" ]; then K=$(sed -n 's/^KEEP=\([0-9]\{1,3\}\)$/\1/p' "$CONF" | head -1); [ -n "$K" ] && [ "$K" -ge 1 ] && KEEP=$K; fi
 # Jadwal otomatis (bukan manual `lab backup run`, yang mengirim BACKUP_FORCE=1): hormati ENABLED dan EVERY_DAYS
-if [ -z "${BACKUP_FORCE:-}" ] && [ -f "$CONF" ]; then
-  EN=$(sed -n 's/^ENABLED=\([01]\)$/\1/p' "$CONF" | head -1); EV=$(sed -n 's/^EVERY_DAYS=\([0-9]\{1,2\}\)$/\1/p' "$CONF" | head -1)
+if [ -z "${BACKUP_FORCE:-}" ]; then
+  EN=""; EV=""
+  if [ -f "$CONF" ]; then
+    EN=$(sed -n 's/^ENABLED=\([01]\)$/\1/p' "$CONF" | head -1); EV=$(sed -n 's/^EVERY_DAYS=\([0-9]\{1,2\}\)$/\1/p' "$CONF" | head -1)
+  fi
   [ "${EN:-1}" = 0 ] && { echo "backup otomatis dimatikan; dilewati"; exit 0; }
-  if [ "${EV:-1}" -gt 1 ] 2>/dev/null; then
-    LAST=$(ls -1d "$MP"/backup/staging/20* 2>/dev/null | tail -1)
+  # mode "disk dicolok" (BACKUP_ON_MOUNT): hanya bila backup memang sudah waktunya, jadi mencolok disk tidak memicu backup tiap kali
+  if [ "${EV:-1}" -gt 1 ] 2>/dev/null || [ -n "${BACKUP_ON_MOUNT:-}" ]; then
+    EV=${EV:-1}
+    LAST=$(ls -1d "$ROOTDIR"/20* 2>/dev/null | tail -1)
     if [ -n "$LAST" ] && [ $(( $(date +%s) - $(stat -f %m "$LAST") )) -lt $(( EV * 86400 - 7200 )) ]; then echo "backup terakhir kurang dari $EV hari; dilewati"; exit 0; fi
   fi
 fi
-mkdir -p "$OUT"; chmod 700 "$MP/backup" "$MP/backup/staging" "$OUT"
+
+# Kunci: jadwal 02:30 dan pemicu disk-dicolok tidak boleh berjalan bersamaan
+LOCK="$MP/backup/.lock"
+mkdir -p "$MP/backup"
+if ! mkdir "$LOCK" 2>/dev/null; then
+  OLDPID=$(cat "$LOCK/pid" 2>/dev/null || echo 0)
+  if kill -0 "$OLDPID" 2>/dev/null; then echo "backup lain sedang berjalan; dilewati"; exit 0; fi
+  rm -rf "$LOCK"; mkdir "$LOCK"
+fi
+echo $$ > "$LOCK/pid"
+# Tanpa `trap EXIT`: bash mengembalikan status 0 dari trap bila skrip mati karena `.` db.env gagal (kegagalan tampak sukses). Kunci yang tertinggal
+# karena kegagalan dibersihkan oleh jalan berikutnya (PID-nya sudah mati).
+
+# Disk internal: tulis langsung ke staging. Disk eksternal: susun di folder kerja internal, salin ke disk, verifikasi, baru hapus kerja.
+if [ -n "$BACKUP_DIR" ]; then OUT="$MP/backup/.work/$TS"; else OUT="$ROOTDIR/$TS"; fi
+find "$MP/backup/.work" -maxdepth 1 -mindepth 1 -type d -mtime +3 -exec rm -rf {} + 2>/dev/null || true
+mkdir -p "$OUT"; chmod 700 "$MP/backup" "$OUT"; [ -d "$MP/backup/staging" ] && chmod 700 "$MP/backup/staging"; [ -d "$MP/backup/.work" ] && chmod 700 "$MP/backup/.work"
 
 # Tujuan offsite + kunci publik age (lab backup dest set ...). Berkas terpisah dari backup.conf.
-DEST_CONF="$HOME/.config/macminiops/backup-dest.conf"
 OFFSITE_DIR=""; AGE_RECIPIENT=""
 if [ -f "$DEST_CONF" ]; then
   OFFSITE_DIR=$(sed -n 's/^OFFSITE_DIR=\(\/Volumes\/.*\)$/\1/p' "$DEST_CONF" | head -1)
@@ -98,12 +137,24 @@ fi
 ( cd "$OUT" && shasum -a 256 * > SHA256SUMS && for f in *.gz; do gzip -t "$f"; done )
 echo "OK: $OUT"; du -sh "$OUT"
 
-# Retensi lokal
+# Lokasi eksternal: salin ke disk, verifikasi checksum. Gagal = peringatan keras (folder kerja dipertahankan 3 hari untuk dicoba lagi).
+if [ -n "$BACKUP_DIR" ]; then
+  failloc() { printf '{"ok":false,"loc":"%s","at":%s,"error":"%s"}\n' "$BACKUP_DIR" "$(date +%s)" "$1" > "$LASTJSON"; chmod 600 "$LASTJSON"; echo "PERINGATAN LOKASI BACKUP: $1 (salinan kerja: $OUT)"; rm -rf "$ROOTDIR/$TS" "$LOCK"; exit 4; }
+  mkdir -p "$ROOTDIR/$TS" 2>/dev/null || failloc "tidak bisa menulis ke $BACKUP_DIR"
+  rsync -rt "$OUT/" "$ROOTDIR/$TS/" 2>/dev/null || failloc "rsync gagal"
+  ( cd "$ROOTDIR/$TS" && shasum -a 256 -c SHA256SUMS >/dev/null 2>&1 ) || failloc "verifikasi checksum di lokasi gagal"
+  rm -rf "$OUT"
+  echo "OK lokasi: $ROOTDIR/$TS (checksum terverifikasi)"
+fi
+printf '{"ok":true,"loc":"%s","name":"%s","at":%s}\n' "${BACKUP_DIR:-internal}" "$TS" "$(date +%s)" > "$LASTJSON"; chmod 600 "$LASTJSON"
+
+# Retensi di lokasi aktif
 "$MP/server/scripts/lab" backup prune --auto || echo "peringatan: pembersihan otomatis gagal"
+"$MP/server/scripts/lab" backup list >/dev/null 2>&1 || true   # segarkan katalog
 
 # Offsite: salin ke disk eksternal lalu verifikasi checksum. Gagal = peringatan keras, bukan diam-diam.
 LAST="$HOME/.config/macminiops/offsite-last.json"
-if [ -n "$OFFSITE_DIR" ]; then
+if [ -n "$OFFSITE_DIR" ] && [ -z "$BACKUP_DIR" ]; then   # salinan offsite lama hanya bila lokasi aktif = internal (satu lokasi: dimatikan saat lokasi dipilih)
   VOL="/Volumes/$(echo "${OFFSITE_DIR#/Volumes/}" | cut -d/ -f1)"
   fail_off() { printf '{"ok":false,"dir":"%s","at":%s,"error":"%s"}\n' "$OFFSITE_DIR" "$(date +%s)" "$1" > "$LAST"; echo "PERINGATAN OFFSITE: $1"; }
   if ! mount | grep -q " on $VOL "; then fail_off "disk $VOL tidak terpasang"
@@ -116,10 +167,12 @@ if [ -n "$OFFSITE_DIR" ]; then
     # retensi offsite: sama dengan KEEP lokal
     ls -1d "$OFFSITE_DIR"/macmini-backup/20??????-?????? 2>/dev/null | sort -r | awk -v k="$KEEP" 'NR>k' | while read -r old; do rm -rf -- "$old"; done
   fi
-else
-  echo "offsite belum diatur (lab backup dest set --dir /Volumes/<disk>/...); salinan hanya di disk ini."
+elif [ -z "$BACKUP_DIR" ]; then
+  echo "lokasi backup = disk internal; salinan hanya di disk ini (pilih disk eksternal di Backup > Lokasi backup)."
 fi
 
 # DEST (isi nanti, jangan simpan kredensial di skrip):
 #   disk eksternal : rsync -a "$OUT/" /Volumes/<NAMA>/macmini-backup/$TS/
 #   cloud (restic) : restic -r <repo> backup "$OUT"
+
+rm -rf "$LOCK"

@@ -2,6 +2,7 @@
 
 Disimpan di berkas terpisah dari backup.conf (yang ditulis ulang utuh oleh `backup config`):
   OFFSITE_DIR=/Volumes/<disk>[/sub]   salinan tiap backup disinkronkan ke sini lalu diverifikasi checksum
+  BACKUP_DIR=/Volumes/<disk>[/sub]    lokasi backup AKTIF (kosong = disk internal); lihat backuploc.py
   AGE_RECIPIENT=age1...               KUNCI PUBLIK age; arsip rahasia (.env, data 9Router) dienkripsi untuk kunci ini.
                                       Kunci privatnya dipegang pemilik di luar Mac ini; tidak pernah disimpan di sini.
 Hasil sinkron terakhir dicatat backup.sh di offsite-last.json.
@@ -22,7 +23,7 @@ MAX_STALE_DAYS = 14
 
 
 def read_dest():
-    d = {"OFFSITE_DIR": "", "AGE_RECIPIENT": ""}
+    d = {"OFFSITE_DIR": "", "AGE_RECIPIENT": "", "BACKUP_DIR": ""}
     if DEST_CONF.exists():
         for ln in DEST_CONF.read_text().splitlines():
             k, _, v = ln.partition("=")
@@ -91,7 +92,7 @@ def cmd_dest(a):
         print(json.dumps(offsite_state()))
         return
     if a.dact == "clear":
-        write_dest({})
+        write_dest({"BACKUP_DIR": read_dest()["BACKUP_DIR"]})  # lokasi backup aktif TIDAK ikut terhapus
         print("OK: tujuan offsite dan kunci enkripsi dihapus dari konfigurasi (salinan yang sudah ada tidak disentuh).")
         return
     cfg = read_dest()

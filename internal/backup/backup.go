@@ -119,13 +119,19 @@ type BackupRow struct {
 	At    int64    `json:"at"`
 	Size  int64    `json:"size"`
 	Files []string `json:"files"`
+	// Loc: lokasi backup ("internal" atau /Volumes/<disk>[/sub]); Available false = disk lokasinya sedang tidak terpasang (baris tetap ditampilkan).
+	Loc       string `json:"loc"`
+	Available bool   `json:"available"`
 }
 
 func Backups(a *core.App, w http.ResponseWriter, r *http.Request, _ *store.Session) {
 	res := a.RunLab([]string{"backup", "list"}, "")
 	var l struct {
 		Backups []BackupRow `json:"backups"`
-		Offsite bool        `json:"offsite"`
+		// Locations/Active: daftar lokasi (internal + disk yang terbaca + yang pernah dipakai) dan lokasi aktif, diteruskan dari `lab backup list`.
+		Locations []map[string]any `json:"locations"`
+		Active    string           `json:"active"`
+		Offsite   bool             `json:"offsite"`
 		// OffsiteInfo diteruskan apa adanya dari `lab backup list` (configured, ok, error, ...).
 		OffsiteInfo map[string]any `json:"offsite_info,omitempty"`
 	}
@@ -135,6 +141,9 @@ func Backups(a *core.App, w http.ResponseWriter, r *http.Request, _ *store.Sessi
 	}
 	if l.Backups == nil {
 		l.Backups = []BackupRow{}
+	}
+	if l.Locations == nil {
+		l.Locations = []map[string]any{}
 	}
 	core.WriteJSON(w, 200, l)
 }
@@ -151,6 +160,23 @@ func BackupRun(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Se
 }
 
 var bkNameRE = regexp.MustCompile(`^[0-9]{8}-[0-9]{6}$`)
+
+// bkLocRE: lokasi backup = "internal" atau folder di bawah /Volumes/<disk> (maks 4 tingkat). Divalidasi ulang oleh `lab backup loc set`.
+var bkLocRE = regexp.MustCompile(`^(internal|/Volumes/[A-Za-z0-9._@+ -]{1,80}(/[A-Za-z0-9._@+ -]{1,80}){0,3})$`)
+
+func bkLocOK(p string) bool {
+	if !bkLocRE.MatchString(p) {
+		return false
+	}
+	for _, s := range strings.Split(p, "/") {
+		if s == ".." {
+			return false
+		}
+	}
+	return true
+}
+
+const bkMoveMax = 10
 
 var bkTimeRE = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
 
@@ -256,4 +282,63 @@ func BackupExtract(a *core.App, w http.ResponseWriter, r *http.Request, ss *stor
 		return
 	}
 	core.RespondAsync(w, a.StartAsync(ss, a.ClientIP(r), "backup_extract", in.Name+" "+in.Part+" "+in.Path, []string{"backup", "extract", in.Name, in.Part, in.Path}, ""))
+}
+
+// BackupLocations: lokasi backup yang dikenal (internal, disk yang sedang terpasang beserta format dan sisa ruangnya, dan yang pernah dipakai tetapi dicabut).
+func BackupLocations(a *core.App, w http.ResponseWriter, r *http.Request, _ *store.Session) {
+	res := a.RunLab([]string{"backup", "loc", "list"}, "")
+	var l struct {
+		Active    string           `json:"active"`
+		Locations []map[string]any `json:"locations"`
+		Backups   int              `json:"backups"`
+	}
+	if res.Code != 0 || !core.ParseLabJSON(res.Out, &l) {
+		core.WriteError(w, 502, "gagal membaca daftar lokasi backup")
+		return
+	}
+	if l.Locations == nil {
+		l.Locations = []map[string]any{}
+	}
+	core.WriteJSON(w, 200, l)
+}
+
+// BackupLocationSet: pilih lokasi backup tunggal. Memilih lokasi mematikan salinan offsite lama (satu lokasi).
+func BackupLocationSet(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Session) {
+	var in struct{ Loc string }
+	if !core.DecodeJSON(w, r, &in) {
+		return
+	}
+	if !bkLocOK(in.Loc) {
+		core.WriteError(w, 400, "lokasi harus internal atau folder di bawah /Volumes/<nama disk>")
+		return
+	}
+	if !a.RequireStepUp(w, ss) {
+		return
+	}
+	a.Record(w, ss, a.ClientIP(r), "backup_location", in.Loc, a.Mutate([]string{"backup", "loc", "set", "--loc", in.Loc}, ""))
+}
+
+// BackupMove: salin backup dari lokasi lama ke lokasi aktif, verifikasi checksum, baru hapus sumbernya (job; bisa lama).
+func BackupMove(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Session) {
+	var in struct{ Names []string }
+	if !core.DecodeJSON(w, r, &in) {
+		return
+	}
+	if len(in.Names) < 1 || len(in.Names) > bkMoveMax {
+		core.WriteError(w, 400, "pilih 1-10 backup")
+		return
+	}
+	seen := map[string]bool{}
+	for _, n := range in.Names {
+		if !bkNameRE.MatchString(n) || seen[n] {
+			core.WriteError(w, 400, "nama backup tidak valid")
+			return
+		}
+		seen[n] = true
+	}
+	if !a.RequireStepUp(w, ss) {
+		return
+	}
+	args := append([]string{"backup", "loc", "move", "--names"}, in.Names...)
+	core.RespondAsync(w, a.StartAsync(ss, a.ClientIP(r), "backup_move", strings.Join(in.Names, " "), args, ""))
 }

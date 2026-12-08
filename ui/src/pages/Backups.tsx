@@ -6,8 +6,10 @@ import { fmtBytes } from "../lib";
 import { ListSearch, Pager, useListView, FilterTabs } from "../features/list/ListTools";
 import type { Facet } from "../features/list/paging";
 import { newestName } from "../features/list/paging";
-import { Alert, Card, ConfirmDialog, Field, Modal, PageHead, State, useLoad } from "../ui";
+import { Alert, Card, Chip, ConfirmDialog, Field, Modal, PageHead, State, useLoad } from "../ui";
 import { CleanupCard, ExtrasCard } from "./BackupCleanup";
+import LocationCard, { useLocations } from "../features/backup/LocationCard";
+import { activeOf, canMove, INTERNAL, locLabel } from "../features/backup/model";
 import { useT } from "../i18n";
 import { errMsg } from "../serverText";
 
@@ -16,6 +18,9 @@ interface Row {
   at: number;
   size: number;
   files: string[];
+  /** Lokasi backup ("internal" atau /Volumes/<disk>) dan apakah disknya terpasang sekarang. */
+  loc: string;
+  available: boolean;
 }
 
 const DAY = 86400;
@@ -28,7 +33,10 @@ const AGE_FACETS: Facet<{ at: number }>[] = [
 
 export default function Backups() {
   const t = useT();
-  const q = useLoad(() => get<{ backups: Row[]; offsite: boolean; offsite_info?: { configured?: boolean; error?: string } }>("/api/backups"));
+  const q = useLoad(() => get<{ backups: Row[]; active: string; offsite: boolean; offsite_info?: { configured?: boolean; error?: string; dir?: string } }>("/api/backups"));
+  const locs = useLocations();
+  const act = activeOf(locs.data);
+  const [moveAsk, setMoveAsk] = useState(false);
   const [busy, setBusy] = useState(false);
   const [browse, setBrowse] = useState<string | null>(null);
   const [sel, setSel] = useState<string[]>([]);
@@ -51,7 +59,11 @@ export default function Backups() {
   };
   const rows = q.data?.backups ?? [];
   // Yang terbaru ditentukan dari waktu, bukan dari posisi baris: setelah dicari/dipaginasi posisi 0 di halaman bukan lagi yang terbaru.
-  const newest = newestName(rows);
+  // Hanya backup yang terbaca sekarang yang bisa dihapus/dipilih; yang terbaru di antara yang terbaca dilindungi (sama seperti aturan server).
+  const newest = newestName(rows.filter((r) => r.available));
+  const activeId = locs.data?.active ?? q.data?.active ?? INTERNAL;
+  const moveSel = rows.filter((r) => sel.includes(r.name) && canMove(r, activeId));
+  const diskName = (id: string) => locLabel(id, t("ops.bkl.internal"));
   const lv = useListView(rows, (r) => `${r.name} ${r.files.join(" ")} ${fmtTime(r.at)}`, undefined, AGE_FACETS);
   return (
     <>
@@ -65,14 +77,26 @@ export default function Backups() {
           </button>
         }
       />
-      {q.data && !q.data.offsite && (
+      {act && !act.mounted && <Alert tone="warn">{t("ops.bkl.missing", { name: act.id === INTERNAL ? t("ops.bkl.internal") : act.name })}</Alert>}
+      {q.data && !q.data.offsite && (!act || act.kind === "internal") && (
         <Alert tone="warn">
           {q.data.offsite_info?.configured ? t("ops.bk.offsiteFail", { err: errMsg(q.data.offsite_info.error ?? "") }) : t("ops.bk.offsite")}
         </Alert>
       )}
       {note && <Alert tone={note.tone}>{note.text}</Alert>}
+      <LocationCard q={locs} legacyOffsite={q.data?.offsite_info?.configured ? (q.data.offsite_info.dir ?? "") : ""} onChanged={() => { setSel([]); q.reload(); }} />
       <Schedule />
-      <Card title={t("ops.bk.list")} action={sel.length > 0 ? <button className="btn btn-danger-ghost" onClick={() => setDelAsk(true)}>{t("ops.bk.delSel", { n: sel.length })}</button> : undefined}>
+      <Card
+        title={t("ops.bk.list")}
+        action={
+          sel.length > 0 ? (
+            <div className="row">
+              {moveSel.length > 0 && <button className="btn" onClick={() => setMoveAsk(true)}>{t("ops.bkl.move", { n: moveSel.length })}</button>}
+              <button className="btn btn-danger-ghost" onClick={() => setDelAsk(true)}>{t("ops.bk.delSel", { n: sel.length })}</button>
+            </div>
+          ) : undefined
+        }
+      >
         <State loading={q.loading && !q.data} error={q.error} empty={!!q.data && rows.length === 0} emptyText={t("ops.bk.empty")} onRetry={q.reload}>
           <FilterTabs lv={{ ...lv, facets: lv.facets.map((f) => ({ ...f, label: f.id === "all" ? t("list.all") : t(f.label) })) }} label={t("ops.bk.filter")} />
           <ListSearch lv={lv} label={t("ops.bk.search")} hint={t("ops.bk.searchHint")} />
@@ -83,26 +107,33 @@ export default function Backups() {
                   <th scope="col"><span className="sr">{t("ops.col.select")}</span></th>
                   <th scope="col">{t("ops.col.time")}</th>
                   <th scope="col">{t("ops.col.size")}</th>
+                  <th scope="col">{t("ops.bkl.col")}</th>
                   <th scope="col">{t("ops.col.contents")}</th>
                   <th scope="col"><span className="sr">{t("ops.col.actions")}</span></th>
                 </tr>
               </thead>
               <tbody>
                 {lv.view.rows.map((r) => (
-                  <tr key={r.name}>
+                  <tr key={`${r.loc}|${r.name}`} className={r.available ? undefined : "row-off"}>
                     <td>
                       <label className="rowhit">
-                        <input type="checkbox" className="rowcheck" disabled={r.name === newest} checked={sel.includes(r.name)} onChange={(e) => setSel((p) => (e.target.checked ? [...p, r.name] : p.filter((x) => x !== r.name)))} aria-label={r.name === newest ? t("ops.bk.newestAria", { name: r.name }) : t("ops.bk.pick", { name: r.name })} title={r.name === newest ? t("ops.bk.newestNoDel") : undefined} />
+                        <input type="checkbox" className="rowcheck" disabled={r.name === newest || !r.available} checked={sel.includes(r.name)} onChange={(e) => setSel((p) => (e.target.checked ? [...p, r.name] : p.filter((x) => x !== r.name)))} aria-label={r.name === newest ? t("ops.bk.newestAria", { name: r.name }) : t("ops.bk.pick", { name: r.name })} title={r.name === newest ? t("ops.bk.newestNoDel") : undefined} />
                       </label>
                     </td>
                     <td className="nowrap">{fmtTime(r.at)}</td>
                     <td className="nowrap">{fmtBytes(r.size)}</td>
+                    <td className="small">
+                      <span className="loc-cell">
+                        {diskName(r.loc)}
+                        {!r.available && <Chip tone="mute">{t("ops.bkl.notFound")}</Chip>}
+                      </span>
+                    </td>
                     <td className="mono small cell-trunc" title={r.files.join(", ")}>
                       {r.files.join(", ")}
                     </td>
                     <td className="cell-end">
                       {r.files.includes("developer.tar.gz") && (
-                        <button className="btn btn-sm" onClick={() => setBrowse(r.name)}>
+                        <button className="btn btn-sm" disabled={!r.available} title={r.available ? undefined : t("ops.bkl.rowOff")} onClick={() => setBrowse(r.name)}>
                           {t("ops.bk.browse")}<span className="sr"> {t("ops.bk.ofBackup", { name: r.name })}</span>
                         </button>
                       )}
@@ -129,6 +160,24 @@ export default function Backups() {
             q.reload();
           }}
           onClose={() => setDelAsk(false)}
+        />
+      )}
+      {moveAsk && (
+        <ConfirmDialog
+          title={t("ops.bkl.moveTitle", { n: moveSel.length })}
+          word={t("ops.bkl.moveWord")}
+          verb={t("ops.bkl.moveTitle", { n: moveSel.length })}
+          body={<p>{t("ops.bkl.moveBody")}</p>}
+          onConfirm={async () => {
+            const r = await post<{ job: number }>("/api/backups/move", { names: moveSel.map((x) => x.name) });
+            setSel([]);
+            trackJob(r.job, t("ops.bkl.moveJob"), (j) => {
+              setNote(j.status === "ok" ? { tone: "ok", text: t("ops.bkl.moved") } : { tone: "bad", text: j.output || t("ops.bk.failed") });
+              q.reload();
+              locs.reload();
+            });
+          }}
+          onClose={() => setMoveAsk(false)}
         />
       )}
       {browse && <Browse name={browse} onClose={() => setBrowse(null)} />}

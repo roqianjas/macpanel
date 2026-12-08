@@ -32,6 +32,8 @@ const server: Record<string, string> = {
   "alert.ssl.soon.t": "Sertifikat {host} segera habis",
   "alert.ssl.soon.d": "{n} hari lagi",
   "alert.ssl.soon.d.one": "{n} hari lagi",
+  "alert.backup.loc.t": "Lokasi backup tidak ditemukan",
+  "alert.backup.loc.d": "Disk {disk} tidak terpasang. Colok disk; backup berjalan otomatis bila sudah waktunya.",
   "alert.backup.none.t": "Belum ada backup",
   "alert.backup.none.d": "Jalankan backup pertama",
   "alert.backup.offsite.t": "Salinan offsite bermasalah",

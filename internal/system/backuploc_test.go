@@ -1,0 +1,126 @@
+package system
+
+import (
+	"os"
+	"path/filepath"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/roqianjas/macpanel/internal/core"
+)
+
+func TestBackupLocationFromConf(t *testing.T) {
+	h := t.TempDir()
+	if backupLocation(h) != "" {
+		t.Fatal("tanpa berkas: disk internal")
+	}
+	cases := []struct{ conf, want string }{
+		{"BACKUP_DIR=/Volumes/SSD - Ext\n", "/Volumes/SSD - Ext"},
+		{"OFFSITE_DIR=/Volumes/Lama\nBACKUP_DIR=/Volumes/Seagate/sub\n", "/Volumes/Seagate/sub"},
+		{"BACKUP_DIR=\n", ""},
+		{"BACKUP_DIR=/etc/passwd\n", ""},
+		{"BACKUP_DIR=/Volumes/a/../../etc\n", ""},
+		{"BACKUP_DIR=/Volumes/a/b/c/d/e\n", ""},
+		{"OFFSITE_DIR=/Volumes/Lama\n", ""},
+	}
+	for _, c := range cases {
+		writeCfg(t, h, "backup-dest.conf", c.conf)
+		if got := backupLocation(h); got != c.want {
+			t.Errorf("%q: dapat %q, mau %q", c.conf, got, c.want)
+		}
+	}
+}
+
+func TestCatalogNewestOnlyCountsThatLocation(t *testing.T) {
+	h := t.TempDir()
+	if _, _, n := catalogNewest(h, "/Volumes/X"); n != 0 {
+		t.Fatal("tanpa katalog: nol")
+	}
+	writeCfg(t, h, "backup-catalog.json", `{"items":[
+	 {"loc":"/Volumes/X","name":"20260101-020000","at":100},
+	 {"loc":"/Volumes/X","name":"20260105-020000","at":500},
+	 {"loc":"internal","name":"20260110-020000","at":900},
+	 {"loc":"/Volumes/Y","name":"20260111-020000","at":950}]}`)
+	at, name, n := catalogNewest(h, "/Volumes/X")
+	if n != 2 || name != "20260105-020000" || at != 500 {
+		t.Fatalf("dapat %d %s %d", at, name, n)
+	}
+	writeCfg(t, h, "backup-catalog.json", "{rusak")
+	if _, _, n := catalogNewest(h, "/Volumes/X"); n != 0 {
+		t.Fatal("katalog rusak: nol, bukan panik")
+	}
+}
+
+func TestIsMountedDirRejectsMissingAndNonMountFolders(t *testing.T) {
+	for _, p := range []string{"/Volumes/zz-tidak-ada", "/Volumes/zz-tidak-ada/sub", "/Volumes", "/tmp", "relatif"} {
+		if isMountedDir(p) {
+			t.Errorf("%q bukan volume terpasang", p)
+		}
+	}
+	if isMountedDir(t.TempDir()) {
+		t.Error("folder biasa bukan volume")
+	}
+}
+
+// Entri /Volumes yang hanya menunjuk ke volume sistem (mis. "Macintosh HD") bukan disk terpasang: perangkatnya sama dengan /Volumes.
+func TestIsMountedDirIgnoresEntriesOnTheSystemVolume(t *testing.T) {
+	ents, err := os.ReadDir("/Volumes")
+	if err != nil {
+		t.Skip("tanpa /Volumes")
+	}
+	var root syscall.Stat_t
+	if syscall.Stat("/Volumes", &root) != nil {
+		t.Skip()
+	}
+	found := false
+	for _, e := range ents {
+		var st syscall.Stat_t
+		if syscall.Stat("/Volumes/"+e.Name(), &st) == nil && st.Dev == root.Dev {
+			found = true
+			if isMountedDir("/Volumes/" + e.Name()) {
+				t.Errorf("/Volumes/%s berada di volume sistem, bukan disk terpasang", e.Name())
+			}
+		}
+	}
+	if !found {
+		t.Skip("tidak ada entri /Volumes di volume sistem pada mesin ini")
+	}
+}
+
+func newApp(t *testing.T, h, root string) *core.App {
+	t.Helper()
+	return &core.App{Home: h, Root: root, Now: func() time.Time { return time.Unix(2_000_000_000, 0) }}
+}
+
+func mkBackup(t *testing.T, dir, name string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Join(dir, name), 0o700); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestBackupInfoInternalAndMissingExternalDisk(t *testing.T) {
+	h, root := t.TempDir(), t.TempDir()
+	a := newApp(t, h, root)
+	if backupInfo(a) != nil {
+		t.Fatal("tanpa backup: nil")
+	}
+	mkBackup(t, filepath.Join(root, "backup/staging"), "20260101-020000")
+	mkBackup(t, filepath.Join(root, "backup/staging"), "20260102-020000")
+	mkBackup(t, filepath.Join(root, "backup/staging"), "bukan-backup")
+	b := backupInfo(a)
+	if b == nil || b.Count != 2 || b.Name != "20260102-020000" || !b.Local || b.Loc != "" || b.LocMissing {
+		t.Fatalf("internal: %+v", b)
+	}
+	// lokasi eksternal yang tidak terpasang: ingatan dari katalog, bukan "belum ada backup"
+	writeCfg(t, h, "backup-dest.conf", "BACKUP_DIR=/Volumes/zz-tidak-ada\n")
+	if backupInfo(a) != nil {
+		t.Fatal("disk dicabut dan katalog kosong untuk lokasi itu: nil")
+	}
+	writeCfg(t, h, "backup-catalog.json", `{"items":[{"loc":"/Volumes/zz-tidak-ada","name":"20260105-020000","at":777},{"loc":"internal","name":"20260102-020000","at":5}]}`)
+	b = backupInfo(a)
+	if b == nil || !b.LocMissing || b.Loc != "zz-tidak-ada" || b.At != 777 || b.Count != 1 || b.Name != "20260105-020000" || b.Local {
+		t.Fatalf("disk dicabut: %+v", b)
+	}
+}

@@ -8,9 +8,10 @@ import subprocess
 import sys
 import time
 
+from labcli import backuploc as loc
 from labcli.core import ENV, HOME, OPS, ROOT, die, du_kb, sh, stream
 
-STAGING = ROOT / "backup/staging"
+STAGING = loc.INTERNAL_ROOT  # lokasi internal; lokasi aktif bisa disk eksternal (lihat backuploc)
 
 
 BK_LABEL = "com.macminiops.backup"
@@ -39,9 +40,10 @@ def bk_archive(name, part):
         die("nama backup tidak valid")
     if part not in PARTS:
         die(f"bagian: {', '.join(PARTS)}")
-    f = STAGING / name / PARTS[part]
-    if not f.is_file():
-        die("arsip tidak ada")
+    hit = loc.find(name)
+    f = hit[1] / PARTS[part] if hit else None
+    if not f or not f.is_file():
+        die("arsip tidak ada (disk lokasinya mungkin sedang tidak terpasang)")
     return f
 
 
@@ -92,9 +94,11 @@ def bk_read_conf():
 
 
 def bk_names():
-    if not STAGING.exists():
+    """Backup di lokasi AKTIF (dasar retensi). Lokasi aktif sedang tidak terpasang: kosong (tidak ada yang boleh dipangkas)."""
+    root = loc.root_of(loc.active())
+    if not loc.is_mounted(loc.active()) or not root.is_dir():
         return []
-    return sorted((p.name for p in STAGING.iterdir() if BK_NAME.match(p.name) and p.is_dir() and not p.is_symlink()), reverse=True)
+    return sorted((p.name for p in root.iterdir() if BK_NAME.match(p.name) and p.is_dir() and not p.is_symlink()), reverse=True)
 
 
 def bk_age_days(name):
@@ -121,8 +125,11 @@ def bk_plan(keep, days):
 def bk_remove(name):
     if not BK_NAME.match(name or ""):
         die("nama backup tidak valid")
-    p = STAGING / name
-    if p.is_symlink() or not p.is_dir() or p.resolve().parent != STAGING.resolve():
+    hit = loc.find(name)
+    if not hit:
+        die("backup tidak ada (disk lokasinya mungkin sedang tidak terpasang)")
+    p = hit[1]
+    if p.is_symlink() or not p.is_dir() or p.resolve().parent != loc.root_of(hit[0]).resolve():
         die("backup tidak ada")
     shutil.rmtree(p)
 
@@ -162,7 +169,7 @@ def bk_prune(a):
         days = a.days
     plan = bk_plan(keep, days)
     if a.dry_run:
-        print(json.dumps(dict(keep=keep, days=days, remove=[dict(name=n, reason=r, kb=dir_kb(STAGING / n)) for n, r in plan], kept=len(bk_names()) - len(plan))))
+        print(json.dumps(dict(keep=keep, days=days, remove=[dict(name=n, reason=r, kb=dir_kb(loc.root_of(loc.active()) / n)) for n, r in plan], kept=len(bk_names()) - len(plan))))
         return
     for n, r in plan:
         bk_remove(n)
@@ -176,7 +183,7 @@ def bk_prune(a):
 
 
 def bk_delete(a):
-    names = bk_names()
+    names = loc.available_names()  # semua lokasi yang terpasang, bukan hanya yang aktif
     if not names:
         die("tidak ada backup")
     for n in a.names:
@@ -185,10 +192,10 @@ def bk_delete(a):
         if n == names[0]:
             die(f"{n} adalah backup terbaru; tidak bisa dihapus agar selalu ada satu backup")
         if n not in names:
-            die(f"backup {n} tidak ada")
+            die(f"backup {n} tidak ada atau disk lokasinya sedang tidak terpasang")
     kb = 0
     for n in a.names:
-        kb += dir_kb(STAGING / n)
+        kb += dir_kb(loc.find(n)[1])
         bk_remove(n)
     print(f"OK: {len(a.names)} backup dihapus, {kb // 1024} MB dibebaskan")
 
@@ -318,6 +325,8 @@ def backup(a):
         from labcli.backupdest import cmd_dest
 
         return cmd_dest(a)
+    if a.act == "loc":
+        return loc.cmd(a)
     if a.act == "ls":
         return bk_ls(a)
     if a.act == "extract":
@@ -330,13 +339,9 @@ def backup(a):
         return bk_extras(a)
     if a.act == "run":
         sys.exit(stream([str(OPS / "scripts/backup.sh")], env={**ENV, "BACKUP_FORCE": "1"}))
-    rows = []
-    for d in sorted(STAGING.glob("20*"), reverse=True)[:60] if STAGING.exists() else []:
-        if not d.is_dir():
-            continue
-        fs = [f for f in d.iterdir() if f.is_file()]
-        rows.append(dict(name=d.name, at=int(d.stat().st_mtime), size=sum(f.stat().st_size for f in fs), files=sorted(f.name for f in fs)))
+    rows = loc.listing()
+    locs = loc.locations()
     from labcli.backupdest import offsite_state
 
     off = offsite_state()
-    print(json.dumps(dict(backups=rows, offsite=off["ok"], offsite_info=off)))
+    print(json.dumps(dict(backups=rows, locations=locs, active=loc.active(), offsite=off["ok"], offsite_info=off)))

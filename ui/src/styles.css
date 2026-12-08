@@ -878,3 +878,19 @@ textarea.mono { width: 100%; }
 .hist-tbl td:nth-child(2), .hist-tbl th:nth-child(2) { text-align: right; }
 .wrap-any { overflow-wrap: anywhere; word-break: break-word; } /* jalur panjang membungkus, tidak melebarkan baris */
 .csize-note { max-width: 18rem; margin: 0; } /* pengganti tombol salin pada jalur tersamar */
+
+/* ---- lokasi backup (satu lokasi dipilih dari disk yang terbaca) ---- */
+.loc-list { display: flex; flex-direction: column; gap: 8px; border: 0; margin: 0; padding: 0; min-width: 0; }
+.loc-opt { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 12px; align-items: start; padding: 12px 14px; min-height: 44px; border: 1px solid var(--line); border-radius: var(--r, 10px); background: var(--surface); cursor: pointer; }
+.loc-opt:hover { border-color: var(--muted); }
+.loc-opt.on { border-color: var(--primary); background: var(--tint); }
+.loc-opt.off { cursor: not-allowed; opacity: .75; }
+.loc-opt input[type="radio"] { margin: 3px 0 0; width: 20px; height: 20px; accent-color: var(--primary); }
+.loc-opt:has(input:focus-visible) { outline: 3px solid var(--primary); outline-offset: 2px; }
+.loc-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.loc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.loc-note { display: flex; gap: 8px; align-items: flex-start; color: var(--warn, var(--text)); }
+.loc-note svg { flex: none; margin-top: 2px; }
+.loc-cell { display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+tr.row-off td { color: var(--muted); }
+.fs-tag { font-size: 12px; font-weight: 600; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 8px; }

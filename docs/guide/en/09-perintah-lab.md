@@ -216,6 +216,7 @@ lab nginx test | reload
 ```
 lab backup run | list | prune | delete | ls | extract
 lab backup config                            # schedule and retention
+lab backup loc list|set|move                  # single backup location (internal or /Volumes/<disk>), move old backups
 lab backup dest status|set|clear              # offsite destination (--dir /Volumes/<disk>/...) and age public key (--age-recipient age1...)
 lab update check [--json]                    # grouped: runtimes, services, apps, tools, libraries, panel
 lab update apply <paket> [--allow-pinned] [--dry-run]   # target: formula, mise:<alat>, npm:<aplikasi>, lib:all

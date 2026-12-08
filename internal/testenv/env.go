@@ -293,7 +293,8 @@ const FakeDev = `case "$1 $2" in
 "ini get") printf '{"version":"8.4","keys":[{"key":"memory_limit","value":"512M","default":"128M","hint":"h"},{"key":"disable_functions","value":"x","default":"","hint":""}]}';;
 "composer status") printf '{"installed":true,"version":"2.11.2","php":"8.5.12","outdated":false,"latest":""}';;
 "deploy info") printf '{"site":"tokoku","dir":"/x","php":"8.4","steps":[{"id":"git_pull","label":"Tarik"}],"git":{"branch":"main","commit":"abc msg","dirty":false,"remote":true}}';;
-"backup list") printf '{"backups":[{"name":"20261116-180701","at":1,"size":10,"files":["a"]}],"offsite":false}';;
+"backup list") printf '{"backups":[{"name":"20261116-180701","at":1,"size":10,"files":["a"],"loc":"internal","available":true}],"locations":[{"id":"internal","name":"","kind":"internal","mounted":true,"active":true,"count":1,"fs":"apfs","total":100,"free":50,"writable":true,"weak_perms":false,"found":1}],"active":"internal","offsite":false}';;
+"backup loc") case "$3" in list) printf '{"active":"internal","locations":[{"id":"internal","name":"","kind":"internal","mounted":true,"active":true,"count":1,"fs":"apfs","total":100,"free":50,"writable":true,"weak_perms":false,"found":1}],"backups":1}';; *) echo "OK: lokasi";; esac;;
 *) echo "ok $1 $2";;
 esac`
 
