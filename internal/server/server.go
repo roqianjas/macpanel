@@ -209,6 +209,7 @@ func Routes() []core.Route {
 		{Method: "GET", Path: "/api/backups/locations", Level: core.Full, H: backup.BackupLocations},
 		{Method: "POST", Path: "/api/backups/location", Level: core.Full, H: backup.BackupLocationSet},
 		{Method: "POST", Path: "/api/backups/move", Level: core.Full, H: backup.BackupMove},
+		{Method: "POST", Path: "/api/backups/location/forget", Level: core.Full, H: backup.BackupLocationForget},
 		{Method: "GET", Path: "/api/firewall", Level: core.Full, H: firewall.Status},
 		{Method: "POST", Path: "/api/firewall/rules", Level: core.Full, H: firewall.SetRule},
 		{Method: "POST", Path: "/api/firewall/confirm", Level: core.Full, H: firewall.Confirm},

@@ -469,7 +469,7 @@ def reg_dev(top):
     q.add_argument("--dir", default=None, help="folder tujuan offsite di bawah /Volumes/<disk>")
     q.add_argument("--age-recipient", dest="age_recipient", default=None, help="kunci PUBLIK age (age1...) untuk arsip rahasia terenkripsi")
     q = b.add_parser("loc")
-    q.add_argument("lact", choices=["list", "set", "move"])
+    q.add_argument("lact", choices=["list", "set", "move", "forget"])
     q.add_argument("--loc", default=None, help="set: 'internal' atau /Volumes/<disk>[/sub]")
     q.add_argument("--names", nargs="+", default=None, help="move: nama backup (cap waktu) yang dipindahkan ke lokasi aktif")
     q = b.add_parser("prune")

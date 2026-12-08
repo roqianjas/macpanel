@@ -117,6 +117,7 @@ export type PostPath =
   | "/api/backups/extract"
   | "/api/backups/extras"
   | "/api/backups/location"
+  | "/api/backups/location/forget"
   | "/api/backups/move"
   | "/api/backups/prune"
   | "/api/backups/run"

@@ -72,3 +72,25 @@ func TestBackupMoveValidatesNamesAndRunsAsJob(t *testing.T) {
 		t.Fatalf("argumen salah: %q", o.Calls())
 	}
 }
+
+func TestBackupLocationForgetValidatesAndNeedsStepUp(t *testing.T) {
+	o := testenv.NewOpsEnv(t, testenv.FakeDev)
+	for _, bad := range []string{`{"loc":""}`, `{"loc":"internal"}`, `{"loc":"/tmp/x"}`, `{"loc":"/Volumes/../etc"}`, `{"loc":"/Volumes/a/b/c/d/e"}`, `{}`} {
+		if code, _ := o.As(o.Cookie, o.Csrf, "POST", "/api/backups/location/forget", bad); code != 400 {
+			t.Errorf("%s harus 400, dapat %d", bad, code)
+		}
+	}
+	if code, _ := o.As(o.Cookie, o.Csrf, "POST", "/api/backups/location/forget", `{"loc":"/Volumes/HDD - RA"}`); code == 200 {
+		t.Fatal("tanpa step-up tidak boleh berhasil")
+	}
+	if strings.Contains(o.Calls(), "[loc][forget]") {
+		t.Fatalf("tanpa step-up atau dengan masukan salah, lab tidak boleh dipanggil: %q", o.Calls())
+	}
+	o.Stepup()
+	if code, body := o.As(o.Cookie, o.Csrf, "POST", "/api/backups/location/forget", `{"loc":"/Volumes/HDD - RA"}`); code != 200 {
+		t.Fatalf("forget: %d %s", code, body)
+	}
+	if !strings.Contains(o.Calls(), "[backup][loc][forget][--loc][/Volumes/HDD - RA]") {
+		t.Fatalf("argumen salah: %q", o.Calls())
+	}
+}

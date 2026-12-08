@@ -380,6 +380,18 @@
         "x-token": true
       }
     },
+    "/api/backups/location/forget": {
+      "post": {
+        "operationId": "post_api_backups_location_forget",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
     "/api/backups/locations": {
       "get": {
         "operationId": "get_api_backups_locations",

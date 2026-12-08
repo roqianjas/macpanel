@@ -22,7 +22,7 @@ Backups are written to **one location** at a time. In the **Backup location** ca
 - **Changing the location** does not move old backups: they stay where they are and stay in the list with their location. Select backups and use **Move to the location in use** to bring them over: each backup is copied, its checksum is verified, and only then the original is deleted (failed verification = the original stays).
 - Retention (count and age) only applies to the location in use. Backups at an old location are not pruned automatically; delete them by hand if needed.
 - Choosing a location **turns off the old offsite copy** (below): there is now one location.
-- From the terminal: `lab backup loc list` (JSON), `lab backup loc set --loc internal` or `--loc "/Volumes/<disk>"`, `lab backup loc move --names <date-time> ...`.
+- From the terminal: `lab backup loc list` (JSON), `lab backup loc set --loc internal` or `--loc "/Volumes/<disk>"`, `lab backup loc move --names <date-time> ...`. For an old disk you no longer use, the **Remove from list** button (or `lab backup loc forget --loc "/Volumes/<disk>"`) drops it from the list without touching the disk; only for a disk that is unplugged and not the location in use.
 
 ## Old offsite copy (external disk)
 This section applies if you have not chosen a location in the **Backup location** card. Choosing a location turns this offsite copy off. A copy on the same disk is not a real backup. Set a destination on an external disk:

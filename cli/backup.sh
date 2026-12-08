@@ -16,7 +16,7 @@ LASTJSON="$HOME/.config/macminiops/backup-last.json"
 if [ -n "$BACKUP_DIR" ]; then
   ROOTDIR="$BACKUP_DIR/macmini-backup"
   VOLX="/Volumes/$(echo "${BACKUP_DIR#/Volumes/}" | cut -d/ -f1)"
-  if ! mount | grep -q " on $VOLX " || [ ! -d "$BACKUP_DIR" ]; then
+  if ! mount | grep -qF " on $VOLX (" || [ ! -d "$BACKUP_DIR" ]; then
     # dipicu saat ada disk lain dicolok: diam saja. Jadwal/manual: catat dan beri tahu.
     [ -n "${BACKUP_ON_MOUNT:-}" ] && exit 0
     printf '{"ok":false,"loc":"%s","at":%s,"error":"lokasi tidak ditemukan"}\n' "$BACKUP_DIR" "$(date +%s)" > "$LASTJSON"; chmod 600 "$LASTJSON"
@@ -141,7 +141,10 @@ echo "OK: $OUT"; du -sh "$OUT"
 if [ -n "$BACKUP_DIR" ]; then
   failloc() { printf '{"ok":false,"loc":"%s","at":%s,"error":"%s"}\n' "$BACKUP_DIR" "$(date +%s)" "$1" > "$LASTJSON"; chmod 600 "$LASTJSON"; echo "PERINGATAN LOKASI BACKUP: $1 (salinan kerja: $OUT)"; rm -rf "$ROOTDIR/$TS" "$LOCK"; exit 4; }
   mkdir -p "$ROOTDIR/$TS" 2>/dev/null || failloc "tidak bisa menulis ke $BACKUP_DIR"
+  # rsync bawaan macOS (openrsync) tidak mengenal --chmod dan menyalin izin sumber apa adanya (umask diabaikan), jadi izin dipersempit sesudah salin.
+  # Berlaku di APFS/HFS+; exFAT/FAT/NTFS tidak punya izin berkas (chmod gagal diam-diam, panel sudah memperingatkan).
   rsync -rt "$OUT/" "$ROOTDIR/$TS/" 2>/dev/null || failloc "rsync gagal"
+  chmod -R go-rwx "$ROOTDIR/$TS" 2>/dev/null || true
   ( cd "$ROOTDIR/$TS" && shasum -a 256 -c SHA256SUMS >/dev/null 2>&1 ) || failloc "verifikasi checksum di lokasi gagal"
   rm -rf "$OUT"
   echo "OK lokasi: $ROOTDIR/$TS (checksum terverifikasi)"
@@ -157,7 +160,7 @@ LAST="$HOME/.config/macminiops/offsite-last.json"
 if [ -n "$OFFSITE_DIR" ] && [ -z "$BACKUP_DIR" ]; then   # salinan offsite lama hanya bila lokasi aktif = internal (satu lokasi: dimatikan saat lokasi dipilih)
   VOL="/Volumes/$(echo "${OFFSITE_DIR#/Volumes/}" | cut -d/ -f1)"
   fail_off() { printf '{"ok":false,"dir":"%s","at":%s,"error":"%s"}\n' "$OFFSITE_DIR" "$(date +%s)" "$1" > "$LAST"; echo "PERINGATAN OFFSITE: $1"; }
-  if ! mount | grep -q " on $VOL "; then fail_off "disk $VOL tidak terpasang"
+  if ! mount | grep -qF " on $VOL ("; then fail_off "disk $VOL tidak terpasang"
   elif ! mkdir -p "$OFFSITE_DIR/macmini-backup/$TS" 2>/dev/null; then fail_off "tidak bisa menulis ke $OFFSITE_DIR"
   elif ! rsync -rt "$OUT/" "$OFFSITE_DIR/macmini-backup/$TS/" 2>/dev/null; then fail_off "rsync gagal"
   elif ! ( cd "$OFFSITE_DIR/macmini-backup/$TS" && shasum -a 256 -c SHA256SUMS >/dev/null 2>&1 ); then fail_off "verifikasi checksum salinan offsite gagal"

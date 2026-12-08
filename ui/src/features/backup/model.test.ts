@@ -9,6 +9,9 @@ describe("model lokasi backup", () => {
     expect(pickable(loc({ mounted: false }))).toBe("unmounted");
     expect(pickable(loc({ writable: false }))).toBe("readonly");
     expect(pickable(loc({ mounted: false, writable: false }))).toBe("unmounted");
+    expect(pickable(loc({ supported: false }))).toBe("unsupported");
+    expect(pickable(loc({ supported: true }))).toBe("ok");
+    expect(pickable(loc({ supported: undefined }))).toBe("ok");
   });
   it("fsLabel: nama format yang dikenal, sisanya huruf besar, kosong tetap kosong", () => {
     expect([fsLabel("exfat"), fsLabel("apfs"), fsLabel("msdos"), fsLabel("ntfs"), fsLabel("hfs")]).toEqual(["exFAT", "APFS", "FAT", "NTFS", "HFS+"]);

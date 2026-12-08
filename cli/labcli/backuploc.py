@@ -104,6 +104,7 @@ def volumes(run=None):
                 "writable": os.access(mp, os.W_OK),
                 "weak_perms": fs in WEAK_FS,
                 "found": found,
+                "supported": valid_loc(mp),  # nama dengan karakter di luar pola aman (mis. kurung) ditolak set_location; tampilkan, jangan biarkan dipilih
             }
         )
     return sorted(out, key=lambda v: v["name"].lower())
@@ -204,11 +205,11 @@ def locations(run=None):
         count = sum(1 for i in cat["items"] if i["loc"] == loc)
         if loc == INTERNAL:
             du = shutil.disk_usage(HOME)
-            row = {"fs": "apfs", "total": du.total, "free": du.free, "writable": True, "weak_perms": False, "found": count}
+            row = {"fs": "apfs", "total": du.total, "free": du.free, "writable": True, "weak_perms": False, "found": count, "supported": True}
         elif v:
-            row = {k: v[k] for k in ("fs", "total", "free", "writable", "weak_perms", "found")}
+            row = {k: v[k] for k in ("fs", "total", "free", "writable", "weak_perms", "found", "supported")}
         else:
-            row = {"fs": "", "total": 0, "free": 0, "writable": False, "weak_perms": False, "found": 0}
+            row = {"fs": "", "total": 0, "free": 0, "writable": False, "weak_perms": False, "found": 0, "supported": valid_loc(loc)}
         rows.append(
             {
                 "id": loc,
@@ -320,11 +321,34 @@ def move(names):
     print(f"OK: {len(plan)} backup dipindahkan ({need // (1024 * 1024)} MB), checksum terverifikasi sebelum sumber dihapus")
 
 
+def forget(loc):
+    """Lupakan lokasi yang disknya tidak dipakai lagi: hapus barisnya dari katalog. TIDAK menyentuh isi disk. Hanya lokasi yang tidak terpasang
+    dan bukan lokasi aktif (yang terpasang akan muncul lagi sendiri, jadi melupakannya tidak ada gunanya)."""
+    if loc == INTERNAL or not valid_loc(loc):
+        die("lokasi tidak valid atau disk internal tidak bisa dilupakan")
+    if loc == active():
+        die("lokasi aktif tidak bisa dilupakan; pilih lokasi lain dulu")
+    if is_mounted(loc):
+        die("disk sedang terpasang; hanya lokasi yang tidak terpasang yang bisa dilupakan")
+    cat = load_catalog()
+    keep = [i for i in cat["items"] if i["loc"] != loc]
+    n = len(cat["items"]) - len(keep)
+    if n == 0:
+        die("lokasi itu tidak ada di katalog")
+    cat["items"] = keep
+    save_catalog(cat)
+    return n
+
+
 def cmd(a):
     if a.lact == "list":
-        print(json.dumps({"active": active(), "locations": locations(), "backups": len(listing())}))
+        print(
+            json.dumps({"active": active(), "locations": locations(), "backups": len(load_catalog()["items"])})
+        )  # tanpa refresh: dipanggil tiap 10 dtk oleh panel, jangan membangunkan disk eksternal
     elif a.lact == "set":
         r = set_location(a.loc)
         print(f"OK: lokasi backup = {r['active']}." + (" Salinan offsite lama dimatikan (satu lokasi)." if r["cleared_offsite"] else ""))
     elif a.lact == "move":
         move(a.names)
+    elif a.lact == "forget":
+        print(f"OK: {forget(a.loc)} backup dilupakan dari katalog (isi disk tidak disentuh)")

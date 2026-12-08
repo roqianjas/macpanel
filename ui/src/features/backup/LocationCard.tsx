@@ -18,6 +18,7 @@ export default function LocationCard({ q, legacyOffsite, onChanged }: { q: Retur
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [done, setDone] = useState("");
+  const [forgetId, setForgetId] = useState<string | null>(null);
   const locs = q.data?.locations ?? [];
   const active = locs.find((l) => l.active);
   const sel = picked ?? active?.id ?? INTERNAL;
@@ -42,6 +43,23 @@ export default function LocationCard({ q, legacyOffsite, onChanged }: { q: Retur
       setBusy(false);
     }
   };
+  const forgetLoc = locs.find((l) => l.id === forgetId);
+  const forget = async () => {
+    if (!forgetLoc) return;
+    setBusy(true);
+    setErr("");
+    try {
+      await post("/api/backups/location/forget", { loc: forgetLoc.id });
+      setDone(t("ops.bkl.forgot", { name: nameOf(forgetLoc) }));
+      setForgetId(null);
+      q.reload();
+      onChanged();
+    } catch (e) {
+      setErr(errText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <Card title={t("ops.bkl.title")}>
       <State loading={q.loading && !q.data} error={q.error} empty={!!q.data && locs.length === 0} emptyText={t("ops.bkl.none")} onRetry={q.reload}>
@@ -54,8 +72,10 @@ export default function LocationCard({ q, legacyOffsite, onChanged }: { q: Retur
               const p = pickable(l);
               const on = sel === l.id;
               const Icon = l.kind === "internal" ? HardDrive : Usb;
+              const canForget = l.kind === "external" && !l.mounted && !l.active;
               return (
-                <label key={l.id} className={`loc-opt${on ? " on" : ""}${p !== "ok" ? " off" : ""}`}>
+                <div key={l.id} className="loc-item">
+                <label className={`loc-opt${on ? " on" : ""}${p !== "ok" ? " off" : ""}`}>
                   <input type="radio" name="bk-loc" value={l.id} checked={on} disabled={p !== "ok"} onChange={() => { setPicked(l.id); setDone(""); }} />
                   <span className="loc-main">
                     <span className="loc-head">
@@ -71,9 +91,16 @@ export default function LocationCard({ q, legacyOffsite, onChanged }: { q: Retur
                         : t("ops.bkl.unplugged", { n: l.count })}
                     </span>
                     {p === "readonly" && <span className="loc-note small"><TriangleAlert size={16} aria-hidden="true" />{t("ops.bkl.readonly")}</span>}
+                    {p === "unsupported" && <span className="loc-note small"><TriangleAlert size={16} aria-hidden="true" />{t("ops.bkl.badName")}</span>}
                     {l.weak_perms && l.mounted && <span className="loc-note small"><TriangleAlert size={16} aria-hidden="true" />{t("ops.bkl.weak", { fs: fsLabel(l.fs) })}</span>}
                   </span>
                 </label>
+                {canForget && (
+                  <button className="btn btn-sm" onClick={() => { setErr(""); setForgetId(l.id); }}>
+                    {t("ops.bkl.forget")}<span className="sr"> {nameOf(l)}</span>
+                  </button>
+                )}
+                </div>
               );
             })}
           </fieldset>
@@ -86,6 +113,18 @@ export default function LocationCard({ q, legacyOffsite, onChanged }: { q: Retur
           </div>
         </div>
       </State>
+      {forgetLoc && (
+        <Modal title={t("ops.bkl.forgetTitle", { name: nameOf(forgetLoc) })} onClose={() => !busy && setForgetId(null)}>
+          <div className="stack">
+            <p>{t("ops.bkl.forgetBody", { name: nameOf(forgetLoc), n: forgetLoc.count })}</p>
+            {err && <p className="alert alert-bad pre" role="alert">{err}</p>}
+            <div className="row-end">
+              <button className="btn" disabled={busy} onClick={() => setForgetId(null)}>{t("common.cancel")}</button>
+              <button className="btn btn-primary" disabled={busy} onClick={forget}>{busy ? t("ops.running") : t("ops.bkl.forget")}</button>
+            </div>
+          </div>
+        </Modal>
+      )}
       {ask && chosen && (
         <Modal title={t("ops.bkl.confirmTitle", { name: nameOf(chosen) })} onClose={() => !busy && setAsk(false)}>
           <div className="stack">

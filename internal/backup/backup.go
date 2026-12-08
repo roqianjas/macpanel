@@ -342,3 +342,20 @@ func BackupMove(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.S
 	args := append([]string{"backup", "loc", "move", "--names"}, in.Names...)
 	core.RespondAsync(w, a.StartAsync(ss, a.ClientIP(r), "backup_move", strings.Join(in.Names, " "), args, ""))
 }
+
+// BackupLocationForget: lupakan lokasi yang disknya tidak dipakai lagi (hapus dari katalog; isi disk tidak disentuh). Hanya disk eksternal yang tidak terpasang dan bukan lokasi aktif;
+// `lab backup loc forget` memeriksa ulang semuanya.
+func BackupLocationForget(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Session) {
+	var in struct{ Loc string }
+	if !core.DecodeJSON(w, r, &in) {
+		return
+	}
+	if in.Loc == "internal" || !bkLocOK(in.Loc) {
+		core.WriteError(w, 400, "lokasi harus berupa disk eksternal di bawah /Volumes/<nama disk>")
+		return
+	}
+	if !a.RequireStepUp(w, ss) {
+		return
+	}
+	a.Record(w, ss, a.ClientIP(r), "backup_forget", in.Loc, a.Mutate([]string{"backup", "loc", "forget", "--loc", in.Loc}, ""))
+}

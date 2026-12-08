@@ -894,3 +894,5 @@ textarea.mono { width: 100%; }
 .loc-cell { display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 tr.row-off td { color: var(--muted); }
 .fs-tag { font-size: 12px; font-weight: 600; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 8px; }
+.loc-item { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.loc-item .loc-opt { flex: 1 1 260px; min-width: 0; }

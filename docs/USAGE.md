@@ -314,7 +314,7 @@ Backup ditulis ke **satu lokasi** dalam satu waktu. Di kartu **Lokasi backup** (
 - **Mengganti lokasi** tidak memindahkan backup lama: backup lama tetap di tempatnya dan tetap tampil di daftar dengan lokasinya. Pilih backup lalu **Pindahkan ke lokasi yang dipakai** untuk membawanya: tiap backup disalin, checksum diverifikasi, baru aslinya dihapus (gagal verifikasi = aslinya tetap).
 - Retensi (jumlah dan umur) hanya berlaku di lokasi yang dipakai. Backup di lokasi lama tidak dipangkas otomatis; hapus manual bila perlu.
 - Memilih lokasi **mematikan salinan offsite lama** (di bawah): modelnya kini satu lokasi.
-- Dari terminal: `lab backup loc list` (JSON), `lab backup loc set --loc internal` atau `--loc "/Volumes/<disk>"`, `lab backup loc move --names <tanggal-jam> ...`.
+- Dari terminal: `lab backup loc list` (JSON), `lab backup loc set --loc internal` atau `--loc "/Volumes/<disk>"`, `lab backup loc move --names <tanggal-jam> ...`. Disk lama yang tidak dipakai lagi: tombol **Hapus dari daftar** (atau `lab backup loc forget --loc "/Volumes/<disk>"`) menghapusnya dari daftar tanpa menyentuh isi disk; hanya untuk disk yang tidak terpasang dan bukan lokasi aktif.
 
 ## Salinan offsite lama (disk eksternal)
 Bagian ini berlaku bila Anda belum memilih lokasi di kartu **Lokasi backup**. Memilih lokasi mematikan salinan offsite ini. Salinan di disk yang sama bukan backup sungguhan. Atur tujuan di disk eksternal:
@@ -819,7 +819,7 @@ lab nginx test | reload
 ```
 lab backup run | list | prune | delete | ls | extract
 lab backup config                            # jadwal dan retensi
-lab backup loc list|set|move                  # lokasi backup tunggal (internal atau /Volumes/<disk>), pindahkan backup lama
+lab backup loc list|set|move|forget           # lokasi backup tunggal (internal atau /Volumes/<disk>), pindahkan backup lama
 lab backup dest status|set|clear              # tujuan offsite (--dir /Volumes/<disk>/...) dan kunci publik age (--age-recipient age1...)
 lab update check [--json]                    # dikelompokkan: runtime, layanan, aplikasi, alat, pustaka, panel
 lab update apply <paket> [--allow-pinned] [--dry-run]   # target: formula, mise:<alat>, npm:<aplikasi>, lib:all

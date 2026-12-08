@@ -113,6 +113,24 @@ def test_volumes_come_from_the_system_and_hide_system_and_network_mounts(sysx):
     assert next(v for v in vs if v["name"] == "Seagate")["weak_perms"] is False
 
 
+def test_volume_with_an_unsupported_name_is_listed_but_flagged(sysx):
+    ok, bad = sysx.add_disk("Bagus"), sysx.add_disk("Disk (2)")
+    sysx.mount_out = f"/dev/d1 on {ok} (apfs, local)\n/dev/d2 on {bad} (apfs, local)"
+    sysx.diskutil = {str(ok): {"Internal": False}, str(bad): {"Internal": False}}
+    vs = {v["name"]: v for v in L.volumes(sysx.run)}
+    assert vs["Bagus"]["supported"] is True and vs["Disk (2)"]["supported"] is False, "set_location akan menolak nama ini: UI tidak boleh menawarkannya"
+    with pytest.raises(SystemExit):
+        L.set_location(str(bad))
+
+
+def test_loc_list_does_not_scan_disks(sysx, capsys, monkeypatch):
+    d = sysx.add_disk("SSD - Ext")
+    L.set_location(loc_of(d))
+    monkeypatch.setattr(L, "scan_root", lambda loc: (_ for _ in ()).throw(AssertionError("loc list tidak boleh memindai disk")))
+    L.cmd(types.SimpleNamespace(lact="list", loc=None, names=None))
+    assert json.loads(capsys.readouterr().out)["active"] == str(d)
+
+
 def test_internal_disk_is_labelled_and_unknown_defaults_to_external(sysx):
     a, b = sysx.add_disk("Dua"), sysx.add_disk("Tiga")
     sysx.mount_out = f"/dev/d1 on {a} (apfs, local)\n/dev/d2 on {b} (apfs, local)"
@@ -398,3 +416,38 @@ def test_set_location_rejects_a_symlinked_root(sysx, tmp_path):
     with pytest.raises(SystemExit):
         L.set_location(str(d))
     assert not list(target.iterdir()), "tidak boleh menulis lewat symlink"
+
+
+# ----------------------------------------------------------------- lupakan lokasi
+
+
+def test_forget_removes_an_unplugged_location_from_the_catalog_only(sysx):
+    gone = sysx.add_disk("Dicabut", mounted=False)
+    folder = make_backup(gone / L.SUBDIR, "20260103-020000")
+    make_backup(sysx.internal, "20260101-020000")
+    L.save_catalog({"items": [{"loc": str(gone), "name": "20260103-020000", "at": 5, "size": 9, "files": []}, {"loc": L.INTERNAL, "name": "20260101-020000", "at": 1, "size": 1, "files": []}]})
+    assert L.forget(str(gone)) == 1
+    assert [i["loc"] for i in L.load_catalog()["items"]] == [L.INTERNAL]
+    assert folder.exists(), "isi disk tidak boleh disentuh"
+    assert str(gone) not in {r["id"] for r in L.locations(sysx.run)}
+
+
+def test_forget_refuses_internal_active_mounted_unknown_and_bad_input(sysx):
+    d = sysx.add_disk("SSD - Ext")
+    make_backup(d / L.SUBDIR, "20260105-020000")
+    L.set_location(str(d))
+    L.refresh()
+    for bad in (L.INTERNAL, str(d), "/etc", "", f"{sysx.vols}/../x", str(sysx.vols / "tidak-ada")):
+        with pytest.raises(SystemExit):
+            L.forget(bad)
+    L.set_location(L.INTERNAL)
+    with pytest.raises(SystemExit):
+        L.forget(str(d))  # terpasang
+    assert any(i["loc"] == str(d) for i in L.load_catalog()["items"])
+
+
+def test_cli_forget_prints_result(sysx, capsys):
+    gone = sysx.add_disk("Dicabut", mounted=False)
+    L.save_catalog({"items": [{"loc": str(gone), "name": "20260103-020000", "at": 5, "size": 9, "files": []}]})
+    L.cmd(types.SimpleNamespace(lact="forget", loc=str(gone), names=None))
+    assert "1 backup dilupakan" in capsys.readouterr().out and L.load_catalog()["items"] == []

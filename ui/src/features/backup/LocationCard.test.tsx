@@ -82,6 +82,13 @@ describe("kartu Lokasi backup", () => {
     expect(opt.textContent).toMatch(/cannot be written|tidak bisa ditulis/);
   });
 
+  it("disk dengan nama tidak didukung tampil, tidak bisa dipilih, dan dijelaskan", async () => {
+    await show([internal(), loc({ id: "/Volumes/Disk (2)", name: "Disk (2)", supported: false })]);
+    const opt = document.querySelectorAll(".loc-opt")[1];
+    expect(opt.querySelector("input")!.disabled).toBe(true);
+    expect(opt.textContent).toMatch(/not supported yet|belum didukung/);
+  });
+
   it("tombol Pakai hanya aktif bila memilih lokasi lain yang bisa dipilih", async () => {
     await show([internal(), loc({})]);
     expect(useBtn().disabled).toBe(true);
@@ -149,6 +156,46 @@ describe("kartu Lokasi backup", () => {
     fireEvent.click(radios()[1]);
     fireEvent.click(useBtn());
     expect(document.querySelector("[role=dialog]")!.textContent).not.toMatch(/offsite/);
+  });
+
+  const forgetBtns = () => [...document.querySelectorAll<HTMLButtonElement>(".loc-item button")].filter((b) => /Remove from list|Hapus dari daftar/.test(b.textContent ?? ""));
+  const gone = () => loc({ id: "/Volumes/HDD - RA", name: "HDD - RA", mounted: false, count: 4, fs: "", total: 0, free: 0, writable: false });
+
+  it("tombol hapus dari daftar hanya untuk disk eksternal yang tidak terpasang dan bukan lokasi aktif", async () => {
+    await show([internal({ active: false }), loc({}), gone(), loc({ id: "/Volumes/Aktif", name: "Aktif", active: true, mounted: false })]);
+    const items = [...document.querySelectorAll(".loc-item")];
+    expect(items.map((i) => !!i.querySelector("button"))).toEqual([false, false, true, false]);
+    expect(forgetBtns()).toHaveLength(1);
+  });
+
+  it("hapus dari daftar: konfirmasi lalu POST hanya id lokasi, muat ulang induk, dan beri tahu", async () => {
+    const changed = vi.fn();
+    await show([internal(), gone()], { onChanged: changed });
+    fireEvent.click(forgetBtns()[0]);
+    const dlg = document.querySelector("[role=dialog]")!;
+    expect(dlg.textContent).toMatch(/HDD - RA/);
+    expect(dlg.textContent).toMatch(/Nothing on the disk is touched|Isi disk tidak disentuh/);
+    expect(posts).toHaveLength(0);
+    fireEvent.click([...dlg.querySelectorAll("button")].find((b) => /Remove from list|Hapus dari daftar/.test(b.textContent ?? ""))!);
+    await waitFor(() => expect(posts).toEqual([{ u: "/api/backups/location/forget", b: { loc: "/Volumes/HDD - RA" } }]));
+    await waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
+    expect(document.querySelector("[role=dialog]")).toBeNull();
+    expect(document.body.textContent).toMatch(/HDD - RA removed from the list|HDD - RA dihapus dari daftar/);
+  });
+
+  it("hapus dari daftar: batal tidak mengirim apa pun; galat tampil dan dialog tetap terbuka", async () => {
+    const changed = vi.fn();
+    await show([internal(), gone()], { onChanged: changed });
+    fireEvent.click(forgetBtns()[0]);
+    fireEvent.click(screen.getByRole("button", { name: /Cancel|Batal/ }));
+    expect(posts).toHaveLength(0);
+    postErr = new Error("lokasi aktif tidak bisa dilupakan");
+    fireEvent.click(forgetBtns()[0]);
+    const dlg = document.querySelector("[role=dialog]")!;
+    fireEvent.click([...dlg.querySelectorAll("button")].find((b) => /Remove from list|Hapus dari daftar/.test(b.textContent ?? ""))!);
+    await waitFor(() => expect(dlg.textContent).toMatch(/tidak bisa dilupakan/));
+    expect(document.querySelector("[role=dialog]")).toBeTruthy();
+    expect(changed).not.toHaveBeenCalled();
   });
 
   it("galat memuat ditampilkan, bukan kartu kosong", async () => {

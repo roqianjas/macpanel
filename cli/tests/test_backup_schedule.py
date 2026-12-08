@@ -171,3 +171,11 @@ def test_a_second_run_is_refused_while_one_is_running(tmp_path):
 def test_a_stale_lock_from_a_dead_run_is_cleared(tmp_path):
     r = run_script(tmp_path, None, lock_pid=2**22 - 3)
     assert "sedang berjalan" not in r.stdout and "dilewati" not in r.stdout
+
+
+def test_script_uses_fixed_string_mount_match_and_private_copy_modes():
+    src = open(SCRIPT).read()
+    assert 'grep -qF " on $VOLX ("' in src, "nama disk bukan regex: '.' dan '+' tidak boleh cocok sembarang"
+    assert 'chmod -R go-rwx "$ROOTDIR/$TS"' in src, "salinan di disk APFS harus privat: openrsync menyalin izin sumber dan mengabaikan umask"
+    code = "\n".join(l for l in src.splitlines() if not l.lstrip().startswith("#"))
+    assert "--chmod" not in code, "rsync bawaan macOS (openrsync) menolak --chmod: backup gagal"

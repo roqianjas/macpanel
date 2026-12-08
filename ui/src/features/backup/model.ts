@@ -19,6 +19,8 @@ export interface BackupLoc {
   weak_perms: boolean;
   /** Backup yang ditemukan langsung di disk ini (mis. dari pemakaian sebelumnya). */
   found: number;
+  /** false: nama disk memuat karakter di luar pola aman (mis. tanda kurung), server menolaknya. */
+  supported?: boolean;
 }
 
 export interface LocsResponse {
@@ -26,12 +28,13 @@ export interface LocsResponse {
   locations: BackupLoc[];
 }
 
-export type Pick = "ok" | "unmounted" | "readonly";
+export type Pick = "ok" | "unmounted" | "readonly" | "unsupported";
 
 /** Bisa dipilih? Disk yang dicabut atau tidak bisa ditulis tetap tampil (agar daftar tidak menghilang) tetapi tidak bisa dipilih. */
 export function pickable(l: BackupLoc): Pick {
   if (!l.mounted) return "unmounted";
   if (!l.writable) return "readonly";
+  if (l.supported === false) return "unsupported";
   return "ok";
 }
 
