@@ -896,3 +896,28 @@ tr.row-off td { color: var(--muted); }
 .fs-tag { font-size: 12px; font-weight: 600; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 8px; }
 .loc-item { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .loc-item .loc-opt { flex: 1 1 260px; min-width: 0; }
+
+/* Penjelajah isi backup */
+.bk-where { padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--raised); gap: 10px; margin: 0; }
+.bk-where > div { grid-template-columns: 110px minmax(0, 1fr); align-items: center; }
+.bk-where dd { margin: 0; min-width: 0; }
+.bk-disk { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.copy-path { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.copy-path code { min-width: 0; flex: 1 1 auto; overflow-wrap: anywhere; }
+.bk-crumbs { list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; margin: 0; padding: 0; }
+.bk-crumbs li { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.bk-crumb, .bk-here { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; overflow-wrap: anywhere; }
+.bk-here { font-weight: 700; color: var(--text); }
+.bk-sep { color: var(--muted); flex: none; }
+.bk-tbl, .tbl.bk-tbl { min-width: 0; }
+.bk-open, .bk-flat { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; overflow-wrap: anywhere; text-align: left; }
+.bk-open svg, .bk-flat svg { flex: none; color: var(--muted); }
+.bk-bad { display: block; }
+.bk-tbl .col-size { text-align: right; }
+.bk-tbl th.col-size { text-align: right; }
+.row-path { display: block; overflow-wrap: anywhere; margin-top: 2px; }
+.loc-now { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0; }
+.loc-now code { overflow-wrap: anywhere; }
+@media (pointer: coarse) { .bk-crumb, .bk-here, .bk-open, .bk-flat { min-height: 44px; } }
+@media (max-width: 560px) { .bk-tbl .col-mod { display: none; } .bk-where > div { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
+.bk-browse .tbl-wrap { margin: 0; padding: 0; }

@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"net/url"
 	"strings"
 	"testing"
 
@@ -10,8 +11,8 @@ import (
 func TestBackupListAndLocationsCarryLocationFields(t *testing.T) {
 	o := testenv.NewOpsEnv(t, testenv.FakeDev)
 	code, body := o.As(o.Cookie, o.Csrf, "GET", "/api/backups", "")
-	if code != 200 || !strings.Contains(body, `"loc":"internal"`) || !strings.Contains(body, `"available":true`) || !strings.Contains(body, `"active":"internal"`) {
-		t.Fatalf("GET /api/backups: %d %s", code, body)
+	if code != 200 || !strings.Contains(body, `"loc":"internal"`) || !strings.Contains(body, `"available":true`) || !strings.Contains(body, `"active":"internal"`) || !strings.Contains(body, `"path":"~/MacPanel/backup/staging/20261116-180701"`) {
+		t.Fatalf("GET /api/backups (harus membawa path folder tiap backup): %d %s", code, body)
 	}
 	code, body = o.As(o.Cookie, o.Csrf, "GET", "/api/backups/locations", "")
 	if code != 200 || !strings.Contains(body, `"locations"`) || !strings.Contains(body, `"weak_perms"`) || !strings.Contains(body, `"active":"internal"`) {
@@ -92,5 +93,41 @@ func TestBackupLocationForgetValidatesAndNeedsStepUp(t *testing.T) {
 	}
 	if !strings.Contains(o.Calls(), "[backup][loc][forget][--loc][/Volumes/HDD - RA]") {
 		t.Fatalf("argumen salah: %q", o.Calls())
+	}
+}
+
+func TestBackupBrowsePathRulesAllowRealNamesAndKeepShellSafety(t *testing.T) {
+	o := testenv.NewDB8Env(t)
+	for _, p := range []string{"MacPanel/wwwroot/app/(main)", "app/[id]/page.tsx", "docs/100%/a b.txt", "caf\u00e9/\u65e5\u672c.txt", "a/._b"} {
+		if w := o.Do("GET", "/api/backups/ls?name=20261117-023004&part=developer&prefix="+url.QueryEscape(p), "", o.Cookie, "", nil); w.Code != 200 {
+			t.Errorf("nama nyata %q harus sah: %d", p, w.Code)
+		}
+	}
+	code, body := o.As(o.Cookie, o.Csrf, "GET", "/api/backups/ls?name=20261117-023004&part=developer", "")
+	for _, want := range []string{`"archive"`, `"path":"~/MacPanel/backup/staging/20261117-023004/developer.tar.gz"`, `"files":3`, `"size":30`, `"ok":true`, `"missing":false`} {
+		if code != 200 || !strings.Contains(body, want) {
+			t.Errorf("ls harus meneruskan %s: %d %s", want, code, body)
+		}
+	}
+	before := o.Calls()
+	for _, p := range []string{"a;id", "a$(id)", "a`id`", "a|b", "a>b", "a<b", "a\\b", "a\"b", "a*", "a?", "-x", "a/../b", "a\x00b", "a\nb", strings.Repeat("a", 301)} {
+		if w := o.Do("GET", "/api/backups/ls?name=20261117-023004&part=developer&prefix="+url.QueryEscape(p), "", o.Cookie, "", nil); w.Code != 400 {
+			t.Errorf("prefix %q harus ditolak: %d", p, w.Code)
+		}
+	}
+	if o.Calls() != before {
+		t.Fatalf("lab terpanggil oleh input buruk: %s", o.Calls())
+	}
+}
+
+func TestBackupBrowseReportsUnavailableArchiveAndNeverReturnsNullEntries(t *testing.T) {
+	o := testenv.NewDB8Env(t)
+	code, body := o.As(o.Cookie, o.Csrf, "GET", "/api/backups/ls?name=20250101-000000&part=developer", "")
+	if code != 404 || !strings.Contains(body, "arsip tidak ada (disk lokasinya mungkin sedang tidak terpasang)") {
+		t.Fatalf("arsip hilang harus 404 dengan penyebab yang jelas, bukan 502 generik: %d %s", code, body)
+	}
+	code, body = o.As(o.Cookie, o.Csrf, "GET", "/api/backups/ls?name=20250102-000000&part=developer", "")
+	if code != 200 || !strings.Contains(body, `"entries":[]`) || strings.Contains(body, `"entries":null`) {
+		t.Fatalf("entri kosong harus [] (UI memanggil .length): %d %s", code, body)
 	}
 }

@@ -6,8 +6,9 @@ import { fmtBytes } from "../lib";
 import { ListSearch, Pager, useListView, FilterTabs } from "../features/list/ListTools";
 import type { Facet } from "../features/list/paging";
 import { newestName } from "../features/list/paging";
-import { Alert, Card, Chip, ConfirmDialog, Field, Modal, PageHead, State, useLoad } from "../ui";
+import { Alert, Card, Chip, ConfirmDialog, Field, PageHead, State, useLoad } from "../ui";
 import { CleanupCard, ExtrasCard } from "./BackupCleanup";
+import BrowseModal from "../features/backup/BrowseModal";
 import LocationCard, { useLocations } from "../features/backup/LocationCard";
 import { activeOf, canMove, INTERNAL, locLabel } from "../features/backup/model";
 import { useT } from "../i18n";
@@ -21,6 +22,8 @@ interface Row {
   /** Lokasi backup ("internal" atau /Volumes/<disk>) dan apakah disknya terpasang sekarang. */
   loc: string;
   available: boolean;
+  /** Folder backup ini, jalur lengkap. */
+  path?: string;
 }
 
 const DAY = 86400;
@@ -124,9 +127,10 @@ export default function Backups() {
                     <td className="nowrap">{fmtBytes(r.size)}</td>
                     <td className="small">
                       <span className="loc-cell">
-                        {diskName(r.loc)}
+                        <strong>{diskName(r.loc)}</strong>
                         {!r.available && <Chip tone="mute">{t("ops.bkl.notFound")}</Chip>}
                       </span>
+                      {r.path && <span className="mono small muted row-path" title={r.path}>{r.path}</span>}
                     </td>
                     <td className="mono small cell-trunc" title={r.files.join(", ")}>
                       {r.files.join(", ")}
@@ -180,7 +184,7 @@ export default function Backups() {
           onClose={() => setMoveAsk(false)}
         />
       )}
-      {browse && <Browse name={browse} onClose={() => setBrowse(null)} />}
+      {browse && <BrowseModal name={browse} onClose={() => setBrowse(null)} />}
       <Card title={t("ops.bk.restore")}>
         <p className="small">{t("ops.bk.restoreA")} <span className="mono">~/MacPanel/backup/restore/</span>{t("ops.bk.restoreB")}</p>
       </Card>
@@ -248,63 +252,5 @@ function Schedule() {
         </form>
       </State>
     </Card>
-  );
-}
-
-function Browse({ name, onClose }: { name: string; onClose: () => void }) {
-  const t = useT();
-  const [part, setPart] = useState<"developer" | "dotfiles">("developer");
-  const [prefix, setPrefix] = useState("");
-  const q = useLoad(() => get<{ entries: { name: string; dir: boolean }[] }>(`/api/backups/ls?name=${name}&part=${part}&prefix=${encodeURIComponent(prefix)}`), [name, part, prefix]);
-  const [msg, setMsg] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
-  const extract = async (path: string) => {
-    setMsg(null);
-    try {
-      const r = await post<{ job: number }>("/api/backups/extract", { name, part, path });
-      trackJob(r.job, t("ops.bk.extractJob", { path }), (j) => setMsg(j.status === "ok" ? { tone: "ok", text: j.output.split("\n").filter(Boolean).pop() ?? t("ops.done") } : { tone: "bad", text: j.output || t("ops.failed") }));
-    } catch (x) {
-      setMsg({ tone: "bad", text: errText(x) });
-    }
-  };
-  const crumbs = prefix ? prefix.split("/") : [];
-  return (
-    <Modal title={t("ops.bk.browseTitle", { name })} onClose={onClose} wide>
-      <div className="stack">
-        <div className="seg" role="group" aria-label={t("ops.bk.section")}>
-          {(["developer", "dotfiles"] as const).map((p) => (
-            <button key={p} type="button" className={`seg-btn ${part === p ? "on" : ""}`} aria-pressed={part === p} onClick={() => { setPart(p); setPrefix(""); }}>
-              {p === "developer" ? t("ops.bk.devFolder") : t("ops.bk.dotfiles")}
-            </button>
-          ))}
-        </div>
-        <p className="small mono">
-          <button type="button" className="linklike" onClick={() => setPrefix("")}>/</button>
-          {crumbs.map((c, i) => (
-            <span key={i}> / <button type="button" className="linklike" onClick={() => setPrefix(crumbs.slice(0, i + 1).join("/"))}>{c}</button></span>
-          ))}
-        </p>
-        {msg && <Alert tone={msg.tone}>{msg.text}</Alert>}
-        <State loading={q.loading && !q.data} error={q.error} empty={!!q.data && q.data.entries.length === 0} emptyText={t("list.empty")} onRetry={q.reload}>
-          <ul className="list ext-list">
-            {q.data?.entries.map((e) => {
-              const full = prefix ? `${prefix}/${e.name}` : e.name;
-              return (
-                <li key={e.name} className="list-row">
-                  {e.dir ? (
-                    <button type="button" className="linklike mono" onClick={() => setPrefix(full)}>{e.name}/</button>
-                  ) : (
-                    <span className="mono">{e.name}</span>
-                  )}
-                  <button className="btn btn-sm" onClick={() => extract(full)}>
-                    {t("ops.bk.extract")}<span className="sr"> {full}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </State>
-        <p className="small muted">{t("ops.bk.extractA")} <span className="mono">{t("ops.bk.restorePath")}</span>{t("ops.bk.extractB")}</p>
-      </div>
-    </Modal>
   );
 }

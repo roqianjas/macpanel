@@ -4,10 +4,11 @@ import json
 import os
 import re
 import shutil
-import subprocess
 import sys
+import tarfile
 import time
 
+from labcli import backupidx as idx
 from labcli import backuploc as loc
 from labcli.core import ENV, HOME, OPS, ROOT, die, du_kb, sh, stream
 
@@ -132,6 +133,7 @@ def bk_remove(name):
     if p.is_symlink() or not p.is_dir() or p.resolve().parent != loc.root_of(hit[0]).resolve():
         die("backup tidak ada")
     shutil.rmtree(p)
+    idx.forget(name)
 
 
 def extras_list(kind):
@@ -278,43 +280,69 @@ def bk_config(a):
 
 
 def bk_ls(a):
+    """Isi satu folder di dalam arsip + keterangan arsip (lokasi, path, ukuran). Dibaca dari indeks, bukan dari arsip, jadi klik folder instan."""
     f = bk_archive(a.name, a.part)
-    pre = (a.prefix or "").strip("/")
-    if pre and (not PATH_OK.match(pre) or ".." in pre.split("/")):
+    pre = idx.norm(a.prefix or "")
+    if pre and not path_ok(pre):
         die("path tidak valid")
-    r = subprocess.run(["/usr/bin/tar", "-tzf", str(f)], capture_output=True, text=True)
-    if r.returncode:
-        die("arsip tidak terbaca")
-    seen = {}
-    for l in r.stdout.splitlines():
-        l = l.strip("/")
-        if pre and not (l == pre or l.startswith(pre + "/")):
-            continue
-        rest = l[len(pre) :].lstrip("/") if pre else l
-        if not rest:
-            continue
-        head, _, tail = rest.partition("/")
-        if any(x in head for x in ("node_modules", ".git")) and tail:
-            seen.setdefault(head, True)
-        seen[head] = seen.get(head, False) or bool(tail)
-    ents = sorted(seen.items(), key=lambda kv: (not kv[1], kv[0].lower()))[:500]
-    print(json.dumps(dict(prefix=pre, entries=[dict(name=n, dir=d) for n, d in ents])))
+    hit = loc.find(a.name)
+    st = f.stat()
+    index = idx.load(f)
+    got = idx.entries(index, pre)
+    out = dict(
+        prefix=pre,
+        entries=[dict(e, ok=path_ok(f"{pre}/{e['name']}" if pre else e["name"])) for e in (got[0] if got else [])],
+        truncated=bool(got and got[1]),
+        missing=got is None,
+        archive=dict(
+            name=a.name,
+            part=a.part,
+            file=f.name,
+            path=loc.tilde(f),
+            loc=hit[0] if hit else "",
+            disk=loc.display_name(hit[0]) if hit else "",
+            size=st.st_size,
+            at=int(st.st_mtime),
+            files=index["files"],
+            bytes=index["bytes"],
+        ),
+    )
+    print(json.dumps(out))
+
+
+PATH_BAD = set(';$`|<>\\"*?')  # sama dengan internal/backup bkPathRE
+
+
+def path_ok(p):
+    """Jalur di dalam arsip: dicocokkan LITERAL (tarfile, bukan glob), jadi tanda kurung, kurung siku, dan % boleh. Ditolak: karakter kendali, metakarakter shell/glob,
+    segmen '..', awalan '-' (dibaca sebagai opsi oleh argparse), dan terlalu panjang."""
+    return bool(p) and len(p) <= 300 and not p.startswith("-") and ".." not in p.split("/") and not any(ord(c) < 32 or ord(c) == 127 or c in PATH_BAD for c in p)
 
 
 def bk_extract(a):
     f = bk_archive(a.name, a.part)
-    p = (a.path or "").strip("/")
-    if not p or not PATH_OK.match(p) or ".." in p.split("/") or p.startswith("-"):
+    p = idx.norm(a.path or "")
+    if not p or not path_ok(p):
         die("path tidak valid")
     RESTORE_DIR.mkdir(parents=True, exist_ok=True)
     os.chmod(RESTORE_DIR, 0o700)
     dest = RESTORE_DIR / f"{a.name}-{a.part}-{time.strftime('%H%M%S')}"
     dest.mkdir(mode=0o700)
-    r = subprocess.run(["/usr/bin/tar", "-xzf", str(f), "-C", str(dest), "--", p], capture_output=True, text=True)
-    if r.returncode:
+    n = 0
+    try:
+        # tarfile + filter="data": cocok persis nama/awalan (bukan glob seperti bsdtar, yang menganggap [id] dan * sebagai pola), tolak jalur absolut, '..', dan tautan keluar folder tujuan
+        with tarfile.open(f, "r|gz") as tf:
+            for m in tf:
+                name = idx.norm(m.name)
+                if name == p or name.startswith(p + "/"):
+                    tf.extract(m, dest, filter="data")
+                    n += 1
+    except (tarfile.TarError, OSError) as e:
         shutil.rmtree(dest, ignore_errors=True)
-        die("ekstrak gagal: " + (r.stderr or "").strip()[-200:])
-    n = sum(1 for _ in dest.rglob("*"))
+        die("ekstrak gagal: " + str(e)[-200:])
+    if n == 0:
+        shutil.rmtree(dest, ignore_errors=True)
+        die("path tidak ada di arsip")
     print(f"OK: {n} entri diekstrak ke {dest} (berkas asli tidak disentuh; salin manual bila perlu)")
 
 

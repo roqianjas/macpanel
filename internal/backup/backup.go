@@ -122,6 +122,8 @@ type BackupRow struct {
 	// Loc: lokasi backup ("internal" atau /Volumes/<disk>[/sub]); Available false = disk lokasinya sedang tidak terpasang (baris tetap ditampilkan).
 	Loc       string `json:"loc"`
 	Available bool   `json:"available"`
+	// Path: folder backup ini, jalur lengkap (~/... untuk disk internal, /Volumes/<disk>/... untuk eksternal).
+	Path string `json:"path"`
 }
 
 func Backups(a *core.App, w http.ResponseWriter, r *http.Request, _ *store.Session) {
@@ -180,7 +182,9 @@ const bkMoveMax = 10
 
 var bkTimeRE = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
 
-var bkPathRE = regexp.MustCompile(`^[A-Za-z0-9._@+ /-]{1,300}$`)
+// bkPathRE: jalur di dalam arsip. Dicocokkan LITERAL oleh `lab backup extract` (tarfile, bukan glob), jadi tanda kurung, kurung siku, dan % (mis. "(main)", "[id]")
+// aman. Yang tetap ditolak: karakter kendali, metakarakter shell dan glob (; $ ` | < > \ " * ?). Awalan "-" ditolak agar tidak dibaca sebagai opsi.
+var bkPathRE = regexp.MustCompile("^[^\\x00-\\x1f\\x7f;$`|<>\\\\\"*?]{1,300}$")
 
 func bkPathOK(p string) bool {
 	if !bkPathRE.MatchString(p) || strings.HasPrefix(p, "-") {
@@ -242,6 +246,15 @@ func BackupCfgSet(a *core.App, w http.ResponseWriter, r *http.Request, ss *store
 	a.Record(w, ss, a.ClientIP(r), "backup_config", in.Time+" keep "+strconv.Itoa(in.Keep), a.Mutate([]string{"backup", "config", "set", "--time", in.Time, "--keep", strconv.Itoa(in.Keep), "--days", strconv.Itoa(in.Days), "--extra-days", strconv.Itoa(in.ExtraDays), "--enabled", enabled, "--every-days", strconv.Itoa(every)}, ""))
 }
 
+// BackupEntry: satu berkas/folder di dalam arsip. Size folder = jumlah rekursif; OK false = nama memuat karakter yang tidak didukung (tidak bisa dibuka/diekstrak).
+type BackupEntry struct {
+	Name  string `json:"name"`
+	Dir   bool   `json:"dir"`
+	Size  int64  `json:"size"`
+	Mtime int64  `json:"mtime"`
+	OK    bool   `json:"ok"`
+}
+
 func BackupLs(a *core.App, w http.ResponseWriter, r *http.Request, _ *store.Session) {
 	q := r.URL.Query()
 	name, part, prefix := q.Get("name"), q.Get("part"), q.Get("prefix")
@@ -253,17 +266,25 @@ func BackupLs(a *core.App, w http.ResponseWriter, r *http.Request, _ *store.Sess
 	if prefix != "" {
 		args = append(args, prefix)
 	}
-	res := a.RunLabTimeout(args, "", 60e9)
+	// Pembacaan pertama sebuah arsip membangun indeksnya (beberapa detik; lebih lama di disk eksternal yang lambat); sesudahnya instan.
+	res := a.RunLabTimeout(args, "", 180e9)
 	var l struct {
-		Prefix  string `json:"prefix"`
-		Entries []struct {
-			Name string `json:"name"`
-			Dir  bool   `json:"dir"`
-		} `json:"entries"`
+		Prefix    string         `json:"prefix"`
+		Entries   []BackupEntry  `json:"entries"`
+		Truncated bool           `json:"truncated"`
+		Missing   bool           `json:"missing"`
+		Archive   map[string]any `json:"archive"`
+	}
+	if res.Code != 0 && strings.Contains(res.Out, "arsip tidak ada") {
+		core.WriteError(w, 404, "arsip tidak ada (disk lokasinya mungkin sedang tidak terpasang)")
+		return
 	}
 	if res.Code != 0 || !core.ParseLabJSON(res.Out, &l) {
 		core.WriteError(w, 502, "gagal membaca isi arsip")
 		return
+	}
+	if l.Entries == nil {
+		l.Entries = []BackupEntry{}
 	}
 	core.WriteJSON(w, 200, l)
 }

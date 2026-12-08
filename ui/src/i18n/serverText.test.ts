@@ -9,17 +9,20 @@ const repo = join(process.cwd(), "..");
 
 describe("teks server di UI dua bahasa", () => {
   it("pesan offsite ada di kode server dan diterjemahkan di en dan id", () => {
-    const go = readFileSync(join(repo, "internal/system/backupsched.go"), "utf8");
+    const go = ["internal/system/backupsched.go", "internal/backup/backup.go"].map((f) => readFileSync(join(repo, f), "utf8")).join("\n");
     const py = readFileSync(join(repo, "cli/labcli/backupdest.py"), "utf8");
-    for (const msg of Object.keys(OTHER_ERRORS)) {
-      expect(go).toContain(msg);
-      expect(py).toContain(msg);
-    }
+    for (const msg of Object.keys(OTHER_ERRORS)) expect(go, `pesan hilang dari kode server: ${msg}`).toContain(msg);
+    expect(py).toContain("disk tujuan tidak terpasang atau salinan hilang");
     setLang("en");
     expect(errMsg("disk tujuan tidak terpasang atau salinan hilang")).toMatch(/not mounted/);
     setLang("id");
     expect(errMsg("disk tujuan tidak terpasang atau salinan hilang")).toMatch(/tidak terpasang/);
     expect(errMsg("pesan yang tidak dikenal")).toBe("pesan yang tidak dikenal");
+    setLang("en");
+    expect(errMsg("arsip tidak ada (disk lokasinya mungkin sedang tidak terpasang)")).toMatch(/not available.*unplugged/);
+    expect(errMsg("gagal membaca isi arsip")).toMatch(/Could not read/);
+    setLang("id");
+    expect(errMsg("arsip tidak ada (disk lokasinya mungkin sedang tidak terpasang)")).toMatch(/tidak tersedia.*dicabut/);
   });
 
   it("detail peringatan offsite menerjemahkan galat server", () => {

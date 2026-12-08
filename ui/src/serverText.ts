@@ -44,6 +44,8 @@ export const SERVER_ERRORS: Record<string, string> = {
 /** Pesan galat non-Docker yang dikirim server (backup offsite). Dijaga serverText.test.ts. */
 export const OTHER_ERRORS: Record<string, string> = {
   "disk tujuan tidak terpasang atau salinan hilang": "err.backup.0",
+  "arsip tidak ada (disk lokasinya mungkin sedang tidak terpasang)": "err.backup.1",
+  "gagal membaca isi arsip": "err.backup.2",
 };
 export const errMsg = (msg: string) => {
   const k = SERVER_ERRORS[msg] ?? OTHER_ERRORS[msg];

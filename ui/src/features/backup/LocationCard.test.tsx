@@ -56,6 +56,24 @@ describe("kartu Lokasi backup", () => {
     expect(txt).toMatch(/In use|Dipakai/);
   });
 
+  it("tiap lokasi menampilkan folder backup-nya, dan ringkasan menyebut ke mana backup baru disimpan", async () => {
+    await show([
+      internal({ path: "~/MacPanel/backup/staging" }),
+      loc({ path: "/Volumes/SSD - Ext/macmini-backup" }),
+      loc({ id: "/Volumes/Lama", name: "Lama", mounted: false, fs: "", path: "/Volumes/Lama/macmini-backup" }),
+    ]);
+    expect([...document.querySelectorAll(".loc-opt .row-path")].map((e) => e.textContent!.replace(/^.*?: /, ""))).toEqual(["~/MacPanel/backup/staging", "/Volumes/SSD - Ext/macmini-backup", "/Volumes/Lama/macmini-backup"]);
+    const now = document.querySelector(".loc-now")!;
+    expect(now.textContent).toMatch(/Internal disk|Disk internal/);
+    expect(now.textContent).toContain("~/MacPanel/backup/staging");
+    expect(now.textContent).toMatch(/New backups are saved to|Backup baru disimpan di/);
+  });
+
+  it("tanpa data path (server lama) kartu tetap tampil tanpa baris path", async () => {
+    await show([internal(), loc({})]);
+    expect(document.querySelectorAll(".loc-opt .row-path")).toHaveLength(0);
+  });
+
   it("exFAT memperingatkan izin berkas, APFS tidak", async () => {
     await show([internal(), loc({}), loc({ id: "/Volumes/Seagate", name: "Seagate", fs: "exfat", weak_perms: true })]);
     const notes = [...document.querySelectorAll(".loc-note")].map((n) => n.textContent!);

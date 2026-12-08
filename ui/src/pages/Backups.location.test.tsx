@@ -54,6 +54,20 @@ describe("halaman Backup dengan lokasi tunggal", () => {
   beforeEach(() => { posts.length = 0; jobCb = null; });
   afterEach(cleanup);
 
+  it("tiap baris menyebut disk DAN folder lengkap tempat backup itu berada", async () => {
+    const withPath = (r: R, path: string): R & { path: string } => ({ ...r, path });
+    await load(
+      { active: "internal", offsite: false, backups: [withPath(row("20260105-020000", 1, EXT), "/Volumes/SSD - Ext/macmini-backup/20260105-020000"), withPath(row("20260101-020000", 5, "internal"), "~/MacPanel/backup/staging/20260101-020000")] },
+      locs("internal"),
+    );
+    const paths = rows().map((r) => [r.querySelector(".loc-cell strong")!.textContent, r.querySelector(".row-path")!.textContent]);
+    expect(paths).toEqual([
+      ["SSD - Ext", "/Volumes/SSD - Ext/macmini-backup/20260105-020000"],
+      [expect.stringMatching(/Internal disk|Disk internal/), "~/MacPanel/backup/staging/20260101-020000"],
+    ]);
+    expect(rows()[0].querySelector(".row-path")!.getAttribute("title")).toBe("/Volumes/SSD - Ext/macmini-backup/20260105-020000");
+  });
+
   it("tiap baris menunjukkan lokasinya; yang disknya dicabut tetap ada, tertanda, dan tidak bisa dipilih atau dijelajahi", async () => {
     await load({ active: "internal", offsite: false, backups: [row("20260105-020000", 1, EXT, false), row("20260103-020000", 3, "internal"), row("20260101-020000", 5, "internal")] }, locs("internal"));
     const gone = rowOf("developer")!;

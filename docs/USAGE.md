@@ -331,7 +331,10 @@ Bagian ini berlaku bila Anda belum memilih lokasi di kartu **Lokasi backup**. Me
 
 ## Halaman Backup
 - Lihat daftar arsip dan ukurannya.
-- **Jelajahi** isi arsip dan ekstrak berkas ke `backup/restore/`; berkas aslinya tidak ditimpa.
+- **Jelajahi** isi arsip dan ekstrak berkas atau folder ke `backup/restore/`; berkas aslinya tidak ditimpa. Bagian atas jendela menyebut **di disk mana** arsip berada, **jalur lengkapnya** (dengan tombol salin), ukuran, dan jumlah berkas. Tiap baris menampilkan ukuran dan tanggal ubah (ukuran folder = jumlah semua isinya), remah jalur di atas daftar bisa diklik untuk naik tingkat, dan daftar panjang dibagi per halaman dengan kotak cari. Pembacaan pertama sebuah arsip besar butuh beberapa detik (isinya diindeks); sesudahnya setiap folder terbuka seketika.
+  - Hasil ekstrak ada di **Mac mini**, bukan di komputer yang Anda pakai untuk membuka panel. Jalurnya ditampilkan setelah selesai.
+  - Nama berisi tanda kurung, kurung siku, atau `%` (mis. folder `(main)` atau `[id]`) bisa dibuka dan diekstrak. Nama yang memuat titik koma, tanda dolar, backtick, pipa, kurung sudut, garis miring terbalik, tanda kutip ganda, bintang, atau tanda tanya ditampilkan tetapi tidak bisa diekstrak, dan baris itu diberi penjelasan.
+  - Berkas `._nama` (metadata macOS) disembunyikan dari daftar; tetap ikut saat folder induknya diekstrak.
 - **Bersihkan**: hapus per pilihan atau otomatis menurut retensi, dengan pratinjau sebelum dijalankan. Hanya berkas berpola dump atau ekstrak yang dihapus.
 
 ## Penting

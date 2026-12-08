@@ -61,6 +61,13 @@ def is_mounted(loc):
     return True if loc == INTERNAL else bd.mounted(loc)
 
 
+def tilde(p):
+    """Jalur untuk ditampilkan: /Users/<nama>/... jadi ~/... (di dalam disk eksternal tetap /Volumes/...)."""
+    s = str(p)
+    h = str(HOME)
+    return "~" + s[len(h) :] if s == h or s.startswith(h + "/") else s
+
+
 def display_name(loc):
     return "" if loc == INTERNAL else loc[len("/Volumes/") :]
 
@@ -168,7 +175,7 @@ def refresh():
 
 
 def listing():
-    return [dict(i, available=is_mounted(i["loc"])) for i in refresh()["items"]]
+    return [dict(i, available=is_mounted(i["loc"]), path=tilde(root_of(i["loc"]) / i["name"])) for i in refresh()["items"]]
 
 
 def find(name):
@@ -218,6 +225,7 @@ def locations(run=None):
                 "mounted": is_mounted(loc),
                 "active": loc == act,
                 "count": count,
+                "path": tilde(root_of(loc)),
                 **row,
             }
         )

@@ -65,6 +65,13 @@ export default function LocationCard({ q, legacyOffsite, onChanged }: { q: Retur
       <State loading={q.loading && !q.data} error={q.error} empty={!!q.data && locs.length === 0} emptyText={t("ops.bkl.none")} onRetry={q.reload}>
         <div className="stack">
           <p className="small muted">{t("ops.bkl.intro")}</p>
+          {active && (
+            <p className="loc-now">
+              <span className="muted small">{t("ops.bkl.nowAt")}</span>
+              <strong>{nameOf(active)}</strong>
+              {active.path && <code className="mono small" title={active.path}>{active.path}</code>}
+            </p>
+          )}
           {done && <Alert tone="ok">{done}</Alert>}
           <fieldset className="loc-list">
             <legend className="sr">{t("ops.bkl.legend")}</legend>
@@ -85,6 +92,7 @@ export default function LocationCard({ q, legacyOffsite, onChanged }: { q: Retur
                       {l.id !== INTERNAL && !l.mounted && <Chip tone="mute">{t("ops.bkl.notFound")}</Chip>}
                       {l.fs && l.mounted && <span className="fs-tag">{fsLabel(l.fs)}</span>}
                     </span>
+                    {l.path && <span className="mono small row-path" title={l.path}><span className="sr">{t("ops.bkl.folderOf")}: </span>{l.path}</span>}
                     <span className="small muted">
                       {l.mounted
                         ? [t("ops.bkl.free", { free: fmtBytes(l.free), total: fmtBytes(l.total) }), !l.active && l.found > 0 ? t("ops.bkl.found", { n: l.found }) : ""].filter(Boolean).join(" · ")

@@ -21,6 +21,8 @@ export interface BackupLoc {
   found: number;
   /** false: nama disk memuat karakter di luar pola aman (mis. tanda kurung), server menolaknya. */
   supported?: boolean;
+  /** Folder tempat backup disimpan di lokasi ini (~/... atau /Volumes/<disk>/...). */
+  path?: string;
 }
 
 export interface LocsResponse {
@@ -56,3 +58,54 @@ export const canMove = (r: RowLoc, active: string): boolean => r.available && r.
 
 /** Lokasi aktif dari daftar; null selama belum termuat. */
 export const activeOf = (d: LocsResponse | null | undefined): BackupLoc | null => d?.locations.find((l) => l.active) ?? null;
+
+// ---------------------------------------------------------------- penjelajah isi arsip
+
+export interface LsEntry {
+  name: string;
+  dir: boolean;
+  /** Berkas: ukuran; folder: jumlah ukuran semua isinya. */
+  size: number;
+  mtime: number;
+  /** false: nama memuat karakter yang tidak bisa dibuka/diekstrak. */
+  ok: boolean;
+}
+
+export interface LsArchive {
+  name: string;
+  part: string;
+  file: string;
+  /** Jalur arsip lengkap (~/... atau /Volumes/<disk>/...). */
+  path: string;
+  loc: string;
+  disk: string;
+  size: number;
+  at: number;
+  files: number;
+  bytes: number;
+}
+
+export interface LsResponse {
+  prefix: string;
+  entries: LsEntry[];
+  truncated: boolean;
+  missing: boolean;
+  archive: LsArchive;
+}
+
+export const joinPath = (prefix: string, name: string): string => (prefix ? `${prefix}/${name}` : name);
+
+/** Remah jalur: [{label, path}] dari akar; akar tidak termasuk. */
+export function crumbsOf(prefix: string): { label: string; path: string }[] {
+  const parts = prefix ? prefix.split("/") : [];
+  return parts.map((label, i) => ({ label, path: parts.slice(0, i + 1).join("/") }));
+}
+
+/** Folder tujuan dan jumlah entri dari keluaran `lab backup extract` ("OK: 12 entri diekstrak ke /jalur (berkas asli ...)"). */
+export function parseExtract(out: string): { n: number; path: string } | null {
+  const m = /OK:\s+(\d+)\s+entri diekstrak ke\s+(.+?)\s+\(berkas asli/.exec(out);
+  return m ? { n: Number(m[1]), path: m[2] } : null;
+}
+
+/** Jalur dengan awalan rumah dipendekkan ke ~ untuk tampilan. */
+export const tildePath = (p: string): string => p.replace(/^\/Users\/[^/]+(?=\/|$)/, "~");

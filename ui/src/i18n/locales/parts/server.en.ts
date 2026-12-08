@@ -200,5 +200,7 @@ const server: Record<string, string> = {
   "alert.site.docker.d": "This site runs on Docker ({project}), and Docker is stopped. Start Docker to bring it back.",
   "err.docker.18": "Could not read Docker",
   "err.backup.0": "The destination disk is not mounted or the copy is missing",
+  "err.backup.1": "The backup archive is not available (its disk may be unplugged).",
+  "err.backup.2": "Could not read the contents of the archive.",
 };
 export default server;

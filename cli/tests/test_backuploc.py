@@ -6,11 +6,13 @@ import os
 import plistlib
 import re
 import subprocess
+import tarfile
 import types
 
 import pytest
 from labcli import backup as B
 from labcli import backupdest as bd
+from labcli import backupidx as X
 from labcli import backuploc as L
 
 
@@ -451,3 +453,226 @@ def test_cli_forget_prints_result(sysx, capsys):
     L.save_catalog({"items": [{"loc": str(gone), "name": "20260103-020000", "at": 5, "size": 9, "files": []}]})
     L.cmd(types.SimpleNamespace(lact="forget", loc=str(gone), names=None))
     assert "1 backup dilupakan" in capsys.readouterr().out and L.load_catalog()["items"] == []
+
+
+# ----------------------------------------------------------------- penjelajah isi arsip
+
+
+def make_tar(path, members):
+    """members: {nama: bytes | None}; None = folder. Nama dipakai persis (boleh '(main)', '[id]', '._x')."""
+    with tarfile.open(path, "w:gz") as tf:
+        for nm, data in members.items():
+            ti = tarfile.TarInfo(nm)
+            ti.mtime = 1_700_000_000
+            if data is None:
+                ti.type = tarfile.DIRTYPE
+                ti.mode = 0o755
+                tf.addfile(ti)
+            else:
+                ti.size = len(data)
+                tf.addfile(ti, __import__("io").BytesIO(data))
+
+
+TREE = {
+    "MacPanel": None,
+    "MacPanel/wwwroot": None,
+    "MacPanel/wwwroot/app": None,
+    "MacPanel/wwwroot/app/(main)": None,
+    "MacPanel/wwwroot/app/(main)/[id]": None,
+    "MacPanel/wwwroot/app/(main)/[id]/page.tsx": b"x" * 100,
+    "MacPanel/wwwroot/app/(main)/other.tsx": b"y" * 40,
+    "MacPanel/wwwroot/app/index.php": b"z" * 7,
+    "MacPanel/wwwroot/app/._index.php": b"junk",
+    "MacPanel/CHANGELOG.md": b"c" * 5,
+    "MacPanel/docs": None,
+}
+
+
+@pytest.fixture
+def arc(sysx, monkeypatch, tmp_path):
+    monkeypatch.setattr(X, "INDEX_DIR", tmp_path / "idx")
+    monkeypatch.setattr(B, "RESTORE_DIR", tmp_path / "restore")
+    d = make_backup(sysx.internal, "20260102-020000", {"x.txt": b"1"})
+    make_tar(d / "developer.tar.gz", TREE)
+    return d
+
+
+def ls(prefix="", name="20260102-020000", part="developer", capsys=None):
+    B.bk_ls(types.SimpleNamespace(name=name, part=part, prefix=prefix))
+    return json.loads(capsys.readouterr().out)
+
+
+def test_ls_lists_folders_first_with_recursive_sizes_and_hides_appledouble(arc, capsys):
+    r = ls("MacPanel/wwwroot/app", capsys=capsys)
+    assert [(e["name"], e["dir"], e["size"]) for e in r["entries"]] == [("(main)", True, 140), ("index.php", False, 7)]  # ._index.php disembunyikan dari daftar
+    root = ls("MacPanel", capsys=capsys)
+    assert [e["name"] for e in root["entries"]] == ["docs", "wwwroot", "CHANGELOG.md"]
+    assert {e["name"]: e["size"] for e in root["entries"]}["wwwroot"] == 151, "ukuran folder = semua yang ikut terekstrak, termasuk metadata tersembunyi"
+    assert all(e["mtime"] == 1_700_000_000 for e in r["entries"])
+
+
+def test_ls_reports_where_the_archive_lives(arc, capsys, sysx):
+    a = ls("", capsys=capsys)["archive"]
+    assert a["loc"] == L.INTERNAL and a["disk"] == "" and a["file"] == "developer.tar.gz"
+    assert a["path"].startswith("~/") and a["path"].endswith("/20260102-020000/developer.tar.gz"), "jalur dipendekkan ke ~, bukan nama pengguna"
+    assert a["files"] == 5 and a["bytes"] == 100 + 40 + 7 + 4 + 5, "jumlah berkas dan byte nyata, bukan perkiraan"
+    d = sysx.add_disk("SSD - Ext")
+    L.set_location(loc_of(d))
+    dd = make_backup(d / L.SUBDIR, "20260103-020000", {"x.txt": b"1"})
+    make_tar(dd / "developer.tar.gz", TREE)
+    b = ls("", name="20260103-020000", capsys=capsys)["archive"]
+    assert b["loc"] == str(d) and b["disk"] == "SSD - Ext" and b["path"].endswith(f"Volumes/SSD - Ext/{L.SUBDIR}/20260103-020000/developer.tar.gz")
+
+
+def test_ls_unknown_folder_is_reported_not_faked(arc, capsys):
+    r = ls("MacPanel/tidak-ada", capsys=capsys)
+    assert r["missing"] is True and r["entries"] == []
+    assert ls("MacPanel/docs", capsys=capsys)["missing"] is False, "folder kosong ada, bukan hilang"
+
+
+def test_ls_uses_the_cached_index_and_rebuilds_when_the_archive_changes(arc, capsys, monkeypatch):
+    ls("", capsys=capsys)
+    files = sorted(p.name for p in X.INDEX_DIR.glob("*.json.gz"))
+    assert len(files) == 1 and oct(X.INDEX_DIR.stat().st_mode & 0o777) == "0o700" and oct((X.INDEX_DIR / files[0]).stat().st_mode & 0o777) == "0o600"
+    real_build = X.build
+    monkeypatch.setattr(X, "build", lambda f: (_ for _ in ()).throw(AssertionError("indeks harus dipakai ulang, bukan membaca arsip lagi")))
+    assert ls("MacPanel/wwwroot", capsys=capsys)["entries"]
+    monkeypatch.setattr(X, "build", real_build)
+    make_tar(arc / "developer.tar.gz", {**TREE, "MacPanel/baru.txt": b"n"})
+    os.utime(arc / "developer.tar.gz", (1_800_000_000, 1_800_000_000))
+    assert "baru.txt" in [e["name"] for e in ls("MacPanel", capsys=capsys)["entries"]]
+    assert len(list(X.INDEX_DIR.glob("*.json.gz"))) == 1, "indeks lama arsip yang berubah dibuang"
+
+
+def test_corrupt_index_is_rebuilt(arc, capsys):
+    ls("", capsys=capsys)
+    (p,) = X.INDEX_DIR.glob("*.json.gz")
+    p.write_bytes(b"bukan gzip")
+    assert ls("MacPanel", capsys=capsys)["entries"]
+
+
+def test_ls_rejects_bad_prefix_and_unavailable_archive(arc, capsys, sysx):
+    for bad in ("../x", "a/../b", "a\x00b"):
+        with pytest.raises(SystemExit):
+            ls(bad, capsys=capsys)
+    with pytest.raises(SystemExit):
+        ls("", name="20250101-000000", capsys=capsys)
+    with pytest.raises(SystemExit):
+        ls("", name="../etc", capsys=capsys)
+
+
+def extract(path, capsys, name="20260102-020000", part="developer"):
+    B.bk_extract(types.SimpleNamespace(name=name, part=part, path=path))
+    return capsys.readouterr().out
+
+
+def test_extract_matches_names_literally_including_brackets_and_parentheses(arc, capsys, tmp_path):
+    out = extract("MacPanel/wwwroot/app/(main)/[id]", capsys)
+    (dest,) = (tmp_path / "restore").iterdir()
+    got = sorted(str(p.relative_to(dest)) for p in dest.rglob("*") if p.is_file())
+    assert got == ["MacPanel/wwwroot/app/(main)/[id]/page.tsx"], "hanya folder itu; saudaranya (other.tsx, index.php) tidak ikut"
+    assert (dest / "MacPanel/wwwroot/app/(main)/[id]/page.tsx").read_bytes() == b"x" * 100
+    assert "2 entri diekstrak" in out and str(dest) in out
+    assert oct(dest.stat().st_mode & 0o777) == "0o700"
+
+
+def test_extract_does_not_expand_glob_characters(arc, capsys, tmp_path):
+    for pat in ("*", "MacPanel/*", "MacPanel/wwwroot/app/(main)/[i?]", "MacPanel/wwwroot/app/(main)/["):
+        with pytest.raises(SystemExit):
+            extract(pat, capsys)
+    assert list((tmp_path / "restore").iterdir()) == [], "tidak ada sisa folder tujuan"
+
+
+def test_extract_prefix_match_does_not_leak_into_sibling_names(arc, capsys, tmp_path):
+    extract("MacPanel/wwwroot/app/index.php", capsys)
+    (dest,) = (tmp_path / "restore").iterdir()
+    assert [p.name for p in dest.rglob("*") if p.is_file()] == ["index.php"], "'index.php' tidak boleh ikut membawa '._index.php'"
+
+
+def test_extract_blocks_archive_members_that_escape_the_destination(sysx, capsys, tmp_path, monkeypatch):
+    monkeypatch.setattr(X, "INDEX_DIR", tmp_path / "idx")
+    monkeypatch.setattr(B, "RESTORE_DIR", tmp_path / "restore")
+    d = make_backup(sysx.internal, "20260104-020000", {"x.txt": b"1"})
+    make_tar(d / "developer.tar.gz", {"ok": None, "ok/../../evil.txt": b"pwn", "ok/fine.txt": b"f"})
+    with pytest.raises(SystemExit):
+        extract("ok", capsys, name="20260104-020000")
+    assert not (tmp_path / "evil.txt").exists() and not list(tmp_path.rglob("evil.txt"))
+    assert list((tmp_path / "restore").iterdir()) == [], "gagal = folder tujuan dibersihkan"
+
+
+def test_extract_rejects_unsafe_paths(arc, capsys):
+    for bad in ("", "..", "a/../b", "a\x00b", "a\nb"):
+        with pytest.raises(SystemExit):
+            extract(bad, capsys)
+
+
+def test_deleting_a_backup_drops_its_index(sysx, arc, capsys, monkeypatch):
+    make_backup(sysx.internal, "20260105-020000", {"x.txt": b"1"})
+    make_tar(sysx.internal / "20260105-020000" / "developer.tar.gz", TREE)
+    ls("", name="20260105-020000", capsys=capsys)
+    ls("", capsys=capsys)
+    assert len(list(X.INDEX_DIR.glob("*.json.gz"))) == 2
+    B.bk_remove("20260105-020000")
+    assert [p.name.split("-developer")[0] for p in X.INDEX_DIR.glob("*.json.gz")] == ["20260102-020000"]
+
+
+def test_listing_and_locations_say_which_folder_holds_what(sysx):
+    d = sysx.add_disk("SSD - Ext")
+    sysx.mount_out = f"/dev/d1 on {d} (apfs, local)"
+    sysx.diskutil = {str(d): {"Internal": False}}
+    make_backup(sysx.internal, "20260101-020000")
+    make_backup(d / L.SUBDIR, "20260102-020000")
+    rows = {r["name"]: r for r in L.listing()}
+    assert rows["20260101-020000"]["path"].endswith("/backup/staging/20260101-020000") and rows["20260101-020000"]["path"].startswith("~/")
+    L.set_location(str(d))
+    rows = {r["name"]: r for r in L.listing()}
+    assert rows["20260102-020000"]["path"].endswith(f"Volumes/SSD - Ext/{L.SUBDIR}/20260102-020000")
+    locs = {r["id"]: r for r in L.locations(sysx.run)}
+    assert locs[L.INTERNAL]["path"].endswith("/backup/staging") and locs[str(d)]["path"].endswith(f"Volumes/SSD - Ext/{L.SUBDIR}")
+
+
+def test_archives_written_with_dot_slash_prefix_are_listed_and_extracted(sysx, capsys, tmp_path, monkeypatch):
+    monkeypatch.setattr(X, "INDEX_DIR", tmp_path / "idx")
+    monkeypatch.setattr(B, "RESTORE_DIR", tmp_path / "restore")
+    d = make_backup(sysx.internal, "20260106-020000", {"x.txt": b"1"})
+    make_tar(d / "dotfiles.tar.gz", {"./": None, "./.zshrc": b"export A=1", "./.config": None, "./.config/app.toml": b"k=1"})
+    r = ls("", name="20260106-020000", part="dotfiles", capsys=capsys)
+    assert [(e["name"], e["dir"]) for e in r["entries"]] == [(".config", True), (".zshrc", False)], "'./' di depan nama tidak boleh membuat folder akar tampak kosong"
+    assert ls(".config", name="20260106-020000", part="dotfiles", capsys=capsys)["entries"][0]["name"] == "app.toml"
+    extract(".config/app.toml", capsys, name="20260106-020000", part="dotfiles")
+    (dest,) = (tmp_path / "restore").iterdir()
+    assert (dest / ".config/app.toml").read_bytes() == b"k=1"
+
+
+def test_index_key_changes_with_size_and_mtime(tmp_path):
+    f = tmp_path / "20260101-020000" / "developer.tar.gz"
+    f.parent.mkdir()
+    f.write_bytes(b"abc")
+    os.utime(f, ns=(1_000_000_000, 1_000_000_000))
+    k1 = X._key(f)
+    os.utime(f, ns=(2_000_000_000, 2_000_000_000))
+    assert X._key(f) != k1, "arsip ditulis ulang dengan ukuran sama harus diindeks ulang"
+    f.write_bytes(b"abcd")
+    assert X._key(f) not in (k1,)
+
+
+def test_path_rules_match_the_go_validator():
+    ok = ["MacPanel", "a/(main)/[id]", "docs/100%/a b.txt", "caf\u00e9/\u65e5\u672c", "a/._b", "x.y-z_1", "a#b", "a=b,c", "a~b", "a'b"]
+    bad = ["", "-x", "a/../b", "..", "a;b", "a$b", "a`b", "a|b", "a<b", "a>b", "a\\b", 'a"b', "a*b", "a?b", "a\x00b", "a\nb", "a" * 301]
+    assert [B.path_ok(p) for p in ok] == [True] * len(ok)
+    assert [B.path_ok(p) for p in bad] == [False] * len(bad)
+
+
+def test_ls_marks_entries_whose_names_cannot_be_extracted(sysx, capsys, tmp_path, monkeypatch):
+    monkeypatch.setattr(X, "INDEX_DIR", tmp_path / "idx")
+    monkeypatch.setattr(B, "RESTORE_DIR", tmp_path / "restore")
+    d = make_backup(sysx.internal, "20260107-020000", {"x.txt": b"1"})
+    make_tar(d / "developer.tar.gz", {"top": None, "top/ok.txt": b"1", "top/a;b": b"2", "top/-lead": b"3", "top/q*": b"4", "top/(p)": b"5"})
+    r = ls("top", name="20260107-020000", capsys=capsys)
+    assert {e["name"]: e["ok"] for e in r["entries"]} == {"(p)": True, "-lead": True, "a;b": False, "ok.txt": True, "q*": False}, (
+        "'-lead' sah di dalam folder; yang dilarang hanya awalan '-' pada JALUR penuh"
+    )
+    with pytest.raises(SystemExit):
+        extract("top/a;b", capsys, name="20260107-020000")
+    with pytest.raises(SystemExit):
+        extract("top/q*", capsys, name="20260107-020000")

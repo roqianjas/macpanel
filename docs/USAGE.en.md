@@ -331,7 +331,10 @@ This section applies if you have not chosen a location in the **Backup location*
 
 ## The Backups page
 - View the list of archives and their sizes.
-- **Browse** the contents of an archive and extract files to `backup/restore/`; the original files are not overwritten.
+- **Browse** the contents of an archive and extract files or folders to `backup/restore/`; the original files are not overwritten. The top of the window says **which disk** the archive is on, its **full path** (with a copy button), its size, and its file count. Each row shows a size and a modified date (a folder's size is the total of everything inside), the breadcrumb above the list is clickable to go up, and long lists are split into pages with a search box. The first read of a large archive takes a few seconds (its contents are indexed); after that every folder opens instantly.
+  - Extracted files are on the **Mac mini**, not on the computer you use to open the panel. The path is shown when it finishes.
+  - Names with parentheses, square brackets, or `%` (for example a `(main)` or `[id]` folder) can be opened and extracted. Names containing a semicolon, dollar sign, backtick, pipe, angle bracket, backslash, double quote, asterisk, or question mark are listed but cannot be extracted, and the row says why.
+  - `._name` files (macOS metadata) are hidden from the list; they are still included when their parent folder is extracted.
 - **Clean up**: delete by selection or automatically according to retention, with a preview before it runs. Only files matching the dump or extraction pattern are deleted.
 
 ## Important
