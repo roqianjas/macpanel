@@ -47,6 +47,7 @@ export function health(s: Site): { tone: Tone; text: string } {
   if (s.http === 0) return { tone: "bad", text: t("dev.site.noReply") };
   if (s.http >= 500) return { tone: "bad", text: t("dev.site.httpErr", { code: s.http }) };
   if (s.http >= 400) return { tone: "warn", text: `${s.http}` };
+  if (s.http >= 300) return { tone: "mute", text: `${s.http} · ${s.ms} ms` };
   return { tone: "ok", text: `${s.http} · ${s.ms} ms` };
 }
 

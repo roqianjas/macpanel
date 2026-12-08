@@ -86,6 +86,6 @@ Tab Container menampilkan nama, image, status, uptime, CPU/RAM, dan port; tombol
 ## Pemecahan masalah
 
 - **Docker tidak hidup lagi setelah Mac restart**: kartu **Nyala otomatis** di bagian atas halaman Docker mengatur apakah Docker (VM Colima, 4 GB RAM) naik sendiri saat login atau reboot. Secara bawaan **nonaktif** agar RAM tidak terpakai tanpa perlu. Aktifkan bila Anda menjalankan container yang harus selalu hidup. Pengaturan ini tidak menyalakan atau mematikan Docker saat ini, dan meminta verifikasi ulang. Dari terminal: `lab service autostart docker on|off|status`.
-- **Docker belum berjalan**: mulai dari menu Aplikasi; lihat log `~/Library/Logs/colima.log`.
+- **Docker belum berjalan**: tekan **Nyalakan Docker** di halaman Docker (start pertama bisa beberapa menit); log ada di menu Aplikasi dan `~/Library/Logs/colima.log`.
 - **Compose ditolak kebijakan**: pesan menyebut layanan dan baris yang melanggar; ubah berkas sesuai daftar di atas.
 - **Disk VM penuh**: tab Image, **Bersihkan tak terpakai**.

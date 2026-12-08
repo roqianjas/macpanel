@@ -1,3 +1,4 @@
+import { heroOf } from "../features/overview/hero";
 import ExtraVolumes from "../features/volumes/ExtraVolumes";
 import { Activity, Boxes, Cpu, Database, Download, Globe, HardDrive, MemoryStick, Network, Server, Timer } from "lucide-react";
 import { get } from "../api";
@@ -45,10 +46,7 @@ export default function Overview() {
   const alerts = useAlerts();
 
   const services = svc.data?.services ?? [];
-  const core = services.filter((s) => s.installed && !s.optional);
-  const bad = core.filter((s) => s.state !== "running");
-  const running = services.filter((s) => s.installed && s.state === "running").length;
-  const total = services.filter((s) => s.installed).length;
+  const { kind: heroKind, bad, offOptional, running, total } = heroOf(services);
   const si = sys.data;
   const hasSample = !!si && si.sample_at > 0;
   const nets = si?.nets ?? [];
@@ -77,10 +75,10 @@ export default function Overview() {
       <div>
         <h1 className="hero-title">
           <Mark tone={bad.length ? "bad" : "ok"} />
-          {svc.loading && !svc.data ? t("ov.checking") : bad.length ? t("ov.attention", { n: bad.length }) : t("ov.allok")}
+          {svc.loading && !svc.data ? t("ov.checking") : heroKind === "bad" ? t("ov.attention", { n: bad.length }) : heroKind === "core" ? t("ov.coreok") : t("ov.allok")}
         </h1>
         <p className="hero-sub">
-          {bad.length ? t("ov.down", { names: bad.map((b) => b.label).join(", ") }) : t("ov.running", { running, total, host: si?.host ?? "Mac mini" })}
+          {bad.length ? t("ov.down", { names: bad.map((b) => b.label).join(", ") }) : t("ov.running", { running, total, host: si?.host ?? "Mac mini" }) + (offOptional.length ? " " + t("ov.optOff", { names: offOptional.map((b) => b.label).join(", ") }) : "")}
         </p>
       </div>
       <dl className="hero-facts">
@@ -163,6 +161,7 @@ export default function Overview() {
                 <Ring pct={si.disk_total ? si.disk : null} label={t("ov.disk.used")} tone={toneOf(si.disk)} />
                 <div>
                   <p className="big">{si.disk_total ? <CountUp value={si.disk} decimals={0} suffix="%" /> : t("fmt.na")}</p>
+                  <p className="small muted">{t("ov.disk.usedOf", { total: fmtBytes(si.disk_total) })}</p>
                   <p className="small muted">{t("ov.disk.free", { size: fmtBytes(si.disk_free) })}</p>
                   {(si.disk_purgeable ?? 0) > 100e6 && (
                     <p className="small muted">{t("ov.disk.purgeable", { size: fmtBytes(si.disk_purgeable ?? 0), total: fmtBytes(si.disk_free + (si.disk_purgeable ?? 0)) })}</p>

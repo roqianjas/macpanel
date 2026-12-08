@@ -56,6 +56,21 @@ describe("kartu Lokasi backup", () => {
     expect(txt).toMatch(/In use|Dipakai/);
   });
 
+  it("lokasi yang sedang dipakai: tombol nonaktif DAN alasan tertulis; tidak ada peringatan disk-internal ganda (banner halaman sudah ada)", async () => {
+    await show([internal(), loc({})]);
+    expect(useBtn().disabled).toBe(true);
+    expect(document.body.textContent).toMatch(/already in use|sudah dipakai/);
+    expect(document.querySelectorAll(".alert-warn, .alert.warn").length).toBe(0);
+  });
+
+  it("memilih disk internal saat disk eksternal aktif: peringatan internal tampil, alasan 'sudah dipakai' tidak", async () => {
+    await show([internal({ active: false }), loc({ active: true })]);
+    fireEvent.click(radios()[0]);
+    expect(document.body.textContent).toMatch(/not a real backup|bukan backup sungguhan/);
+    expect(document.body.textContent).not.toMatch(/already in use|sudah dipakai/);
+    expect(useBtn().disabled).toBe(false);
+  });
+
   it("tiap lokasi menampilkan folder backup-nya, dan ringkasan menyebut ke mana backup baru disimpan", async () => {
     await show([
       internal({ path: "~/MacPanel/backup/staging" }),

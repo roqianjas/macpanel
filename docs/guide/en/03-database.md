@@ -44,6 +44,7 @@ DB_PORT=3306
 The `mysql` driver is used for both MariaDB and MySQL.
 
 ## Per-database actions
+- **Size** of each database appears next to its name (data plus indexes, read from the engine; if it cannot be read the list still shows, without sizes).
 - **Dump**: saves `<nama>-<mesin>-<waktu>.sql.gz` in `backup/db`.
 - **Restore**: restores from that database's dump or from a file you upload. Dangerous client commands inside the dump are rejected.
 - **Access**: view credentials (requires re-verification), change the project user's password (random, or one of your choosing), and manage additional database users (see below).

@@ -97,7 +97,7 @@ export default function Runtimes() {
               <li key={p.version} className="list-row">
                 <div>
                   <p>
-                    <strong>PHP {p.version}</strong> {p.installed ? <span className="mono muted">{p.full}</span> : null}
+                    <strong>PHP {p.version}</strong>{p.installed ? <span className="mono muted ver-gap">{p.full}</span> : null}
                   </p>
                   <p className="small muted">{p.installed ? (p.fpm ? t("dev.rt.fpmSock") : t("dev.rt.fpmNotYet")) : t("svc.state.not_installed")}</p>
                 </div>
@@ -133,7 +133,7 @@ export default function Runtimes() {
           <div className="list-row">
             <div>
               <p>
-                <strong>Composer</strong> {comp.data?.installed && <span className="mono muted">{comp.data.version}</span>}
+                <strong>Composer</strong>{comp.data?.installed && <span className="mono muted ver-gap">{comp.data.version}</span>}
               </p>
               <p className="small muted">
                 {!comp.data?.installed ? t("dev.rt.notInstalledDot") : comp.data.outdated ? t("dev.rt.verAvail", { v: comp.data.latest }) : t("dev.rt.latest")} {t("dev.rt.composerNote")}

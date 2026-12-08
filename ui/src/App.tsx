@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Activity, BookOpen, Bell, Boxes, Container, Database, DatabaseBackup, Download, Globe, History, LayoutDashboard, Menu, Monitor, Moon, PanelLeftClose, PanelLeftOpen, Server, Settings as SettingsIcon, Users as UsersIcon, ShieldCheck, Sun, Timer, X, type LucideIcon } from "lucide-react";
+import { clearSharedPolls } from "./sharedPoll";
 import { UNAUTH, api, errText, get, post, setCsrf, setRole, setStepUpHandler } from "./api";
 import { useAlerts } from "./data";
 import { Skeleton, Alert, Chip, Field, Modal, statusTone } from "./ui";
@@ -334,7 +335,7 @@ function Shell({ role, onLogout }: { user: string; role: string; onLogout: () =>
               </a>
             )}
             <ProcessMenu />
-            <button className="btn" onClick={theme.next} aria-label={t("theme.aria", { name: themeLabel })}>
+            <button className="btn" onClick={theme.next} aria-label={t("theme.aria", { name: themeLabel })} title={t("theme.aria", { name: themeLabel })}>
               <ThemeIcon size={18} aria-hidden="true" />
               <span className="btn-text">{themeLabel}</span>
             </button>
@@ -376,7 +377,7 @@ export default function App() {
   const [mustChange, setMustChange] = useState(false);
   useEffect(() => {
     setStepUpHandler(() => new Promise<boolean>((resolve) => setStepUp(() => (ok: boolean) => { setStepUp(null); resolve(ok); })));
-    const un = () => setUser(null);
+    const un = () => { clearSharedPolls(); setUser(null); };
     addEventListener(UNAUTH, un);
     get<{ user: string; csrf: string; role?: string; must_change?: boolean; display_name?: string; avatar?: string; lang?: string; tld?: string }>("/api/me")
       .then((r) => { if (r.lang && isLang(r.lang)) setLang(r.lang); setTld(r.tld); setMe({ user: r.user, display_name: r.display_name ?? "", avatar: r.avatar ?? "" }); setMustChange(!!r.must_change); setCsrf(r.csrf); setRole(r.role ?? "admin"); setRoleState(r.role ?? "admin"); setUser(r.user); })
@@ -385,6 +386,7 @@ export default function App() {
   }, []);
   const logout = useCallback(async () => {
     try { await api("POST", "/api/auth/logout", {}); } catch { /* sesi mungkin sudah habis */ }
+    clearSharedPolls();
     setUser(null);
   }, []);
   if (user === undefined)

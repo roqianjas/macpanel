@@ -37,6 +37,37 @@ def cmd_list(a):
     print("  " + (r.stdout.strip().replace("\n", "\n  ") or "(kosong)") if not r.returncode else r.stderr)
 
 
+def db_sizes():
+    """Ukuran tiap database per mesin dalam byte: {mariadb: {nama: byte}, mysql: {...}, pgsql: {...}}. Mesin yang tak terjangkau dilewati (bukan galat)."""
+    out = {"mariadb": {}, "mysql": {}, "pgsql": {}}
+    for eng in ENG:
+        r = my_run(
+            "SELECT table_schema, COALESCE(SUM(data_length + index_length), 0) FROM information_schema.tables "
+            "WHERE table_schema NOT IN ('information_schema','mysql','performance_schema','sys') GROUP BY table_schema ORDER BY 1",
+            ["-N", "-B"],
+            eng=eng,
+        )
+        if r.returncode:
+            continue
+        for ln in r.stdout.splitlines():
+            name, _, size = ln.partition("\t")
+            if name and size.strip().isdigit():
+                out[eng][name] = int(size)
+    r = pg_run("SELECT datname, pg_database_size(datname) FROM pg_database WHERE NOT datistemplate AND datname <> 'postgres' ORDER BY 1", ["-At", "-F", "\t"])
+    if not r.returncode:
+        for ln in r.stdout.splitlines():
+            name, _, size = ln.partition("\t")
+            if name and size.strip().isdigit():
+                out["pgsql"][name] = int(size)
+    return out
+
+
+def cmd_sizes(a):
+    import json
+
+    print(json.dumps(db_sizes()))
+
+
 def cmd_active(a):
     """Versi aktif per mesin (sumber: dbver). --bin/--formula/--version untuk skrip shell."""
     from labcli import dbver

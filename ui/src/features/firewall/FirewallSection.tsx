@@ -169,7 +169,7 @@ export default function FirewallSection({ prefill, onPrefillUsed, onChanged }: P
               <p className="muted">{t("fw.empty")}</p>
             ) : (
               <div className="tbl-wrap">
-                <table className="tbl">
+                <table className="tbl tbl-stack">
                   <caption className="sr">{t("fw.title")}</caption>
                   <thead>
                     <tr>
@@ -184,12 +184,12 @@ export default function FirewallSection({ prefill, onPrefillUsed, onChanged }: P
                       const st = ruleState(r.port, ready, fw.helper.active);
                       return (
                         <tr key={r.port}>
-                          <td className="mono">{r.port}</td>
-                          <td>{r.mode === "none" ? t("fw.mode.none") : t("fw.mode.tailnet")}</td>
-                          <td>
+                          <td data-label={t("apps.col.port")} className="mono">{r.port}</td>
+                          <td data-label={t("fw.col.mode")}>{r.mode === "none" ? t("fw.mode.none") : t("fw.mode.tailnet")}</td>
+                          <td data-label={t("apps.col.status")}>
                             <Chip tone={st === "active" ? "ok" : st === "down" ? "bad" : "mute"}>{st === "active" ? t("fw.state.active") : st === "down" ? t("fw.state.down") : t("fw.state.pending")}</Chip>
                           </td>
-                          <td className="cell-end">
+                          <td data-label={t("system.action")} className="cell-end">
                             <button type="button" className="btn" disabled={!ready || busy} onClick={() => setDel(r.port)}>
                               <Trash2 size={18} aria-hidden="true" />
                               {t("fw.remove")}

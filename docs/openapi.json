@@ -758,6 +758,18 @@
         "x-token": true
       }
     },
+    "/api/db/sizes": {
+      "get": {
+        "operationId": "get_api_db_sizes",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-level": "full",
+        "x-token": true
+      }
+    },
     "/api/db/{engine}/upgrade": {
       "post": {
         "operationId": "post_api_db_engine_upgrade",

@@ -51,6 +51,7 @@ Aksi seperti menghapus situs atau database, melihat kredensial, mengubah konfigu
 ## Mengelola pengguna
 Menu **Pengguna** (khusus admin):
 - **Tambah pengguna**: pilih nama dan peran. Panel membuat **kata sandi sementara** (tampil sekali). Berikan lewat jalur aman.
+- Tiap akun menampilkan **login terakhir** dan jumlah **sesi aktif** (sesi yang belum kedaluwarsa dan belum menganggur lebih dari 30 menit).
 - Saat masuk pertama, akun baru hanya dapat **mengganti kata sandi** (dan menyiapkan 2FA); semua menu lain terkunci sampai kata sandi diganti. Akun baru belum memakai 2FA; pemiliknya menyalakannya sendiri di Pengaturan.
 - **Kelola** akun: ubah peran, nonaktifkan atau aktifkan, reset kata sandi (sementara, wajib diganti), matikan 2FA (mis. ponsel hilang), dan hapus (ketik ulang nama).
 - Mengubah peran, mereset, atau menonaktifkan mengeluarkan semua sesi dan mencabut token dan perangkat tepercaya akun itu.

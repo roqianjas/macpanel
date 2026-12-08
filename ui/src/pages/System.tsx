@@ -1,3 +1,4 @@
+import { sshState } from "../features/system/ssh";
 import { useEffect, useState } from "react";
 import { Skull } from "lucide-react";
 import { get, post } from "../api";
@@ -67,9 +68,10 @@ function Security() {
           <Card title={t("system.sec.hardening")}>
             <ul className="list">
               <li className="list-row"><span>{t("system.sec.fw")}</span><Chip tone={fwOn ? "ok" : "warn"}>{fwOn ? t("system.sec.on") : t("system.sec.off")}</Chip></li>
-              <li className="list-row"><span>{t("system.sec.pw")}</span><Chip tone={d.ssh.password_auth === "no" ? "ok" : "bad"}>{d.ssh.password_auth === "no" ? t("system.sec.pwOff") : d.ssh.password_auth}</Chip></li>
-              <li className="list-row"><span>{t("system.sec.root")}</span><Chip tone={d.ssh.root_login === "no" ? "ok" : "warn"}>{d.ssh.root_login}</Chip></li>
-              <li className="list-row"><span>{t("system.sec.kbd")}</span><Chip tone={d.ssh.kbd_interactive === "no" ? "ok" : "warn"}>{d.ssh.kbd_interactive}</Chip></li>
+              {(["password", "root", "kbd"] as const).map((k) => {
+                const s = sshState(k, k === "password" ? d.ssh.password_auth : k === "root" ? d.ssh.root_login : d.ssh.kbd_interactive);
+                return <li key={k} className="list-row"><span>{t(`system.sec.${k === "password" ? "pw" : k}`)}</span><Chip tone={s.tone}>{s.text}</Chip></li>;
+              })}
             </ul>
             <p className="small muted">{t("system.sec.note1")} <span className="mono">sudo</span>{t("system.sec.note2")} {sshOk ? "" : t("system.sec.check")}</p>
           </Card>
@@ -77,16 +79,16 @@ function Security() {
           <Card title={t("system.sec.ports")}>
             <p className="small muted">{t("system.sec.portsHint")}</p>
             <div className="tbl-wrap">
-              <table className="tbl">
+              <table className="tbl tbl-stack">
                 <caption className="sr">{t("system.sec.caption")}</caption>
                 <thead><tr><th scope="col">{t("apps.col.port")}</th><th scope="col">{t("system.address")}</th><th scope="col">{t("system.tab.proc")}</th><th scope="col">{t("apps.col.status")}</th><th scope="col"><span className="sr">{t("system.action")}</span></th></tr></thead>
                 <tbody>
                   {d.ports.map((p, i) => (
                     <tr key={i}>
-                      <td className="mono">{p.port}</td>
-                      <td className="mono">{p.addr}</td>
-                      <td>{p.proc}</td>
-                      <td><Chip tone={p.exposed ? "warn" : "ok"}>{p.exposed ? t("system.sec.open") : t("system.sec.local")}</Chip></td>
+                      <td data-label={t("apps.col.port")} className="mono">{p.port}</td>
+                      <td data-label={t("system.address")} className="mono">{p.addr}</td>
+                      <td data-label={t("system.tab.proc")}>{p.proc}</td>
+                      <td data-label={t("apps.col.status")}><Chip tone={p.exposed ? "warn" : "ok"}>{p.exposed ? t("system.sec.open") : t("system.sec.local")}</Chip></td>
                       <td className="cell-end">
                         {p.exposed && canBlock(p.port) && (
                           <button type="button" className="btn" aria-label={t("fw.rowBlockAria", { port: p.port })} onClick={() => setPrefill(p.port)}>
@@ -126,17 +128,17 @@ function Procs() {
       {note && <Alert tone={note.tone}>{note.text}</Alert>}
       <State loading={q.loading && !q.data} error={q.error} onRetry={q.reload}>
         <div className="tbl-wrap">
-          <table className="tbl">
+          <table className="tbl tbl-stack">
             <caption className="sr">{t("system.proc.caption")}</caption>
             <thead><tr><th scope="col">PID</th><th scope="col">{t("system.name")}</th><th scope="col">CPU %</th><th scope="col">RAM</th><th scope="col">{t("system.proc.run")}</th><th scope="col"><span className="sr">{t("system.action")}</span></th></tr></thead>
             <tbody>
               {q.data?.procs.map((p) => (
                 <tr key={p.pid}>
-                  <td className="mono">{p.pid}</td>
-                  <td>{p.name}</td>
-                  <td className="mono">{p.cpu.toFixed(1)}</td>
-                  <td className="mono">{fmtMem(p.rss_mb * 1048576)}</td>
-                  <td className="mono">{p.etime}</td>
+                  <td data-label={"PID"} className="mono">{p.pid}</td>
+                  <td data-label={t("system.name")}>{p.name}</td>
+                  <td data-label="CPU %" className="mono">{p.cpu.toFixed(1)}</td>
+                  <td data-label={"RAM"} className="mono">{fmtMem(p.rss_mb * 1048576)}</td>
+                  <td data-label={t("system.proc.run")} className="mono">{p.etime}</td>
                   <td className="cell-end">
                     {p.killable ? (
                       <button className="btn btn-danger-ghost btn-sm" onClick={() => setKill(p)}>

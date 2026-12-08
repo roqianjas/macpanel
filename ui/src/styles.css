@@ -639,7 +639,7 @@ textarea.mono { width: 100%; }
 .clean-pick.is-locked { cursor: default; opacity: .75; }
 .warn-text { color: var(--warn, #e0a82e); }
 .uplist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.uprow { display: grid; grid-template-columns: minmax(0, 1fr) auto 120px; gap: var(--s3); align-items: center; padding: 12px 0; border-top: 1px solid var(--line-soft); }
+.uprow { display: grid; grid-template-columns: minmax(0, 1fr) auto 168px; gap: var(--s3); align-items: center; padding: 12px 0; border-top: 1px solid var(--line-soft); }
 .uprow:first-child { border-top: 0; }
 .up-main { display: flex; flex-direction: column; gap: var(--s1); min-width: 0; }
 .up-name { font-weight: 600; overflow-wrap: anywhere; }
@@ -921,3 +921,39 @@ tr.row-off td { color: var(--muted); }
 @media (pointer: coarse) { .bk-crumb, .bk-here, .bk-open, .bk-flat { min-height: 44px; } }
 @media (max-width: 560px) { .bk-tbl .col-mod { display: none; } .bk-where > div { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
 .bk-browse .tbl-wrap { margin: 0; padding: 0; }
+
+/* Panah geser untuk deretan tab (hanya mouse; layar sentuh memakai geser + pudar) */
+.scroll-wrap { position: relative; min-width: 0; }
+.scroll-arrow { display: none; position: absolute; top: 0; bottom: 1px; width: 32px; align-items: center; justify-content: center; padding: 0; border: 0; color: var(--muted); cursor: pointer; }
+.scroll-arrow:hover { color: var(--text); }
+.scroll-wrap { --tabs-bg: var(--bg); }
+.card .scroll-wrap { --tabs-bg: var(--surface); }
+.scroll-prev { left: 0; background: linear-gradient(to right, var(--tabs-bg) 60%, transparent); }
+.scroll-next { right: 0; background: linear-gradient(to left, var(--tabs-bg) 60%, transparent); }
+@media (hover: hover) and (pointer: fine) {
+  .scroll-wrap:has([data-left="1"]) .scroll-prev, .scroll-wrap:has([data-right="1"]) .scroll-next { display: inline-flex; }
+}
+
+/* Tabel yang menjadi kartu bertumpuk di layar sempit: nama + aksi selalu terlihat tanpa geser samping; kolom lain jadi pasangan "label nilai" (data-label). */
+@media (max-width: 760px) {
+  .tbl-stack { min-width: 0; width: 100%; }
+  .tbl-stack thead { display: none; }
+  .tbl-stack, .tbl-stack tbody { display: block; }
+  .tbl-stack tbody tr { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); padding: var(--s3) 0; border-bottom: 1px solid var(--line-soft); }
+  .tbl-stack tbody tr:last-child { border-bottom: 0; }
+  .tbl.tbl-stack tbody th, .tbl.tbl-stack tbody td { display: block; border: 0; padding: 0; min-width: 0; width: auto; white-space: normal; }
+  .tbl-stack tbody th { flex: 1 1 100%; }
+  .tbl-stack td[data-label]::before { content: attr(data-label) " "; color: var(--muted); font-size: var(--t-xs); }
+  .tbl-stack td.col-low, .tbl.tbl-stack tbody td.cell-trunc { flex: 1 1 100%; max-width: 100%; }
+  .tbl.tbl-stack tbody td.num { text-align: left; }
+  .tbl-stack td.cell-end { flex: 1 1 100%; text-align: left; }
+  .tbl-stack .cell-end .row { justify-content: flex-start; flex-wrap: wrap; }
+}
+.ver-gap { margin-left: var(--s2); }
+
+/* Layar sentuh: kotak centang/radio lebih besar, labelnya selebar 44 px, dan pemilih bahasa setinggi target sentuh */
+@media (pointer: coarse), (max-width: 760px) {
+  input[type="checkbox"], input[type="radio"], .tbl input.rowcheck, .rowcheck { width: 24px; height: 24px; }
+  :where(label:has(> input[type="checkbox"]), label:has(> input[type="radio"])) { min-height: 44px; display: inline-flex; align-items: center; gap: var(--s2); }
+  .langsel-box select { min-height: 44px; }
+}

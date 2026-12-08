@@ -50,6 +50,8 @@ The lists of websites, databases, workers/cron, and backups have a **Search** bo
 
 The page buttons can be used with the keyboard: after you reach the first or last page, focus moves to the opposite button.
 
+On a phone, long tables (sites, backups, activity, firewall) appear as stacked cards so the action buttons are not hidden off to the right. A row of tabs wider than the screen can be swiped; on a computer, left/right arrows appear at its ends.
+
 ## Folder layout
 Everything lives under one root folder (default `~/MacPanel`, which can be changed with the environment variable `MACPANEL_HOME`).
 

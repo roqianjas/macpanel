@@ -22,6 +22,7 @@ export type GetPath =
   | "/api/clean/whitelist"
   | "/api/composer"
   | "/api/db"
+  | "/api/db/sizes"
   | `/api/db/${string}/versions`
   | `/api/db/${string}/${string}/dbusers`
   | `/api/db/${string}/${string}/dumps`

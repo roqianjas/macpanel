@@ -112,12 +112,13 @@ export default function LocationCard({ q, legacyOffsite, onChanged }: { q: Retur
               );
             })}
           </fieldset>
-          {chosen?.id === INTERNAL && <Alert tone="warn">{t("ops.bkl.internalWarn")}</Alert>}
+          {chosen?.id === INTERNAL && !chosen.active && <Alert tone="warn">{t("ops.bkl.internalWarn")}</Alert>}
           <p className="small muted">{t("ops.bkl.rule")}</p>
           <div className="row">
             <button className="btn btn-primary" disabled={!chosen || chosen.id === active?.id || pickable(chosen) !== "ok" || busy} onClick={() => setAsk(true)}>
               {t("ops.bkl.use")}
             </button>
+            {chosen && chosen.id === active?.id && <span className="small muted">{t("ops.bkl.already")}</span>}
           </div>
         </div>
       </State>

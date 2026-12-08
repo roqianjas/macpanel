@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { backupStatus, certStatus, fanText, forecastText, freshness, fmtTemp, num, pressureStatus, smartStatus, tempStatus, throttleStatus, verdict, type HwData, type HwForecast } from "./model";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { setLang } from "../../i18n";
+import { backupStatus, certStatus, fanText, FC_REASONS, fcReason, forecastText, freshness, fmtTemp, num, pressureStatus, smartStatus, tempStatus, throttleStatus, verdict, type HwData, type HwForecast } from "./model";
 
 const th = { cpu_warn: 85, cpu_bad: 95, ssd_warn: 70, ssd_bad: 80, press_warn: 80, press_bad: 90, swap_mb: 2048 };
 
@@ -109,6 +112,28 @@ describe("forecastText", () => {
     const r = forecastText({ ok: false, reason: "data belum cukup (butuh minimal 24 jam)", pct_per_day: 0, r2: 0, span_days: 0.2 });
     expect(r.tone).toBe("mute");
     expect(r.text).not.toMatch(/\d+ hari lagi/);
+  });
+  it("alasan dari server (teks Indonesia) diterjemahkan lewat kunci: di UI Inggris tidak ada teks Indonesia yang bocor", () => {
+    setLang("en");
+    try {
+      for (const [reason, re] of [
+        ["data belum cukup (butuh minimal 24 jam)", /^not enough data yet/],
+        ["data tidak valid", /^data is not valid/],
+        ["stabil atau menurun", /^stable or decreasing/],
+        ["lebih dari 10 tahun", /^more than 10 years/],
+      ] as [string, RegExp][]) {
+        expect(forecastText({ ok: false, reason, pct_per_day: 0, r2: 0, span_days: 0 }).text).toMatch(re);
+      }
+      expect(fcReason("alasan baru yang belum dikenal")).toBe("alasan baru yang belum dikenal");
+    } finally {
+      setLang("id");
+    }
+  });
+  it("setiap alasan yang bisa dikirim server (forecast.go) punya terjemahan", () => {
+    const go = readFileSync(join(__dirname, "../../../../internal/hardware/forecast.go"), "utf8");
+    const reasons = [...go.matchAll(/f\.Reason = "([^"]+)"/g)].map((m) => m[1]);
+    expect(reasons.length).toBeGreaterThanOrEqual(4);
+    for (const r of reasons) expect(Object.keys(FC_REASONS), `alasan tanpa terjemahan: ${r}`).toContain(r);
   });
   it("stabil", () => expect(forecastText(f({ pct_per_day: 0, reason: "stabil atau menurun" })).tone).toBe("ok"));
   it("menyebut hari dan laju", () => {

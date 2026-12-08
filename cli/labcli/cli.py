@@ -13,7 +13,7 @@ from labcli.backup import backup
 from labcli.clean import clean_cmd, mem_cmd
 from labcli.composer import composer
 from labcli.core import PHPS
-from labcli.db import cmd_active, cmd_create, cmd_drop, cmd_dump, cmd_list, cmd_restore
+from labcli.db import cmd_active, cmd_create, cmd_drop, cmd_dump, cmd_list, cmd_restore, cmd_sizes
 from labcli.dbcfg import dbcfg
 from labcli.dbcore import ENGINES
 from labcli.dbcutdrv import cmd_switch
@@ -75,6 +75,7 @@ from labcli.worker import TYPES, run
 def reg_db(top):
     db = top.add_parser("db").add_subparsers(dest="act", required=True)
     db.add_parser("list").set_defaults(f=cmd_list)
+    db.add_parser("sizes", help="ukuran tiap database per mesin (JSON, byte)").set_defaults(f=cmd_sizes)
     q = db.add_parser("rehearse", help="latihan pindah versi mayor pada data live (hanya dibaca); tidak mengubah apa pun")
     q.add_argument("engine", choices=ENGINES)
     q.add_argument("version")

@@ -1,7 +1,7 @@
 import type { Volume } from "./features/volumes/model";
 import { t, type Key } from "./i18n";
 import { get } from "./api";
-import { usePoll } from "./ui";
+import { useSharedPoll } from "./sharedPoll";
 import type { Pt, RangeKey } from "./lib";
 
 export interface NetNow {
@@ -68,11 +68,12 @@ export interface ServiceInfo {
   optional: boolean;
   desc: string;
   has_log: boolean;
+  autostart?: boolean | null;
 }
 
-export const useSystem = () => usePoll(() => get<SystemInfo>("/api/system"), 15000);
-export const useMetrics = (range: RangeKey) => usePoll(() => get<MetricsData>(`/api/metrics?range=${range}`), 30000, [range]);
-export const useServices = () => usePoll(() => get<{ services: ServiceInfo[] }>("/api/services"), 30000);
+export const useSystem = () => useSharedPoll("system", () => get<SystemInfo>("/api/system"), 15000);
+export const useMetrics = (range: RangeKey) => useSharedPoll(`metrics:${range}`, () => get<MetricsData>(`/api/metrics?range=${range}`), 30000);
+export const useServices = () => useSharedPoll("services", () => get<{ services: ServiceInfo[] }>("/api/services"), 30000);
 
 export const stateText: Record<ServiceInfo["state"], string> = { running: "svc.state.running", stopped: "svc.state.stopped", not_installed: "svc.state.not_installed", error: "svc.state.error" };
 export const stateTone = (s: ServiceInfo["state"]) => (s === "running" ? "ok" : s === "error" ? "bad" : s === "stopped" ? "warn" : "mute") as "ok" | "bad" | "warn" | "mute";
@@ -93,7 +94,7 @@ export interface AlertItem {
   args?: Record<string, string | number>;
 }
 // alerts dijaga tidak null di sini: satu respons null pernah membuat seluruh aplikasi kosong (App membaca .length).
-export const useAlerts = () => usePoll(async () => {
+export const useAlerts = () => useSharedPoll("alerts", async () => {
   const r = await get<{ alerts: AlertItem[] | null; at: number; notify?: string; notify_code?: string }>("/api/alerts");
   return { ...r, alerts: r.alerts ?? [] };
 }, 60000);

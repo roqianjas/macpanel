@@ -56,6 +56,8 @@ Daftar website, database, worker/cron, dan backup punya kolom **Cari** serta tom
 
 Tombol halaman bisa dipakai dengan keyboard: setelah sampai di halaman pertama atau terakhir, fokus berpindah ke tombol lawannya.
 
+Di layar HP, tabel panjang (situs, backup, aktivitas, firewall) tampil sebagai kartu bertumpuk supaya tombol aksinya tidak tersembunyi di sisi kanan. Deretan tab yang lebih lebar dari layar bisa digeser; di komputer muncul panah kiri/kanan di ujungnya.
+
 ## Tata letak folder
 Semua berada di bawah satu folder akar (bawaan `~/MacPanel`, dapat diganti dengan variabel lingkungan `MACPANEL_HOME`).
 
@@ -199,6 +201,7 @@ DB_PORT=3306
 Driver `mysql` dipakai untuk MariaDB maupun MySQL.
 
 ## Aksi per database
+- **Ukuran** tiap database tampil di sebelah namanya (data + indeks, dibaca langsung dari mesin; bila gagal dibaca, daftar tetap tampil tanpa ukuran).
 - **Dump**: menyimpan `<nama>-<mesin>-<waktu>.sql.gz` di `backup/db`.
 - **Pulihkan**: memulihkan dari dump database itu atau dari berkas yang Anda unggah. Perintah klien berbahaya di dalam dump ditolak.
 - **Akses**: melihat kredensial (membutuhkan verifikasi ulang), mengganti kata sandi user proyek (acak, atau pilihan sendiri), dan mengelola user database tambahan (lihat di bawah).
@@ -546,6 +549,7 @@ Aksi seperti menghapus situs atau database, melihat kredensial, mengubah konfigu
 ## Mengelola pengguna
 Menu **Pengguna** (khusus admin):
 - **Tambah pengguna**: pilih nama dan peran. Panel membuat **kata sandi sementara** (tampil sekali). Berikan lewat jalur aman.
+- Tiap akun menampilkan **login terakhir** dan jumlah **sesi aktif** (sesi yang belum kedaluwarsa dan belum menganggur lebih dari 30 menit).
 - Saat masuk pertama, akun baru hanya dapat **mengganti kata sandi** (dan menyiapkan 2FA); semua menu lain terkunci sampai kata sandi diganti. Akun baru belum memakai 2FA; pemiliknya menyalakannya sendiri di Pengaturan.
 - **Kelola** akun: ubah peran, nonaktifkan atau aktifkan, reset kata sandi (sementara, wajib diganti), matikan 2FA (mis. ponsel hilang), dan hapus (ketik ulang nama).
 - Mengubah peran, mereset, atau menonaktifkan mengeluarkan semua sesi dan mencabut token dan perangkat tepercaya akun itu.
@@ -696,6 +700,7 @@ lab appinstall laravel|wordpress <nama> [--php 8.4] [--db mariadb|mysql]
 ```
 lab db create <nama> [--engine mariadb|mysql|pgsql]
 lab db list
+lab db sizes                                   # ukuran tiap database per mesin (JSON, byte)
 lab db active [mesin] [bin|formula|version]   # versi aktif tiap mesin database
 lab db rehearse <mesin> <versi> [--json]      # latihan pindah versi mayor pada data live: HANYA MEMBACA, dump dihapus setelahnya
 lab docker app list                           # katalog aplikasi Docker dan statusnya (JSON)
@@ -1089,7 +1094,7 @@ Tab Container menampilkan nama, image, status, uptime, CPU/RAM, dan port; tombol
 ## Pemecahan masalah
 
 - **Docker tidak hidup lagi setelah Mac restart**: kartu **Nyala otomatis** di bagian atas halaman Docker mengatur apakah Docker (VM Colima, 4 GB RAM) naik sendiri saat login atau reboot. Secara bawaan **nonaktif** agar RAM tidak terpakai tanpa perlu. Aktifkan bila Anda menjalankan container yang harus selalu hidup. Pengaturan ini tidak menyalakan atau mematikan Docker saat ini, dan meminta verifikasi ulang. Dari terminal: `lab service autostart docker on|off|status`.
-- **Docker belum berjalan**: mulai dari menu Aplikasi; lihat log `~/Library/Logs/colima.log`.
+- **Docker belum berjalan**: tekan **Nyalakan Docker** di halaman Docker (start pertama bisa beberapa menit); log ada di menu Aplikasi dan `~/Library/Logs/colima.log`.
 - **Compose ditolak kebijakan**: pesan menyebut layanan dan baris yang melanggar; ubah berkas sesuai daftar di atas.
 - **Disk VM penuh**: tab Image, **Bersihkan tak terpakai**.
 

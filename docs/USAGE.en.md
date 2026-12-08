@@ -56,6 +56,8 @@ The lists of websites, databases, workers/cron, and backups have a **Search** bo
 
 The page buttons can be used with the keyboard: after you reach the first or last page, focus moves to the opposite button.
 
+On a phone, long tables (sites, backups, activity, firewall) appear as stacked cards so the action buttons are not hidden off to the right. A row of tabs wider than the screen can be swiped; on a computer, left/right arrows appear at its ends.
+
 ## Folder layout
 Everything lives under one root folder (default `~/MacPanel`, which can be changed with the environment variable `MACPANEL_HOME`).
 
@@ -199,6 +201,7 @@ DB_PORT=3306
 The `mysql` driver is used for both MariaDB and MySQL.
 
 ## Per-database actions
+- **Size** of each database appears next to its name (data plus indexes, read from the engine; if it cannot be read the list still shows, without sizes).
 - **Dump**: saves `<nama>-<mesin>-<waktu>.sql.gz` in `backup/db`.
 - **Restore**: restores from that database's dump or from a file you upload. Dangerous client commands inside the dump are rejected.
 - **Access**: view credentials (requires re-verification), change the project user's password (random, or one of your choosing), and manage additional database users (see below).
@@ -546,6 +549,7 @@ Actions such as deleting a site or database, viewing credentials, changing confi
 ## Managing users
 The **Users** menu (admin only):
 - **Add user**: choose a name and a role. The panel creates a **temporary password** (shown once). Hand it over through a secure channel.
+- Each account shows its **last sign-in** and the number of **active sessions** (not expired and not idle for more than 30 minutes).
 - On first sign-in, a new account can only **change the password** (and set up 2FA); all other menus are locked until the password is changed. A new account does not use 2FA yet; its owner turns it on themselves in Settings.
 - **Manage** an account: change the role, disable or enable it, reset the password (temporary, must be changed), turn off 2FA (e.g. lost phone), and delete (retype the name).
 - Changing the role, resetting, or disabling signs out all sessions and revokes that account's tokens and trusted devices.
@@ -696,6 +700,7 @@ lab appinstall laravel|wordpress <nama> [--php 8.4] [--db mariadb|mysql]
 ```
 lab db create <nama> [--engine mariadb|mysql|pgsql]
 lab db list
+lab db sizes                                   # size of each database per engine (JSON, bytes)
 lab db active [mesin] [bin|formula|version]   # active version of each database engine
 lab db rehearse <mesin> <versi> [--json]      # major-version switch rehearsal on live data: READ-ONLY, the dump is deleted afterwards
 lab docker app list                           # Docker app catalog and its status (JSON)
@@ -1089,7 +1094,7 @@ The Containers tab shows name, image, status, uptime, CPU/RAM, and ports; the St
 ## Troubleshooting
 
 - **Docker is not running after the Mac restarts**: the **Start automatically** card at the top of the Docker page controls whether Docker (the Colima VM, 4 GB RAM) comes up by itself at login or reboot. By default it is **Off** so RAM is not used unnecessarily. Turn it on if you run containers that must always be up. This setting does not start or stop Docker right now, and it asks for re-verification. From the terminal: `lab service autostart docker on|off|status`.
-- **Docker is not running yet**: start it from the Apps menu; see the log `~/Library/Logs/colima.log`.
+- **Docker is not running yet**: press **Start Docker** on the Docker page (the first start can take a few minutes); logs are in the Apps menu and at `~/Library/Logs/colima.log`.
 - **Compose rejected by policy**: the message names the service and the offending line; change the file according to the list above.
 - **VM disk full**: Images tab, **Clean up unused**.
 

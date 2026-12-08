@@ -1,5 +1,5 @@
 import { useT } from "./i18n";
-import { TabIcon, useScrollRow } from "./tabicons";
+import { ScrollRow, TabIcon } from "./tabicons";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Info, LoaderCircle, TriangleAlert, X } from "lucide-react";
 import { errText } from "./api";
@@ -207,6 +207,9 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
   const t = useT();
   const ref = useRef<HTMLDivElement>(null);
   const tid = useId();
+  // onClose sering berupa fungsi baru tiap render induk; lewat ref supaya efek (fokus awal + pemulihan fokus) hanya berjalan sekali per buka.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
     const node = ref.current!;
@@ -215,7 +218,7 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.stopPropagation();
-        onClose();
+        closeRef.current();
       } else if (e.key === "Tab") {
         const f = focusable();
         if (!f.length) return;
@@ -235,9 +238,9 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
     return () => {
       node.removeEventListener("keydown", onKey);
       document.body.classList.remove("modal-open");
-      prev?.focus?.();
+      if (prev?.isConnected) prev.focus?.();
     };
-  }, [onClose]);
+  }, []);
   return (
     <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={ref} className={`modal ${wide ? "modal-wide" : ""}`} role="dialog" aria-modal="true" aria-labelledby={tid} tabIndex={-1}>
@@ -315,15 +318,15 @@ export function Tabs({ tabs, value, onChange, label }: { tabs: { id: string; lab
     onChange(tabs[n].id);
     document.getElementById(`tab-${tabs[n].id}`)?.focus();
   };
-  const row = useScrollRow(value);
+  const t0 = useT();
   return (
-    <div className="tabs" role="tablist" aria-label={label} ref={row}>
+    <ScrollRow className="tabs" role="tablist" aria-label={label} activeKey={value} prevLabel={t0("common.scrollPrev")} nextLabel={t0("common.scrollNext")}>
       {tabs.map((t, i) => (
         <button key={t.id} id={`tab-${t.id}`} role="tab" aria-selected={value === t.id} tabIndex={value === t.id ? 0 : -1} className={`tab ${value === t.id ? "on" : ""}`} onClick={() => onChange(t.id)} onKeyDown={(e) => onKey(e, i)}>
           <TabIcon id={t.id} />
           {t.label}
         </button>
       ))}
-    </div>
+    </ScrollRow>
   );
 }

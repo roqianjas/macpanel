@@ -51,6 +51,7 @@ Actions such as deleting a site or database, viewing credentials, changing confi
 ## Managing users
 The **Users** menu (admin only):
 - **Add user**: choose a name and a role. The panel creates a **temporary password** (shown once). Hand it over through a secure channel.
+- Each account shows its **last sign-in** and the number of **active sessions** (not expired and not idle for more than 30 minutes).
 - On first sign-in, a new account can only **change the password** (and set up 2FA); all other menus are locked until the password is changed. A new account does not use 2FA yet; its owner turns it on themselves in Settings.
 - **Manage** an account: change the role, disable or enable it, reset the password (temporary, must be changed), turn off 2FA (e.g. lost phone), and delete (retype the name).
 - Changing the role, resetting, or disabling signs out all sessions and revokes that account's tokens and trusted devices.

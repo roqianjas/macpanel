@@ -14,11 +14,18 @@ type AccountRow struct {
 	Self       bool   `json:"self"`
 	Display    string `json:"display_name"`
 	Avatar     string `json:"avatar"`
+	// LastLogin: waktu login berhasil terakhir (0 = belum pernah). Sessions: jumlah sesi penuh yang masih hidup (belum kedaluwarsa dan belum menganggur terlalu lama).
+	LastLogin int64 `json:"last_login"`
+	Sessions  int   `json:"sessions"`
 }
 
 func (s *Store) AccountRows(self string) []AccountRow {
 	out := []AccountRow{}
-	rows, err := s.DB.Query("SELECT name,role,disabled,totp_on,must_change,created,display_name,avatar FROM users ORDER BY name")
+	now := time.Now().Unix()
+	rows, err := s.DB.Query(`SELECT u.name,u.role,u.disabled,u.totp_on,u.must_change,u.created,u.display_name,u.avatar,
+	  (SELECT COALESCE(MAX(a.at),0) FROM audit a WHERE a.usr=u.name AND a.action IN ('login_ok','login_trusted','login_ok_no2fa')),
+	  (SELECT COUNT(*) FROM sessions x WHERE x.user_id=u.id AND x.stage='full' AND x.expires>? AND x.last_seen>?)
+	  FROM users u ORDER BY u.name`, now, now-int64(IdleTTL.Seconds()))
 	if err != nil {
 		return out
 	}
@@ -26,7 +33,7 @@ func (s *Store) AccountRows(self string) []AccountRow {
 	for rows.Next() {
 		var r AccountRow
 		var d, t, m int
-		if rows.Scan(&r.Name, &r.Role, &d, &t, &m, &r.Created, &r.Display, &r.Avatar) != nil {
+		if rows.Scan(&r.Name, &r.Role, &d, &t, &m, &r.Created, &r.Display, &r.Avatar, &r.LastLogin, &r.Sessions) != nil {
 			continue
 		}
 		r.Disabled, r.TOTPOn, r.MustChange, r.Self = d == 1, t == 1, m == 1, r.Name == self

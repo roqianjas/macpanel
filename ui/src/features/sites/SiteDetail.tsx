@@ -7,6 +7,7 @@ import { Alert, Card, ConfirmDialog, PageHead, State, Tabs, useLoad } from "../.
 import { Model } from "./types";
 import { SettingsForm } from "./SettingsForm";
 import { Ssl } from "./Ssl";
+import { SiteSummary } from "./SiteSummary";
 import { PublicAccess } from "./Public";
 import { ConfigEditor } from "./ConfigEditor";
 import { Logs } from "./Logs";
@@ -58,6 +59,7 @@ export function SiteDetail({ name }: { name: string }) {
       {!missing && <Tabs tabs={system ? tabs().filter((x) => x.id !== "deploy" && x.id !== "publik") : tabs()} value={tab} onChange={setTab} label={t("dev.sd.sections")} />}
       {!missing && (
         <div role="tabpanel" aria-labelledby={`tab-${tab}`} className="tabpanel">
+          {tab === "umum" && <SiteSummary name={name} />}
           {tab === "umum" || tab === "rewrite" || tab === "domain" || tab === "akses" ? (
             <State loading={settings.loading && !settings.data} error={settings.error} onRetry={settings.reload}>
               {settings.data &&

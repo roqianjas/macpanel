@@ -3,6 +3,7 @@ import { Play, RotateCw, Square, Trash2, Download, ScrollText, ArrowUp, ArrowDow
 import { errText, get, post } from "../api";
 import type { GetUrl } from "../api.gen";
 import { trackJob } from "../jobs";
+import { useServices } from "../data";
 import { FacetBar } from "../features/list/ListTools";
 import { applyFacet, countFacets, type Facet } from "../features/list/paging";
 import { Autostart } from "../features/docker/Autostart";
@@ -28,7 +29,7 @@ export default function Docker({ goto }: { goto?: (id: string) => void }) {
   const t = useT();
   const ov = usePoll(() => get<Ov>("/api/docker"), 6000);
   const stats = usePoll(() => (ov.data?.status.running ? get<{ stats: Stat[] }>("/api/docker/stats") : Promise.resolve({ stats: [] })), 15000, [ov.data?.status.running]);
-  const svc = usePoll(() => get<{ services: { id: string; autostart: boolean | null }[] }>("/api/services"), 15000);
+  const svc = useServices();
   const auto = svc.data?.services.find((s) => s.id === "docker")?.autostart ?? null;
   const [autoBusy, setAutoBusy] = useState(false);
   const [tab, setTab] = useState("apps");
@@ -58,6 +59,17 @@ export default function Docker({ goto }: { goto?: (id: string) => void }) {
     } catch (x) { setNote({ tone: "bad", text: errText(x) }); }
     setAutoBusy(false);
   };
+  const [starting, setStarting] = useState(false);
+  const startDocker = async () => {
+    setNote(null);
+    setStarting(true);
+    try {
+      await post("/api/services/docker/start", {});
+      setNote({ tone: "ok", text: t("dev.docker.started") });
+    } catch (x) { setNote({ tone: "bad", text: errText(x) }); }
+    setStarting(false);
+    ov.reload();
+  };
   const compose = async (p: Proj, a: "up" | "down") => {
     setNote(null);
     try {
@@ -81,14 +93,18 @@ export default function Docker({ goto }: { goto?: (id: string) => void }) {
         {st?.installed && <Autostart on={auto} busy={autoBusy} onChange={setAuto} />}
         {st && !st.installed && (
           <Card title={t("dev.docker.notInstalled")}>
-            <p className="muted">{t("dev.docker.colima")}</p>
+            <p className="small muted">{t("dev.docker.colima")}</p>
             <div className="row-end"><button className="btn btn-primary" onClick={() => goto?.("aplikasi")}>{t("dev.docker.openAppsInstall")}</button></div>
           </Card>
         )}
         {st && st.installed && !st.running && (
           <Card title={t("dev.docker.notRunning")}>
-            <p className="muted">{t("dev.docker.startHint")}</p>
-            <div className="row-end"><button className="btn btn-primary" onClick={() => goto?.("aplikasi")}>{t("dev.docker.openApps")}</button></div>
+            <p className="small muted">{t("dev.docker.startHint")}</p>
+            {note && <Alert tone={note.tone}>{note.text}</Alert>}
+            <div className="row-end">
+              <button className="btn" disabled={starting} onClick={() => goto?.("aplikasi")}>{t("dev.docker.openApps")}</button>
+              <button className="btn btn-primary" disabled={starting} onClick={startDocker}>{starting ? t("dev.docker.starting") : t("dev.docker.start")}</button>
+            </div>
           </Card>
         )}
         {st?.running && ov.data && (

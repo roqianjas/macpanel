@@ -398,6 +398,7 @@ func NewOpsEnv(t *testing.T, fakeBody string) *opsEnv {
 	if fakeBody == "" {
 		fakeBody = `case "$1 $2" in
 "site list") printf 'db.lab\nhome.lab\n';;
+"db sizes") printf '{"mariadb":{},"mysql":{"urusin_demo":2048,"Bad Name":5,"neg":-1},"pgsql":{"dev":7000000,"proj":123},"zzz":{"x":1}}';;
 "db list") printf 'MySQL:\n  (kosong)\nPostgreSQL:\n  dev\n  proj\n';;
 *) echo "ok $1 $2";; esac`
 	}

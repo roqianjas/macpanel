@@ -54,7 +54,7 @@ export function SiteList() {
           <FilterTabs lv={lv} label={t("dev.sl.filterKind")} />
           <ListSearch lv={lv} label={t("dev.sl.search")} hint={t("dev.sl.searchHint")} />
           <div className="tbl-wrap">
-            <table className="tbl">
+            <table className="tbl tbl-stack">
               <thead>
                 <tr>
                   <th scope="col">{t("dev.sl.col.site")}</th>
@@ -75,13 +75,13 @@ export function SiteList() {
                         <a className="row-link mono" href={`#/website/${s.name}`}>{s.host}</a>
                         {s.system && <> <Chip tone="mute">{t("nav.system")}</Chip></>}
                       </th>
-                      <td><Chip tone={h.tone}>{h.text}</Chip></td>
-                      <td>{MODE_LABEL[s.mode] ?? s.mode}</td>
-                      <td className="mono">{s.php ?? "-"}</td>
-                      <td>
+                      <td data-label={t("apps.col.status")}><Chip tone={h.tone}>{h.text}</Chip></td>
+                      <td data-label={t("dev.sl.col.kind")}>{MODE_LABEL[s.mode] ?? s.mode}</td>
+                      <td className="mono" data-label="PHP">{s.php ?? "-"}</td>
+                      <td data-label={t("dev.sl.col.cert")}>
                         {s.ssl_days == null ? <span className="muted">-</span> : <Chip tone={s.ssl_days < 0 ? "bad" : s.ssl_days < 30 ? "warn" : "ok"}>{s.ssl_days < 0 ? t("dev.ssl.expired") : t("fmt.day", { n: s.ssl_days })}</Chip>}
                       </td>
-                      <td className="mono cell-trunc col-low" title={s.target}>{s.mode === "proxy" ? `127.0.0.1:${s.target}` : s.target || "-"}</td>
+                      <td className="mono cell-trunc col-low" data-label={t("dev.sl.col.source")} title={s.target}>{s.mode === "proxy" ? `127.0.0.1:${s.target}` : s.target || "-"}</td>
                       <td className="cell-end">
                         <div className="row">
                           <a className="btn btn-sm" href={`#/website/${s.name}`}>{s.system ? t("dev.sl.view") : t("dev.rt.manage")}<span className="sr"> {s.host}</span></a>

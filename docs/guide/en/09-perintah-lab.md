@@ -90,6 +90,7 @@ lab appinstall laravel|wordpress <nama> [--php 8.4] [--db mariadb|mysql]
 ```
 lab db create <nama> [--engine mariadb|mysql|pgsql]
 lab db list
+lab db sizes                                   # size of each database per engine (JSON, bytes)
 lab db active [mesin] [bin|formula|version]   # active version of each database engine
 lab db rehearse <mesin> <versi> [--json]      # major-version switch rehearsal on live data: READ-ONLY, the dump is deleted afterwards
 lab docker app list                           # Docker app catalog and its status (JSON)

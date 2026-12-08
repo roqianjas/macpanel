@@ -1,6 +1,7 @@
 package databases
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 
@@ -38,6 +39,32 @@ func ParseDBList(out string) map[string][]string {
 		}
 	}
 	return res
+}
+
+// DBSizes membaca ukuran (byte) tiap database dari `lab db sizes`. Gagal membaca tidak menggagalkan halaman: UI hanya tidak menampilkan ukuran.
+func DBSizes(a *core.App, w http.ResponseWriter, r *http.Request, _ *store.Session) {
+	res := a.RunLab([]string{"db", "sizes"}, "")
+	if res.Code != 0 {
+		core.WriteError(w, 502, "gagal membaca ukuran database")
+		return
+	}
+	var sizes map[string]map[string]int64
+	if err := json.Unmarshal([]byte(strings.TrimSpace(res.Out)), &sizes); err != nil {
+		core.WriteError(w, 502, "gagal membaca ukuran database")
+		return
+	}
+	out := map[string]map[string]int64{"mariadb": {}, "mysql": {}, "pgsql": {}}
+	for eng, m := range sizes {
+		if _, ok := out[eng]; !ok {
+			continue
+		}
+		for n, v := range m {
+			if core.DbRE.MatchString(n) && v >= 0 {
+				out[eng][n] = v
+			}
+		}
+	}
+	core.WriteJSON(w, 200, map[string]any{"sizes": out})
 }
 
 func DBList(a *core.App, w http.ResponseWriter, r *http.Request, _ *store.Session) {

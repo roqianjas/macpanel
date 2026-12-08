@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Feather, Activity, Archive, ArrowRightLeft, Boxes, Box, Calendar, Circle, CircleStop, Clock, Cog, Cpu, Database, DatabaseBackup, Eraser, FileCode, FileText, Globe, HardDrive, KeyRound, Layers, LayoutGrid, Lock, LogIn, Network, Package, Pause, Play, Power, RefreshCw, ScrollText, ShieldCheck, SlidersHorizontal, Trash2, TriangleAlert, Wrench, Zap, Terminal, Route, Settings, Gauge, Rocket, Waypoints, CalendarClock, Radio, Code, ListChecks, Film, PackageCheck, Hourglass, CircleCheck, type LucideIcon } from "lucide-react";
+import { useCallback, useEffect, useState, type HTMLAttributes, type ReactNode } from "react";
+import { Feather, Activity, Archive, ArrowRightLeft, Boxes, Box, Calendar, Circle, CircleStop, Clock, Cog, Cpu, Database, DatabaseBackup, Eraser, FileCode, FileText, Globe, HardDrive, KeyRound, Layers, LayoutGrid, Lock, LogIn, Network, Package, Pause, Play, Power, RefreshCw, ScrollText, ShieldCheck, SlidersHorizontal, Trash2, TriangleAlert, Wrench, Zap, Terminal, Route, Settings, Gauge, Rocket, Waypoints, CalendarClock, Radio, Code, ListChecks, Film, PackageCheck, Hourglass, CircleCheck, type LucideIcon, ChevronLeft, ChevronRight } from "lucide-react";
 
 // Ikon dekoratif tab dan filter, dipetakan dari id supaya tab baru otomatis ikut tanpa mengubah tiap daftar.
 // Setiap ikon dipilih karena relevan dengan isinya (aria-hidden: label teks tetap ada). Id tak dikenal: titik netral, bukan ikon asal.
@@ -64,4 +64,19 @@ export function useScrollRow(activeKey: string) {
     else if (a.right > b.right - 24) r.scrollLeft += a.right - (b.right - 24);
   }, [el, activeKey]);
   return ref;
+}
+
+/** Deretan yang bisa digeser + panah kiri/kanan untuk mouse (muncul hanya di tepi yang masih berisi; layar sentuh memakai geser dan pudar). */
+export function ScrollRow({ activeKey, className, children, prevLabel, nextLabel, ...rest }: { activeKey: string; className: string; children: ReactNode; prevLabel: string; nextLabel: string } & HTMLAttributes<HTMLDivElement>) {
+  const ref = useScrollRow(activeKey);
+  const [el, setEl] = useState<HTMLDivElement | null>(null);
+  const setRef = useCallback((n: HTMLDivElement | null) => { setEl(n); ref(n); }, [ref]);
+  const go = (dir: -1 | 1) => el?.scrollBy({ left: dir * Math.max(160, el.clientWidth * 0.6), behavior: "smooth" });
+  return (
+    <div className="scroll-wrap">
+      <div {...rest} className={className} ref={setRef}>{children}</div>
+      <button type="button" className="scroll-arrow scroll-prev" tabIndex={-1} aria-label={prevLabel} onClick={() => go(-1)}><ChevronLeft size={18} aria-hidden="true" /></button>
+      <button type="button" className="scroll-arrow scroll-next" tabIndex={-1} aria-label={nextLabel} onClick={() => go(1)}><ChevronRight size={18} aria-hidden="true" /></button>
+    </div>
+  );
 }

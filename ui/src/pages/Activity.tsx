@@ -5,6 +5,7 @@ import { isActive, jobLabel, type JobRowInfo } from "../jobs";
 import { JobDetail, StatusChip, durationOf } from "../features/jobs/JobDetail";
 import { FacetBar } from "../features/list/ListTools";
 import { useCursorList } from "../features/list/useCursorList";
+import { auditLabel } from "../features/history/auditLabel";
 import { HistoryStorage } from "../features/history/HistoryStorage";
 import { Card, PageHead, State } from "../ui";
 import { useT } from "../i18n";
@@ -94,7 +95,7 @@ export default function Activity() {
         <Tools id="audit-q" label={t("ops.act.auditSearch")} hint={t("ops.act.auditHint")} q={audit.q} setQ={audit.setQ} shown={audit.rows.length} total={audit.total} searching={audit.searching} />
         <State loading={audit.loading && audit.rows.length === 0} error={audit.error} empty={!audit.loading && audit.rows.length === 0} emptyText={audit.searching ? t("ops.act.auditNoMatch") : t("ops.act.auditEmpty")} onRetry={audit.reload}>
           <div className="tbl-wrap">
-            <table className="tbl">
+            <table className="tbl tbl-stack">
               <thead>
                 <tr>
                   <th scope="col">{t("ops.col.time")}</th>
@@ -107,13 +108,16 @@ export default function Activity() {
               <tbody>
                 {audit.rows.map((r) => (
                   <tr key={r.id}>
-                    <td className="nowrap">{fmtTime(r.at)}</td>
-                    <td className="mono">{r.user || "-"}</td>
-                    <td className="mono">{r.action}</td>
-                    <td className="mono cell-trunc" title={r.detail}>
-                      {r.detail}
+                    <td data-label={t("ops.col.time")} className="nowrap">{fmtTime(r.at)}</td>
+                    <td data-label={t("ops.col.user")} className="mono">{r.user || "-"}</td>
+                    <td data-label={t("ops.col.action")}>
+                      <span className="job-name">{auditLabel(r.action)}</span>
+                      {auditLabel(r.action) !== r.action && <span className="mono small muted job-raw">{r.action}</span>}
                     </td>
-                    <td className="mono">{r.ip}</td>
+                    <td data-label={t("ops.col.detail")} className="mono cell-trunc" title={r.detail}>
+                      {r.detail || "-"}
+                    </td>
+                    <td data-label={"IP"} className="mono">{r.ip}</td>
                   </tr>
                 ))}
               </tbody>

@@ -101,7 +101,7 @@ export function ExtrasCard() {
             <p className="small muted">{t("ops.bc.extrasDesc")}</p>
             <Row kind="db" title={t("ops.bc.dumps")} info={q.data.db} onDone={q.reload} />
             <Row kind="restore" title={t("ops.bc.extractions")} info={q.data.restore} onDone={q.reload} />
-            <div className="list-row"><div><p>{t("ops.bc.legacy")}</p><p className="small muted">{q.data.retired.note}</p></div><span className="mono">{fmtBytes(q.data.retired.kb * 1024)}</span></div>
+            <div className="list-row"><div><p>{t("ops.bc.legacy")}</p><p className="small muted">{t("ops.bc.legacyNote")}</p></div><span className="mono">{fmtBytes(q.data.retired.kb * 1024)}</span></div>
           </div>
         )}
       </State>

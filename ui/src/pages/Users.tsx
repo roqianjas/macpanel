@@ -15,6 +15,8 @@ interface Acc {
   self: boolean;
   display_name: string;
   avatar: string;
+  last_login?: number;
+  sessions?: number;
 }
 type Secret = { title: string; label: string; value: string; note?: string } | null;
 
@@ -51,6 +53,10 @@ export default function Users() {
                     {u.self ? t("settings.users.you") : ""}
                   </p>
                   <p className="small muted">{t("settings.users.created", { time: fmtTime(u.created) })}</p>
+                  <p className="small muted user-activity">
+                    {u.last_login ? t("settings.users.lastLogin", { time: fmtTime(u.last_login) }) : t("settings.users.neverLogin")}
+                    {!!u.sessions && <> · {t("settings.users.sessions", { n: u.sessions })}</>}
+                  </p>
                   <div className="row" style={{ flexWrap: "wrap" }}>
                     <Chip tone={u.role === "admin" ? "info" : "mute"}>{u.role === "admin" ? t("role.admin") : t("role.viewer")}</Chip>
                     <Chip tone={u.totp_on ? "ok" : "warn"}>{u.totp_on ? t("settings.users.2faOn") : t("settings.users.2faOff")}</Chip>

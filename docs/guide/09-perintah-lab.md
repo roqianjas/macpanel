@@ -90,6 +90,7 @@ lab appinstall laravel|wordpress <nama> [--php 8.4] [--db mariadb|mysql]
 ```
 lab db create <nama> [--engine mariadb|mysql|pgsql]
 lab db list
+lab db sizes                                   # ukuran tiap database per mesin (JSON, byte)
 lab db active [mesin] [bin|formula|version]   # versi aktif tiap mesin database
 lab db rehearse <mesin> <versi> [--json]      # latihan pindah versi mayor pada data live: HANYA MEMBACA, dump dihapus setelahnya
 lab docker app list                           # katalog aplikasi Docker dan statusnya (JSON)

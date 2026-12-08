@@ -89,7 +89,7 @@ export default function Monitoring() {
                 })}
                 <Card title={t("system.mon.totalTitle", { label })}>
                   <div className="tbl-wrap">
-                    <table className="tbl">
+                    <table className="tbl tbl-stack">
                       <thead>
                         <tr>
                           <th scope="col">Interface</th>
@@ -104,11 +104,11 @@ export default function Monitoring() {
                           const now = sys.data?.nets?.find((x) => x.iface === n.iface);
                           return (
                             <tr key={n.iface}>
-                              <th scope="row" className="mono">{n.label}</th>
-                              <td className="num">{now ? fmtRate(now.rx_bps) : t("fmt.na")}</td>
-                              <td className="num">{now ? fmtRate(now.tx_bps) : t("fmt.na")}</td>
-                              <td className="num">{fmtBytes(n.total_rx)}</td>
-                              <td className="num">{fmtBytes(n.total_tx)}</td>
+                              <th scope="row" data-label={"Interface"} className="mono">{n.label}</th>
+                              <td data-label={t("system.mon.rxNow")} className="num">{now ? fmtRate(now.rx_bps) : t("fmt.na")}</td>
+                              <td data-label={t("system.mon.txNow")} className="num">{now ? fmtRate(now.tx_bps) : t("fmt.na")}</td>
+                              <td data-label={t("system.mon.rxTotal")} className="num">{fmtBytes(n.total_rx)}</td>
+                              <td data-label={t("system.mon.txTotal")} className="num">{fmtBytes(n.total_tx)}</td>
                             </tr>
                           );
                         })}
@@ -126,7 +126,7 @@ export default function Monitoring() {
       <Card title={t("system.mon.top")}>
         <State loading={sys.loading && !sys.data} error={sys.error} empty={!!sys.data && !(sys.data.top ?? []).length} emptyText={t("system.mon.topEmpty")} onRetry={sys.reload}>
           <div className="tbl-wrap">
-            <table className="tbl">
+            <table className="tbl tbl-stack">
               <thead>
                 <tr>
                   <th scope="col">{t("system.mon.topProc")}</th>
@@ -137,9 +137,9 @@ export default function Monitoring() {
               <tbody>
                 {(sys.data?.top ?? []).map((p, i) => (
                   <tr key={`${p.name}-${i}`}>
-                    <th scope="row" className="mono">{p.name}</th>
-                    <td className="num">{p.cpu.toFixed(1).replace(".", decimalSep())}%</td>
-                    <td className="num">{fmtMem(p.rss_mb * 1024 * 1024)}</td>
+                    <th scope="row" data-label={t("system.mon.topProc")} className="mono">{p.name}</th>
+                    <td data-label={"CPU"} className="num">{p.cpu.toFixed(1).replace(".", decimalSep())}%</td>
+                    <td data-label={t("system.mon.topMem")} className="num">{fmtMem(p.rss_mb * 1024 * 1024)}</td>
                   </tr>
                 ))}
               </tbody>

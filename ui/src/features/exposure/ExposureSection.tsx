@@ -53,7 +53,7 @@ export default function ExposureSection() {
             {v.now && v.now.errors.length > 0 && <Alert tone="bad">{v.now.errors.join(" ")}</Alert>}
             {visibleItems(v.items).length > 0 && (
               <div className="tbl-wrap">
-                <table className="tbl">
+                <table className="tbl tbl-stack">
                   <caption className="sr">{t("system.ex.caption")}</caption>
                   <thead>
                     <tr>
@@ -71,13 +71,13 @@ export default function ExposureSection() {
                       const s = statusInfo(i.status);
                       return (
                         <tr key={`${i.key}@${i.bind}`}>
-                          <th scope="row" className="mono">
+                          <th scope="row" data-label={t("apps.col.service")} className="mono">
                             {displayName(i)}
                             {i.system && <span className="muted small"> (macOS)</span>}
                           </th>
-                          <td className="mono">{i.port}</td>
-                          <td className="mono">{i.bind === "?" ? t("system.ex.bindAll") : i.bind === "*" ? t("system.ex.bindAny") : i.bind}</td>
-                          <td>
+                          <td data-label={t("apps.col.port")} className="mono">{i.port}</td>
+                          <td data-label={t("system.address")} className="mono">{i.bind === "?" ? t("system.ex.bindAll") : i.bind === "*" ? t("system.ex.bindAny") : i.bind}</td>
+                          <td data-label={t("apps.col.status")}>
                             <Chip tone={s.tone}>{s.label}</Chip>
                             <span className="sr"> {s.hint}</span>
                           </td>

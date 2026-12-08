@@ -303,7 +303,7 @@ export default function DomainSection() {
       <State loading={q.loading && !d} error={q.error} onRetry={q.reload} skeleton="rows">
         {d && (
           <div className="stack">
-            <p className="muted">{t("settings.dom.desc")}</p>
+            <p className="small muted">{t("settings.dom.desc")}</p>
             {note && <Alert tone={note.tone}>{note.text}</Alert>}
             {phase === "transition" && (
               <div className="dom-transition" role="status">

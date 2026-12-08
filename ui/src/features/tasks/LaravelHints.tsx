@@ -43,7 +43,7 @@ export default function LaravelHints({ onChanged }: { onChanged: () => void }) {
   return (
     <Card title={t("dev.lv.title")}>
       <State loading={loading && !data} error={error} onRetry={reload} skeleton="rows">
-        <p className="muted">{t("dev.lv.desc")}</p>
+        <p className="small muted">{t("dev.lv.desc")}</p>
         {attn > 0 && <Alert tone="warn">{t("dev.lv.attn", { n: attn })}</Alert>}
         {note && <Alert tone={note.tone}>{note.text}</Alert>}
         <div className="tbl-wrap">

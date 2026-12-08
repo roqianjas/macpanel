@@ -116,10 +116,19 @@ export function freshness(d: HwData | null, nowSec: number): { tone: Tone; text:
 }
 
 /** Kalimat prakiraan disk. Tidak pernah menampilkan angka bila datanya belum cukup. */
+/** Alasan ramalan dari server (teks Indonesia) -> kunci terjemahan; alasan tak dikenal dipakai apa adanya. */
+export const FC_REASONS: Record<string, string> = {
+  "data belum cukup (butuh minimal 24 jam)": "system.hw.fc.r.few",
+  "data tidak valid": "system.hw.fc.r.bad",
+  "stabil atau menurun": "system.hw.fc.r.flat",
+  "lebih dari 10 tahun": "system.hw.fc.r.far",
+};
+export const fcReason = (r: string) => (FC_REASONS[r] ? t(FC_REASONS[r]) : r);
+
 export function forecastText(f: HwForecast): { tone: Tone; text: string } {
-  if (!f.ok) return { tone: "mute", text: f.reason || t("system.hw.fc.nodata") };
+  if (!f.ok) return { tone: "mute", text: f.reason ? fcReason(f.reason) : t("system.hw.fc.nodata") };
   const rate = t("system.hw.fc.rate", { pct: num(f.pct_per_day, 2) }) + (f.gb_per_day != null ? t("system.hw.fc.rateGb", { gb: num(f.gb_per_day, 1) }) : "");
-  if (f.days_to_full == null) return { tone: "ok", text: f.reason ? t("system.hw.fc.usage", { reason: f.reason, rate }) : t("system.hw.fc.trend", { rate }) };
+  if (f.days_to_full == null) return { tone: "ok", text: f.reason ? t("system.hw.fc.usage", { reason: fcReason(f.reason), rate }) : t("system.hw.fc.trend", { rate }) };
   const low = f.r2 < 0.5 ? t("system.hw.fc.low") : "";
   const tone: Tone = f.r2 >= 0.5 && f.days_to_full < 3 ? "bad" : f.r2 >= 0.5 && f.days_to_full < 14 ? "warn" : "ok";
   return { tone, text: t("system.hw.fc.full", { rate, n: Math.round(f.days_to_full) }) + low };

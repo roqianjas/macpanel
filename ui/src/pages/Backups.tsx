@@ -104,7 +104,7 @@ export default function Backups() {
           <FilterTabs lv={{ ...lv, facets: lv.facets.map((f) => ({ ...f, label: f.id === "all" ? t("list.all") : t(f.label) })) }} label={t("ops.bk.filter")} />
           <ListSearch lv={lv} label={t("ops.bk.search")} hint={t("ops.bk.searchHint")} />
           <div className="tbl-wrap">
-            <table className="tbl">
+            <table className="tbl tbl-stack">
               <thead>
                 <tr>
                   <th scope="col"><span className="sr">{t("ops.col.select")}</span></th>
@@ -123,16 +123,16 @@ export default function Backups() {
                         <input type="checkbox" className="rowcheck" disabled={r.name === newest || !r.available} checked={sel.includes(r.name)} onChange={(e) => setSel((p) => (e.target.checked ? [...p, r.name] : p.filter((x) => x !== r.name)))} aria-label={r.name === newest ? t("ops.bk.newestAria", { name: r.name }) : t("ops.bk.pick", { name: r.name })} title={r.name === newest ? t("ops.bk.newestNoDel") : undefined} />
                       </label>
                     </td>
-                    <td className="nowrap">{fmtTime(r.at)}</td>
-                    <td className="nowrap">{fmtBytes(r.size)}</td>
-                    <td className="small">
+                    <td data-label={t("ops.col.time")} className="nowrap">{fmtTime(r.at)}</td>
+                    <td data-label={t("ops.col.size")} className="nowrap">{fmtBytes(r.size)}</td>
+                    <td data-label={t("ops.bkl.col")} className="small">
                       <span className="loc-cell">
                         <strong>{diskName(r.loc)}</strong>
                         {!r.available && <Chip tone="mute">{t("ops.bkl.notFound")}</Chip>}
                       </span>
                       {r.path && <span className="mono small muted row-path" title={r.path}>{r.path}</span>}
                     </td>
-                    <td className="mono small cell-trunc" title={r.files.join(", ")}>
+                    <td data-label={t("ops.col.contents")} className="mono small cell-trunc" title={r.files.join(", ")}>
                       {r.files.join(", ")}
                     </td>
                     <td className="cell-end">

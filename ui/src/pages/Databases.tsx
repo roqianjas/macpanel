@@ -32,6 +32,8 @@ export default function Databases() {
   const svcs = useServices();
   const ENGINE_LABEL = engineLabels(svcs.data?.services);
   const { data, error, loading, reload } = useLoad(() => get<{ databases: Record<Engine, string[]>; system: string[] }>("/api/db"));
+  // Ukuran hanya pelengkap: bila gagal dibaca, daftar tetap tampil tanpa ukuran. Dimuat ulang tiap daftar berubah.
+  const sizes = useLoad(() => get<{ sizes: Record<string, Record<string, number>> }>("/api/db/sizes"), [data]);
   const isSys = (n: string) => (data?.system ?? ["dev"]).includes(n);
   const [adding, setAdding] = useState(false);
   const [switching, setSwitching] = useState<Engine | null>(null);
@@ -107,7 +109,10 @@ export default function Databases() {
                 hint={t("list.hint")}
                 render={(n) => (
                   <li key={n} className="list-row">
-                    <span className="mono">{n}</span>
+                    <span>
+                      <span className="mono">{n}</span>
+                      {sizes.data?.sizes[en]?.[n] != null && <span className="small muted ver-gap db-size">{fmtBytes(sizes.data.sizes[en][n])}</span>}
+                    </span>
                     {isSys(n) ? (
                       <Chip tone="mute">{t("db.system")}</Chip>
                     ) : (
