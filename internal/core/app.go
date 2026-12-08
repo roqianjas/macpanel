@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"os"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/roqianjas/macpanel/internal/store"
@@ -45,6 +46,7 @@ type App struct {
 	Mu          sync.Mutex     // satu aksi mutasi pada satu waktu
 	UIDir       string         // folder hasil build UI (kosong = tanpa UI)
 	ProbeAddr   string         // loopback:443 untuk pemeriksaan situs (kosong = tanpa pemeriksaan)
+	MutGen      atomic.Uint64  // naik setiap ada aksi mutasi selesai; cache bacaan memakainya untuk tahu datanya basi
 	ext         sync.Map       // state milik tiap domain (lihat local)
 }
 

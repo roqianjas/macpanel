@@ -1,7 +1,6 @@
 package overview
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"sync"
@@ -138,15 +137,7 @@ func CurrentAlerts(a *core.App) ([]Alert, time.Time) {
 	defer al.mu.Unlock()
 	if al.cache == nil || a.Now().Sub(al.at) > 30*time.Second {
 		si := system.CachedSystemInfo(a)
-		var svcs []services.ServiceInfo
-		if res := a.RunLabTimeout([]string{"service", "list", "--json"}, "", 40*time.Second); res.Code == 0 {
-			_ = json.Unmarshal([]byte(res.Out), &svcs)
-		}
-		for i := range svcs {
-			if !services.SvcStates[svcs[i].State] {
-				svcs[i].State = "error"
-			}
-		}
+		svcs, _ := services.CachedList(a) // galat membaca = tanpa daftar, seperti sebelumnya
 		al.cache, al.at = ComputeAlerts(&si, svcs, sites.ListSiteRows(a), a.Now(), a.ProbeAddr != "", WithDockerDeps(core.ComposePortOwners(a.Wwwroot))), a.Now()
 		for _, f := range hardware.Findings(hardware.InputsNow(a)) {
 			al.cache = append(al.cache, coded(Alert{ID: f.ID, Level: f.Level, Title: f.Title, Detail: f.Detail, Link: "#/pantau"}, f.Code, f.Args))

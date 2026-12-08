@@ -2,9 +2,11 @@ package services
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"regexp"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/roqianjas/macpanel/internal/core"
@@ -36,21 +38,55 @@ var optionalApp = map[string]bool{"memcached": true, "mailpit": true, "9router":
 
 var SvcStates = map[string]bool{"running": true, "stopped": true, "not_installed": true, "error": true}
 
-func ServicesList(a *core.App, w http.ResponseWriter, r *http.Request, _ *store.Session) {
+// svcCache: satu pembacaan `lab service list` dipakai bersama oleh /api/services dan /api/alerts.
+// Tanpa ini tiap halaman memicu dua proses lab (sekitar 1 dtk masing-masing). Satu penjaga untuk semua
+// pemanggil (single-flight), basi setelah svcTTL atau begitu ada aksi mutasi selesai (MutGen berubah).
+type svcCache struct {
+	mu   sync.Mutex
+	rows []ServiceInfo
+	at   time.Time
+	gen  uint64
+	ok   bool
+}
+
+const svcTTL = 5 * time.Second
+
+var errSvcList = errors.New("gagal membaca daftar layanan")
+var errSvcParse = errors.New("keluaran layanan tidak terbaca")
+
+// CachedList mengembalikan salinan daftar layanan; galat tidak di-cache.
+func CachedList(a *core.App) ([]ServiceInfo, error) {
+	c := core.Local[svcCache](a, "svc-list")
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.ok && c.gen == a.MutGen.Load() && a.Now().Sub(c.at) < svcTTL {
+		return append([]ServiceInfo{}, c.rows...), nil
+	}
+	gen := a.MutGen.Load()
 	res := a.RunLabTimeout([]string{"service", "list", "--json"}, "", 40*time.Second)
 	if res.Code != 0 {
-		core.WriteError(w, 502, "gagal membaca daftar layanan")
-		return
+		c.ok = false
+		return nil, errSvcList
 	}
 	rows := []ServiceInfo{}
 	if err := json.Unmarshal([]byte(res.Out), &rows); err != nil {
-		core.WriteError(w, 502, "keluaran layanan tidak terbaca")
-		return
+		c.ok = false
+		return nil, errSvcParse
 	}
 	for i := range rows { // nilai dari lab dibatasi lagi di sisi panel
 		if !SvcStates[rows[i].State] {
 			rows[i].State = "error"
 		}
+	}
+	c.rows, c.at, c.gen, c.ok = rows, a.Now(), gen, true
+	return append([]ServiceInfo{}, rows...), nil
+}
+
+func ServicesList(a *core.App, w http.ResponseWriter, r *http.Request, _ *store.Session) {
+	rows, err := CachedList(a)
+	if err != nil {
+		core.WriteError(w, 502, err.Error())
+		return
 	}
 	core.WriteJSON(w, 200, map[string]any{"services": rows})
 }

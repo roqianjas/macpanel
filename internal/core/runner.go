@@ -225,6 +225,7 @@ func (a *App) Record(w http.ResponseWriter, ss *store.Session, ip, action, detai
 func (a *App) Mutate(args []string, stdin string) Result {
 	a.Mu.Lock() // satu aksi mutasi pada satu waktu
 	defer a.Mu.Unlock()
+	defer a.MutGen.Add(1)
 	return a.RunLab(args, stdin)
 }
 
@@ -250,6 +251,7 @@ func (a *App) StartAsync(ss *store.Session, ip, action, detail string, args []st
 		a.Mu.Lock()
 		a.Store.MarkJobStarted(id, a.Now())
 		res := a.runLab(args, stdin, a.LongTimeout, func(s string) { a.Store.SetJobProgress(id, store.CompactProgress(s)) })
+		a.MutGen.Add(1)
 		a.Mu.Unlock()
 		st := StatusOf(res)
 		a.Store.FinishJob(id, st, res.Code, res.Out, a.Now())

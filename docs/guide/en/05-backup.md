@@ -9,6 +9,7 @@ Site `.env` files, 9Router data, and `db.env` are **not** included in plain text
 1. On a device you trust (not the Mac mini): `age-keygen -o kunci-age.txt`. Keep that file somewhere safe outside this Mac. Do not send its contents to anyone, including in chat.
 2. Take the `Public key: age1...` line (the public key is safe to share), then: `lab backup dest set --age-recipient age1...`.
 3. To restore: `age -d -i kunci-age.txt secrets.tar.gz.age | tar -xzf - -C ~`.
+4. Optional: also keep a copy of the private key in the Mac Keychain for quick restores, then read it with `security find-generic-password -s service-name -w | age -d -i - secrets.tar.gz.age | tar -xzf - -C ~`. The Keychain copy does not replace the offline copy: if the Mac dies, the Keychain goes with it.
 
 Without a public key, this step is skipped with a clear message in the log; no secrets are stored in plain text.
 
