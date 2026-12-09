@@ -210,6 +210,31 @@ def test_apps_status_merges_catalog_and_compose(env, monkeypatch):
     assert [a["id"] for a in s["apps"]] == ["proj"] and s["apps"][0]["kind"] == "compose"
 
 
+SPEC = {"kind": "pg_setting", "service": "postgres", "app_service": "app", "key": "egress_proxy"}
+
+
+def test_apps_status_hides_catalog_apps_that_are_not_installed(env, monkeypatch):
+    """Aplikasi katalog yang sudah dihapus tidak boleh tetap tampil; yang terpasang (jalan atau berhenti) tampil, urut nama."""
+    from labcli import appproxy as A
+
+    cat = {i: {"id": i, "name": i.title(), "dir": i, "proxy": SPEC} for i in ("zeta", "alpha", "gone")}
+    states = {"zeta": "running", "alpha": "stopped", "gone": "not_installed"}
+    monkeypatch.setattr(A.da, "manifests", lambda: cat)
+    monkeypatch.setattr(A, "app_status", lambda m, probe=True: {"id": m["id"], "name": m["name"], "state": states[m["id"]], "supported": True})
+    s = A.apps_status()
+    assert [a["id"] for a in s["apps"]] == ["alpha", "proj", "zeta"]
+    assert s["docker"] is True
+
+
+def test_apps_status_reports_docker_down_with_an_empty_list(env, monkeypatch):
+    from labcli import appproxy as A
+
+    monkeypatch.setattr(A.da, "manifests", lambda: {"gone": {"id": "gone", "name": "Gone", "dir": "gone", "proxy": SPEC}})
+    monkeypatch.setattr(A.da, "status", lambda m: {"state": "not_installed"})
+    monkeypatch.setattr(A.dkr, "running", lambda: False)
+    assert A.apps_status() == {"apps": [], "docker": False}
+
+
 def test_app_set_routes_unknown_ids_to_compose_and_refuses_catalog_without_proxy(env, monkeypatch):
     from labcli import appproxy as A
 

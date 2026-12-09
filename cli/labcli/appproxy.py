@@ -185,12 +185,16 @@ def apps_status(probe=True):
     from labcli import dockerproxy as dp
 
     cat = [m for m in da.manifests().values() if spec(m)]
-    apps = [app_status(m, probe) for m in cat]
+    # Hanya yang benar-benar terpasang: aplikasi katalog yang sudah dihapus tidak boleh tetap tampil di daftar.
+    apps = [a for a in (app_status(m, probe) for m in cat) if a["state"] in ("running", "stopped")]
+    docker = False
     try:
+        docker = bool(dkr.running())
         apps += dp.status(exclude={m["dir"] for m in cat}, probe=probe)
     except (OSError, subprocess.SubprocessError):  # Docker yang gagal menjawab tidak boleh merusak daftar katalog
         pass
-    return {"apps": apps}
+    apps.sort(key=lambda a: str(a.get("name", "")).lower())
+    return {"apps": apps, "docker": docker}
 
 
 def _restart(m):

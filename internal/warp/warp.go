@@ -120,7 +120,7 @@ func Uninstall(a *core.App, w http.ResponseWriter, r *http.Request, ss *store.Se
 // ProjectRE mencerminkan nama proyek Compose yang sah (huruf kecil, angka, - dan _), sama dengan PROJ_RE di CLI.
 var ProjectRE = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,60}$`)
 
-// Apps: aplikasi Docker di katalog yang mendukung proxy WARP, dengan status per aplikasi (proxy sekarang, terjangkau dari container).
+// Apps: aplikasi Docker yang terdeteksi (katalog terpasang + proyek Compose berjalan) dengan status proxy per aplikasi, plus `docker` (jalan atau tidak).
 func Apps(a *core.App, w http.ResponseWriter, r *http.Request, _ *store.Session) {
 	core.LabJSON(a, w, []string{"warp", "app", "status"}, 90*time.Second, "gagal membaca status proxy aplikasi")
 }

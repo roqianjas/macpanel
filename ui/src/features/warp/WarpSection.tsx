@@ -3,6 +3,7 @@ import { Boxes, Check, Copy, Download, EyeOff, Globe, Laptop, Plug, Trash2, Unpl
 import { errText, fmtTime, get, post } from "../../api";
 import { useT } from "../../i18n";
 import { Alert, Card, Chip, ConfirmDialog, Field, State, usePoll } from "../../ui";
+import AppProxyList from "./AppProxyList";
 import { ageSeconds, appBlockReason, appMode, canSysproxy, foreignServices, phase, PHASE_TONE, type AppProxy, type IpCheck, type WarpStatus } from "./model";
 
 type Note = { tone: "ok" | "bad"; text: string } | null;
@@ -21,7 +22,7 @@ export default function WarpSection() {
   const t = useT();
   const q = usePoll(() => get<WarpStatus>("/api/warp"), 20000);
   const w = q.data;
-  const apps = usePoll(() => get<{ apps: AppProxy[] }>("/api/warp/apps"), 60000);
+  const apps = usePoll(() => get<{ apps: AppProxy[]; docker?: boolean }>("/api/warp/apps"), 60000);
   const [note, setNote] = useState<Note>(null);
   const [busy, setBusy] = useState("");
   const [mode, setMode] = useState("proxy");
@@ -284,9 +285,10 @@ export default function WarpSection() {
           <State loading={apps.loading && !apps.data} error={apps.error} onRetry={apps.reload} skeleton="cards">
             <div className="stack">
               <p className="small muted">{t("warp.apps.intro")}</p>
-              {(apps.data?.apps ?? []).length === 0 && <p className="muted">{t("warp.apps.empty")}</p>}
-              <ul className="list">
-                {(apps.data?.apps ?? []).map((a) => {
+              <AppProxyList
+                apps={apps.data?.apps ?? []}
+                docker={apps.data?.docker}
+                row={(a) => {
                   const mode = appMode(a);
                   const block = appBlockReason(a, w);
                   return (
@@ -309,8 +311,8 @@ export default function WarpSection() {
                       {mode !== "warp" && block !== "" && block !== "unavailable" && <span className="small muted">{t(`warp.apps.block.${block}`)}</span>}
                     </li>
                   );
-                })}
-              </ul>
+                }}
+              />
               <p className="small muted">{t("warp.apps.scope")}</p>
             </div>
           </State>
