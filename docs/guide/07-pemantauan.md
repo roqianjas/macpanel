@@ -27,7 +27,7 @@ Kartu **Kesehatan mesin** di Ringkasan dan bagian **Perangkat keras** di Pantau 
 
 ### Disk tambahan
 
-Kartu **Pemakaian disk** di Pantau mencantumkan setiap disk tambahan yang terbaca sistem (USB, Thunderbolt, jaringan), tanpa nama yang ditulis tetap.
+Kartu **Disk tambahan** di Pantau mencantumkan setiap disk tambahan yang terbaca sistem (USB, Thunderbolt, jaringan), tanpa nama yang ditulis tetap.
 
 - **Riwayat.** Pemakaian tiap disk dicatat tiap 5 menit dan disimpan 7 hari. Di bawah batang pemakaian ada garis kecil berskala 0 sampai 100% dan keterangan naik atau turun dalam rentang yang dipilih. Disk yang baru dicolok langsung tampil; riwayatnya menyusul setelah dua catatan.
 - **Disk yang dicabut** tetap terlihat dengan tanda "Tidak terpasang" dan waktu terakhir terlihat, sampai riwayatnya habis.

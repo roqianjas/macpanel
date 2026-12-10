@@ -3,7 +3,7 @@ import { fmtTime } from "../../api";
 import { Sparkline } from "../../charts";
 import { decimalSep, useT } from "../../i18n";
 import { fmtBytes } from "../../lib";
-import { Chip } from "../../ui";
+import { Card, Chip } from "../../ui";
 import { fullness, smartKey, usageDelta, usedPct, type VolHistory, type Volume } from "./model";
 
 /** Disk tambahan di Pantau: pemakaian sekarang, riwayat dalam rentang yang dipilih, status SMART, dan disk yang sudah dicabut.
@@ -15,9 +15,9 @@ export default function VolumeHistory({ vols, volumes, label }: { vols: VolHisto
   if (rows.length === 0) return null;
   const num = (v: number) => String(Math.abs(v)).replace(".", decimalSep());
   return (
-    <div className="stack extra-vols">
+    <Card title={<><HardDrive size={18} className="icon" aria-hidden="true" /> {t("vol.hist.card")}</>}>
       <p className="small muted">{t("vol.hist.title", { label })}</p>
-      <ul className="stack vol-list">
+      <ul className="vol-list vol-grid extra-vols">
         {rows.map((v) => {
           const pct = usedPct(v);
           const tone = fullness(pct);
@@ -47,6 +47,6 @@ export default function VolumeHistory({ vols, volumes, label }: { vols: VolHisto
           );
         })}
       </ul>
-    </div>
+    </Card>
   );
 }

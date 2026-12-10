@@ -46,9 +46,10 @@ export default function Monitoring() {
               <Card title={<><HardDrive size={18} className="icon" aria-hidden="true" /> {t("system.mon.disk")}</>}>
                 <p className="small muted">{sys.data?.disk_total ? t("system.mon.diskFree", { free: fmtBytes(sys.data.disk_free), total: fmtBytes(sys.data.disk_total) }) : t("system.mon.diskUnknown")}</p>
                 <LineChart title={t("system.mon.disk")} rangeKey={range} domain={[0, 100]} tickFmt={(v) => `${Math.round(v)}%`} series={[{ key: "disk", label: t("ov.disk"), pts: m.disk, fmt: (v) => `${v.toFixed(1).replace(".", decimalSep())}%` }]} />
-                <VolumeHistory vols={m.vols} volumes={sys.data?.volumes} label={label} />
               </Card>
             </div>
+
+            <VolumeHistory vols={m.vols} volumes={sys.data?.volumes} label={label} />
 
             <HardwareSection range={range} />
 

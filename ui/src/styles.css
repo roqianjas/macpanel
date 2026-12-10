@@ -674,6 +674,7 @@ textarea.mono { width: 100%; }
 .vol-fill { display: block; height: 100%; border-radius: 999px; background: var(--ok); }
 .vol-warn { background: var(--warn); } .vol-bad { background: var(--bad); } .vol-off { background: var(--muted); }
 .vol-spark { max-width: 220px; }
+.vol-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: var(--s4, 16px) var(--s5, 24px); }
 
 
 /* Tabel aplikasi Docker: nama + deskripsi + label dalam satu sel, kolom sekunder disembunyikan di layar sempit */

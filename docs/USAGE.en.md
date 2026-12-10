@@ -429,7 +429,7 @@ The **Machine health** card in Overview and the **Hardware** section in Monitor 
 
 ### Extra disks
 
-The **Disk usage** card in Monitor lists every extra disk the system can read (USB, Thunderbolt, network), with no hard-coded names.
+The **Extra disks** card in Monitor lists every extra disk the system can read (USB, Thunderbolt, network), with no hard-coded names.
 
 - **History.** Usage of each disk is recorded every 5 minutes and kept for 7 days. Under the usage bar there is a small line on a 0 to 100% scale and a note saying whether usage went up or down in the selected range. A newly connected disk appears at once; its history follows after two records.
 - **Unplugged disks** stay visible with a "Not connected" mark and the time they were last seen, until their history runs out.
