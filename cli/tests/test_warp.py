@@ -734,3 +734,79 @@ def test_egress_info_for_warp_uses_warp_status(env):
     f, st, g = env
     r = W.egress_info(f)
     assert r["source"] == "warp" and r["proxy_port"] == 40000 and r["proxy_alive"] is True
+
+
+# ----------------------------------------------------------------- catatan mati/nyala (last_off)
+
+
+def _last(st):
+    import json
+
+    return json.loads(st.read_text()).get("last_off")
+
+
+def test_guard_records_how_long_the_proxy_was_off_and_says_to_restart_apps(env, capsys):
+    f, st, _ = env
+    W.sysproxy_on(run=f, state_path=st)
+    _down(f, st, T0, n=4)
+    off = T0 + W.GUARD_GRACE
+    assert _last(st) == {"off_at": off} and W.sysproxy_info(f)["last_off"] == {"off_at": off, "on_at": None}
+    f.state = "Connected"
+    t = T0 + 3600
+    W.guard_once(run=f, state_path=st, now=t)
+    assert W.guard_once(run=f, state_path=st, now=t + W.GUARD_RESTORE_STABLE) == "restored"
+    assert _last(st) == {"off_at": off}, "baru ditutup pada putaran berikutnya, saat proxy terbukti menyala"
+    capsys.readouterr()
+    on = t + W.GUARD_RESTORE_STABLE + W.GUARD_INTERVAL
+    assert W.guard_once(run=f, state_path=st, now=on) == "ok"
+    assert W.sysproxy_info(f)["last_off"] == {"off_at": off, "on_at": on}
+    out = capsys.readouterr().out
+    assert "menyala lagi setelah mati 60 menit" in out and "dimulai ulang" in out and "di luar penjaga" not in out
+    W.guard_once(run=f, state_path=st, now=on + 15)
+    assert capsys.readouterr().out == "", "dicatat sekali saja"
+    assert W.sysproxy_info(f)["last_off"]["on_at"] == on
+
+
+def test_proxy_turned_on_outside_the_guard_is_logged_and_clears_the_pending_restore(env, capsys):
+    """Dinyalakan lewat Pengaturan macOS saat penjaga masih menunggu: catat, dan jangan biarkan auto_off basi tertinggal."""
+    f, st, _ = env
+    W.sysproxy_on(run=f, state_path=st)
+    _down(f, st, T0, n=4)
+    for s in f.svc.values():  # pengguna menyalakan sendiri, tanpa lewat lab
+        s.update(on=True, server=W.PROXY_HOST, port=W.PROXY_PORT)
+    f.state = "Connected"
+    capsys.readouterr()
+    assert W.guard_once(run=f, state_path=st, now=T0 + 600) == "ok"
+    assert "di luar penjaga" in capsys.readouterr().out
+    assert W.sysproxy_info(f)["auto_off"] is None and W.sysproxy_info(f)["last_off"]["on_at"] == T0 + 600
+
+
+def test_turning_the_proxy_off_on_purpose_forgets_the_outage_record(env):
+    f, st, _ = env
+    W.sysproxy_on(run=f, state_path=st)
+    _down(f, st, T0, n=4)
+    assert _last(st) is not None
+    W.sysproxy_off(run=f, state_path=st)
+    assert _last(st) is None and W.sysproxy_info(f)["last_off"] is None
+
+
+@pytest.mark.parametrize("bad", ["x", 5, {"off_at": "kemarin"}, {"off_at": True}, {"on_at": 3}])
+def test_malformed_outage_record_is_reported_as_none(env, bad):
+    import json
+
+    f, st, _ = env
+    st.write_text(json.dumps({"services": {}, "last_off": bad}))
+    assert W.sysproxy_info(f)["last_off"] is None
+
+
+def test_stale_pending_restore_from_an_older_state_file_is_dropped_once_the_proxy_is_on(env):
+    """Berkas status dari versi lama: ada auto_off tetapi tanpa last_off, dan proxy sudah menyala. Jangan biarkan tertinggal."""
+    import json
+
+    f, st, _ = env
+    W.sysproxy_on(run=f, state_path=st)
+    d = json.loads(st.read_text())
+    d["guard"] = {"auto_off": {"at": T0}}
+    st.write_text(json.dumps(d))
+    assert W.guard_once(run=f, state_path=st, now=T0 + 60) == "ok"
+    assert _gstate(st) == {} and W.sysproxy_info(f)["auto_off"] is None

@@ -14,6 +14,7 @@ import (
 	"github.com/roqianjas/macpanel/internal/sites"
 	"github.com/roqianjas/macpanel/internal/store"
 	"github.com/roqianjas/macpanel/internal/system"
+	"github.com/roqianjas/macpanel/internal/warp"
 )
 
 type Alert struct {
@@ -144,6 +145,9 @@ func CurrentAlerts(a *core.App) ([]Alert, time.Time) {
 		}
 		for _, f := range netmon.Findings(netmon.InputsNow(a)) {
 			al.cache = append(al.cache, coded(Alert{ID: f.ID, Level: f.Level, Title: f.Title, Detail: f.Detail, Link: "#/pantau"}, f.Code, f.Args))
+		}
+		for _, f := range warp.Findings(warp.OutageNow(a)) {
+			al.cache = append(al.cache, coded(Alert{ID: f.ID, Level: f.Level, Title: f.Title, Detail: f.Detail, Link: "#/sistem/proxy"}, f.Code, f.Args))
 		}
 		for _, f := range exposure.Findings(exposure.InputsNow(a)) {
 			al.cache = append(al.cache, coded(Alert{ID: f.ID, Level: f.Level, Title: f.Title, Detail: f.Detail, Link: "#/pantau"}, f.Code, f.Args))

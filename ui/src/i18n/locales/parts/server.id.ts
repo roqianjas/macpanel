@@ -73,6 +73,8 @@ const server: Record<string, string> = {
   "alert.net.slow.d": "rata-rata {ms} ms (sambung TCP)",
   "alert.net.dns.t": "Nama lokal tidak bisa di-resolve",
   "alert.net.dns.d": "domain .{tld} tidak terjawab; akses lewat nama gagal, lewat IP masih bisa",
+  "alert.warp.autooff.t": "Proxy sistem dimatikan penjaga",
+  "alert.warp.autooff.d": "sejak {time}; aplikasi keluar tanpa WARP dan IP asli terlihat. Menyala lagi sendiri saat WARP pulih (maksimal 12 jam), atau nyalakan dari tab Proxy.",
   "alert.exposure.stale.t": "Pemeriksaan paparan layanan berhenti",
   "alert.exposure.stale.d": "sampel terakhir {n} menit lalu",
   "alert.exposure.open.t": "{name} terbuka ke jaringan rumah (port {port})",

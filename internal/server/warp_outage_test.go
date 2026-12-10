@@ -1,0 +1,68 @@
+package server_test
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/roqianjas/macpanel/internal/testenv"
+	"github.com/roqianjas/macpanel/internal/warp"
+)
+
+func writeWarpState(t *testing.T, home, body string) {
+	t.Helper()
+	d := filepath.Join(home, ".config", "macminiops")
+	if err := os.MkdirAll(d, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(d, "warp-sysproxy.json"), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Proxy sistem yang dimatikan penjaga dan belum menyala lagi harus muncul sebagai peringatan di /api/alerts;
+// begitu menyala lagi (on_at terisi) atau catatannya rusak, peringatan itu tidak ada.
+func TestAlertsWarnWhileSystemProxyIsOffByGuard(t *testing.T) {
+	cases := []struct {
+		name, body string
+		want       bool
+	}{
+		{"mati", `{"services":{},"last_off":{"off_at":%d}}`, true},
+		{"sudah menyala lagi", `{"services":{},"last_off":{"off_at":%d,"on_at":%d}}`, false},
+		{"tanpa catatan", `{"services":{}}`, false},
+		{"rusak", `{"services":{},"last_off":{"off_at":"x"}}`, false},
+		{"bukan json", `tidak`, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			o := testenv.NewOpsEnv(t, "")
+			off := o.App.Now().Add(-2 * time.Hour).Unix()
+			body := c.body
+			if n := strings.Count(body, "%d"); n == 1 {
+				body = fmt.Sprintf(body, off)
+			} else if n == 2 {
+				body = fmt.Sprintf(body, off, off+600)
+			}
+			writeWarpState(t, o.Home, body)
+			code, out := o.GetJSON("/api/alerts")
+			if code != 200 {
+				t.Fatalf("alerts: %d %s", code, out)
+			}
+			got := strings.Contains(out, `"warp-sysproxy-off"`) && strings.Contains(out, `"code":"warp.autooff"`) && strings.Contains(out, `"#/sistem/proxy"`)
+			if got != c.want {
+				t.Fatalf("peringatan=%v, seharusnya %v: %s", got, c.want, out)
+			}
+		})
+	}
+}
+
+func TestOutageInTheFutureIsIgnored(t *testing.T) {
+	o := testenv.NewOpsEnv(t, "")
+	writeWarpState(t, o.Home, fmt.Sprintf(`{"services":{},"last_off":{"off_at":%d}}`, o.App.Now().Add(time.Hour).Unix()))
+	if warp.OutageNow(o.App) != nil {
+		t.Fatal("waktu mati di masa depan harus diabaikan")
+	}
+}

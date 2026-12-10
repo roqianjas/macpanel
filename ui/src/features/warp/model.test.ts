@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ageSeconds, appBlockReason, appMode, canSysproxy, foreignServices, phase, type AppProxy, type WarpStatus } from "./model";
+import { ageSeconds, BACK_ON_NOTICE_S, recentOutage, appBlockReason, appMode, canSysproxy, foreignServices, phase, type AppProxy, type WarpStatus } from "./model";
 
 const base: WarpStatus = {
   installed: true, cli: true, registered: true, state: "connected", reason: "", mode: "proxy", mode_raw: "WarpProxy on port 40000", mode_safe: true,
@@ -76,5 +76,31 @@ describe("appBlockReason", () => {
   it("mematikan tidak pernah diblokir oleh keadaan WARP", () => {
     expect(appBlockReason(app({ uses_warp: true }), { proxy_alive: false })).toBe("");
     expect(appBlockReason(app({ uses_warp: true, reachable: false }), { proxy_alive: false })).toBe("");
+  });
+});
+
+describe("pemberitahuan proxy sistem sempat mati", () => {
+  const sp = (enabled: boolean, last_off: WarpStatus["sysproxy"]["last_off"]) => ({ ...base.sysproxy, enabled, last_off });
+  const OFF = 1_000_000, ON = OFF + 3600;
+
+  it("menyala lagi belum lama: rentang mati dikembalikan", () => {
+    expect(recentOutage(sp(true, { off_at: OFF, on_at: ON }), ON + 60)).toEqual({ from: OFF, to: ON });
+    expect(recentOutage(sp(true, { off_at: OFF, on_at: ON }), ON + BACK_ON_NOTICE_S)).toEqual({ from: OFF, to: ON });
+  });
+
+  it("sudah lewat batas tampil: tidak ada pemberitahuan", () => {
+    expect(recentOutage(sp(true, { off_at: OFF, on_at: ON }), ON + BACK_ON_NOTICE_S + 1)).toBeNull();
+  });
+
+  it("masih mati, tanpa catatan, atau proxy sedang tidak menyala: tidak ada pemberitahuan 'sudah menyala'", () => {
+    expect(recentOutage(sp(true, { off_at: OFF, on_at: null }), ON)).toBeNull();
+    expect(recentOutage(sp(true, null), ON)).toBeNull();
+    expect(recentOutage(sp(true, undefined), ON)).toBeNull();
+    expect(recentOutage(sp(false, { off_at: OFF, on_at: ON }), ON + 60)).toBeNull();
+  });
+
+  it("catatan tidak masuk akal (nyala sebelum mati, atau di masa depan) diabaikan", () => {
+    expect(recentOutage(sp(true, { off_at: ON, on_at: OFF }), ON + 60)).toBeNull();
+    expect(recentOutage(sp(true, { off_at: OFF, on_at: ON }), ON - 3600)).toBeNull();
   });
 });

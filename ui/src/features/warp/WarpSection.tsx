@@ -4,7 +4,7 @@ import { errText, fmtTime, get, post } from "../../api";
 import { useT } from "../../i18n";
 import { Alert, Card, Chip, ConfirmDialog, Field, State, usePoll } from "../../ui";
 import AppProxyList from "./AppProxyList";
-import { ageSeconds, appBlockReason, appMode, canSysproxy, foreignServices, phase, PHASE_TONE, type AppProxy, type IpCheck, type WarpStatus } from "./model";
+import { ageSeconds, appBlockReason, appMode, canSysproxy, recentOutage, foreignServices, phase, PHASE_TONE, type AppProxy, type IpCheck, type WarpStatus } from "./model";
 
 type Note = { tone: "ok" | "bad"; text: string } | null;
 
@@ -96,6 +96,7 @@ export default function WarpSection() {
   const ph = w ? phase(w) : null;
   const connected = w?.state === "connected";
   const foreign = w ? foreignServices(w) : [];
+  const back = w ? recentOutage(w.sysproxy, Date.now() / 1000) : null;
 
   return (
     <div className="stack">
@@ -271,6 +272,7 @@ export default function WarpSection() {
             </ul>
             {!w.sysproxy.enabled && !canSysproxy(w) && <p className="small muted">{t("warp.sys.needsWarp")}</p>}
             {foreign.length > 0 && <Alert tone="warn">{t("warp.sys.foreignNote", { names: foreign.join(", ") })}</Alert>}
+            {back && <Alert tone="warn">{t("warp.sys.backOn", { from: fmtTime(back.from), to: fmtTime(back.to) })}</Alert>}
             {!w.sysproxy.enabled && w.sysproxy.auto_off && <Alert tone="warn">{t("warp.sys.autoOff", { time: fmtTime(w.sysproxy.auto_off.at) })}</Alert>}
             <p className="small muted">{t("warp.sys.guard")}</p>
             <p className="small muted">{t("warp.sys.bypass")} <span className="mono">{w.sysproxy.bypass.join(", ")}</span></p>

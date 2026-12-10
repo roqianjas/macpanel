@@ -361,8 +361,12 @@ def sysproxy_info(run=None):
     for s in svcs:
         sk = service_socks(s, run)
         rows.append({"service": s, "enabled": is_ours(sk), "server": sk["server"], "port": sk["port"], "foreign": sk["enabled"] and not is_ours(sk)})
-    auto = (load_state().get("guard") or {}).get("auto_off")
+    st = load_state()
+    auto = (st.get("guard") or {}).get("auto_off")
+    lo = st.get("last_off")
+    num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)  # noqa: E731
     return {
+        "last_off": {"off_at": lo["off_at"], "on_at": lo["on_at"] if num(lo.get("on_at")) else None} if isinstance(lo, dict) and num(lo.get("off_at")) else None,
         "enabled": any(r["enabled"] for r in rows),
         "services": rows,
         "guard": PLIST.exists(),
@@ -447,6 +451,7 @@ def sysproxy_off(run=None, state_path=None, only=None, keep_guard=False):
         restored.append(svc)
     if not keep_guard:
         state.pop("guard", None)  # dimatikan sengaja (Anda, putus WARP, copot): batalkan nyala ulang otomatis
+        state.pop("last_off", None)
     save_state(state, state_path)
     if not state["services"] and not keep_guard:
         remove_guard()
@@ -551,6 +556,18 @@ def guard_once(run=None, state_path=None, now=None):
         _glog("WARP sudah melayani stabil: proxy sistem dinyalakan lagi otomatis (%s)" % ", ".join(done))
         return "restored"
 
+    lo = state.get("last_off")
+    if isinstance(lo, dict) and isinstance(lo.get("off_at"), (int, float)) and "on_at" not in lo:
+        # Menyala lagi (oleh penjaga, panel, atau Pengaturan macOS): catat kapan, supaya lamanya mati terlihat di log dan di panel.
+        lo["on_at"] = now
+        by_guard = g.pop("auto_off", None) is None
+        keep()
+        _glog(
+            "proxy sistem menyala lagi setelah mati %d menit%s; aplikasi yang sudah terbuka (browser) perlu dimulai ulang agar memakai proxy"
+            % (max(0, int(now - lo["off_at"])) // 60, "" if by_guard else " (dinyalakan di luar penjaga)")
+        )
+    elif g.pop("auto_off", None) is not None:
+        keep()
     if serving():
         if g.pop("fail_since", None) is not None:
             keep()
@@ -567,6 +584,7 @@ def guard_once(run=None, state_path=None, now=None):
     _glog("sumber proxy tidak melayani selama %d dtk: proxy sistem dimatikan sementara, menyala lagi otomatis saat WARP pulih" % int(now - since))
     g.pop("fail_since", None)
     g["auto_off"] = {"at": now}
+    state["last_off"] = {"off_at": now}  # di luar "guard": bertahan setelah menyala lagi, supaya panel bisa bilang kapan dan berapa lama
     keep()
     sysproxy_off(run, state_path, keep_guard=True)
     return "disabled"

@@ -73,6 +73,8 @@ const server: Record<string, string> = {
   "alert.net.slow.d": "average {ms} ms (TCP connect)",
   "alert.net.dns.t": "Local names cannot be resolved",
   "alert.net.dns.d": ".{tld} domains do not answer; access by name fails, access by IP still works",
+  "alert.warp.autooff.t": "System proxy turned off by the guard",
+  "alert.warp.autooff.d": "since {time}; apps go out without WARP and your real IP is visible. It turns back on by itself when WARP recovers (up to 12 hours), or turn it on from the Proxy tab.",
   "alert.exposure.stale.t": "Service exposure check stopped",
   "alert.exposure.stale.d": "last sample {n} minutes ago",
   "alert.exposure.open.t": "{name} is open to the home network (port {port})",

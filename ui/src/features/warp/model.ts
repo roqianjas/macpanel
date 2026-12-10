@@ -19,6 +19,7 @@ export interface WarpStatus {
     guard: boolean;
     bypass: string[];
     auto_off?: { at: number } | null;
+    last_off?: { off_at: number; on_at: number | null } | null;
   };
   safe_modes: string[];
   proxy_url: string;
@@ -108,4 +109,15 @@ export function appBlockReason(a: AppProxy, w: Pick<WarpStatus, "proxy_alive">):
   if (!w.proxy_alive) return "nowarp";
   if (a.reachable === false) return "unreachable";
   return "";
+}
+
+/** Berapa lama pemberitahuan "sempat mati, mulai ulang browser" ditampilkan setelah proxy sistem menyala lagi. */
+export const BACK_ON_NOTICE_S = 6 * 3600;
+
+/** Proxy sistem sempat dimatikan penjaga dan baru menyala lagi: kembalikan rentangnya selama masih relevan, selain itu null. */
+export function recentOutage(sp: WarpStatus["sysproxy"], nowS: number): { from: number; to: number } | null {
+  const lo = sp.last_off;
+  if (!sp.enabled || !lo || typeof lo.off_at !== "number" || typeof lo.on_at !== "number") return null;
+  if (lo.on_at < lo.off_at || nowS - lo.on_at > BACK_ON_NOTICE_S || nowS < lo.on_at - 60) return null;
+  return { from: lo.off_at, to: lo.on_at };
 }
