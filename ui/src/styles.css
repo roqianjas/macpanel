@@ -167,14 +167,17 @@ select { padding-right: 8px; }
 .chart svg:focus-visible { outline-offset: 4px; }
 .grid { stroke: var(--line-soft); stroke-width: 1; } .axis { fill: var(--muted); font: 500 11px var(--font); }
 .s0 .line { stroke: var(--primary); } .s1 .line { stroke: var(--series2); }
+.s2 .line { stroke: var(--ok); } .s3 .line { stroke: var(--warn); } .s4 .line { stroke: var(--muted); }
 .line { fill: none; stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; stroke-dasharray: 1; }
 .area { fill: var(--primary); fill-opacity: .13; }
 .cursor { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
 .dot { stroke: var(--surface); stroke-width: 2; } .dot.s0 { fill: var(--primary); } .dot.s1 { fill: var(--series2); }
+.dot.s2 { fill: var(--ok); } .dot.s3 { fill: var(--warn); } .dot.s4 { fill: var(--muted); }
 .chart-cap { display: flex; justify-content: space-between; gap: var(--s3); flex-wrap: wrap; margin-top: var(--s2); }
 .legend { display: flex; gap: var(--s3); flex-wrap: wrap; font-size: var(--t-s); font-weight: 600; }
 .lg i { display: inline-block; width: 12px; height: 4px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
 .lg.s0 i { background: var(--primary); } .lg.s1 i { background: var(--series2); }
+.lg.s2 i { background: var(--ok); } .lg.s3 i { background: var(--warn); } .lg.s4 i { background: var(--muted); }
 
 /* daftar, tabel, kv */
 .svc-list { display: grid; }
@@ -669,7 +672,8 @@ textarea.mono { width: 100%; }
 .vol-head { flex-wrap: wrap; }
 .vol-meter { height: 10px; border-radius: 999px; background: var(--raised); overflow: hidden; margin: 8px 0 4px; }
 .vol-fill { display: block; height: 100%; border-radius: 999px; background: var(--ok); }
-.vol-warn { background: var(--warn); } .vol-bad { background: var(--bad); }
+.vol-warn { background: var(--warn); } .vol-bad { background: var(--bad); } .vol-off { background: var(--muted); }
+.vol-spark { max-width: 220px; }
 
 
 /* Tabel aplikasi Docker: nama + deskripsi + label dalam satu sel, kolom sekunder disembunyikan di layar sempit */

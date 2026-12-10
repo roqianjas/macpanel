@@ -1,9 +1,9 @@
-import { Fan, HardDrive, MemoryStick, Plug, Thermometer } from "lucide-react";
+import { Cpu, Fan, HardDrive, MemoryStick, Plug, Thermometer } from "lucide-react";
 import { LineChart } from "../../charts";
 import { useT } from "../../i18n";
-import { fmtBytes, niceTop, RANGES, type RangeKey } from "../../lib";
+import { byteUnit, fmtBytes, fmtRate, niceTop, RANGES, type RangeKey } from "../../lib";
 import { Card, Chip, State } from "../../ui";
-import { fanText, forecastText, fmtTemp, freshness, num, smartStatus } from "./model";
+import { extraTemps, fanText, forecastText, fmtTemp, freshness, hasPts, num, smartStatus } from "./model";
 import { useHw } from "./useHw";
 
 // Ikon relevan dengan isi: Thermometer (suhu), Fan (kipas), Plug (daya listrik), MemoryStick (memori), HardDrive (SSD).
@@ -20,6 +20,8 @@ export default function HardwareSection({ range }: { range: RangeKey }) {
   const ser = d?.series ?? {};
   const fanTop = niceTop(Math.max(pk.fan ?? 0, d?.now?.fan?.max ?? 0), 2000);
   const powTop = niceTop(pk.power ?? 0, 20);
+  const ioPeak = Math.max(1, ...(ser.disk_read ?? []).map((p) => p[1]), ...(ser.disk_write ?? []).map((p) => p[1]));
+  const ioTop = niceTop(ioPeak, 4096, byteUnit(Math.max(ioPeak, 4096) / 4));
   const smart = smartStatus(d?.ssd?.smart);
   const fc = d ? forecastText(d.forecast) : null;
 
@@ -45,13 +47,53 @@ export default function HardwareSection({ range }: { range: RangeKey }) {
                   { key: "cpu", label: "CPU", pts: ser.cpu ?? [], fmt: (v) => `${num(v, 1)} °C` },
                   { key: "gpu", label: "GPU", pts: ser.gpu ?? [], fmt: (v) => `${num(v, 1)} °C` },
                   { key: "ssd", label: "SSD", pts: ser.ssd ?? [], fmt: (v) => `${num(v, 1)} °C` },
+                  ...extraTemps(ser).map((k) => ({ key: k, label: t(`system.hw.temp.${k}`), pts: ser[k], fmt: (v: number) => `${num(v, 1)} °C` })),
                 ]}
               />
               <p className="small muted">
                 {t("system.hw.temp.peak", { cpu: fmtTemp(pk.cpu), gpu: fmtTemp(pk.gpu), ssd: fmtTemp(pk.ssd) })}
+                {extraTemps(ser).length > 0 && ` ${t("system.hw.temp.extraNote")}`}
                 {d.throttled_samples > 0 && ` ${t("system.hw.temp.throttled", { n: d.throttled_samples, samples: d.samples })}`}
               </p>
             </Card>
+
+            <div className="grid2">
+              <Card title={<><Cpu size={18} className="icon" aria-hidden="true" /> {t("system.hw.use.title")}</>}>
+                <p className="small muted">{t("system.hw.use.hint")}</p>
+                {hasPts(ser.gpu_use, ser.ecpu, ser.pcpu) ? (
+                  <LineChart
+                    title={t("system.hw.use.chart")}
+                    rangeKey={range}
+                    domain={[0, 100]}
+                    tickFmt={(v) => `${Math.round(v)}%`}
+                    series={[
+                      { key: "pcpu", label: t("system.hw.use.pcpu"), pts: ser.pcpu ?? [], fmt: (v) => `${num(v, 0)}%` },
+                      { key: "ecpu", label: t("system.hw.use.ecpu"), pts: ser.ecpu ?? [], fmt: (v) => `${num(v, 0)}%` },
+                      { key: "gpu_use", label: "GPU", pts: ser.gpu_use ?? [], fmt: (v) => `${num(v, 0)}%` },
+                    ]}
+                  />
+                ) : (
+                  <p className="small muted">{t("system.hw.collecting")}</p>
+                )}
+              </Card>
+              <Card title={<><HardDrive size={18} className="icon" aria-hidden="true" /> {t("system.hw.io.title")}</>}>
+                <p className="small muted">{t("system.hw.io.hint", { sec: d.interval })}</p>
+                {hasPts(ser.disk_read, ser.disk_write) ? (
+                  <LineChart
+                    title={t("system.hw.io.chart")}
+                    rangeKey={range}
+                    domain={[0, ioTop]}
+                    tickFmt={(v) => fmtRate(v)}
+                    series={[
+                      { key: "disk_read", label: t("system.hw.io.read"), pts: ser.disk_read ?? [], fmt: fmtRate },
+                      { key: "disk_write", label: t("system.hw.io.write"), pts: ser.disk_write ?? [], fmt: fmtRate },
+                    ]}
+                  />
+                ) : (
+                  <p className="small muted">{t("system.hw.collecting")}</p>
+                )}
+              </Card>
+            </div>
 
             <div className="grid2">
               <Card title={<><Fan size={18} className="icon" aria-hidden="true" /> {t("system.hw.fan.title")}</>}>

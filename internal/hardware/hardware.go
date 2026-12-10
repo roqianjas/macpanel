@@ -23,6 +23,7 @@ const (
 	retain     = 7 * 24 * 3600
 
 	tempMin, tempMax = 5.0, 125.0
+	ioMax            = 2e10 // 20 GB/dtk: di atas ini pasti salah baca
 )
 
 type Power struct {
@@ -42,6 +43,19 @@ type Mem struct {
 	SwapTotalMB *float64 `json:"swap_total_mb"`
 }
 
+// Use: beban dalam persen (0-100). ECPU/PCPU = kelompok inti hemat daya / inti kencang.
+type Use struct {
+	GPU  *float64 `json:"gpu"`
+	ECPU *float64 `json:"ecpu"`
+	PCPU *float64 `json:"pcpu"`
+}
+
+// IO: baca/tulis semua disk, byte per detik.
+type IO struct {
+	Read  *float64 `json:"read"`
+	Write *float64 `json:"write"`
+}
+
 type Thermal struct {
 	SpeedLimit int  `json:"speed_limit"`
 	Throttled  bool `json:"throttled"`
@@ -56,6 +70,8 @@ type Snapshot struct {
 	Power   *Power             `json:"power"`
 	Mem     *Mem               `json:"mem"`
 	Thermal *Thermal           `json:"thermal"`
+	Use     *Use               `json:"use"`
+	IO      *IO                `json:"io"`
 	Errors  []string           `json:"errors"`
 }
 
@@ -101,6 +117,18 @@ func (s *Snapshot) Sanitize() {
 		s.Mem.SwapUsedMB = okRange(s.Mem.SwapUsedMB, 0, 1e7)
 		s.Mem.SwapTotalMB = okRange(s.Mem.SwapTotalMB, 0, 1e7)
 	}
+	if s.Use != nil {
+		s.Use.GPU, s.Use.ECPU, s.Use.PCPU = okRange(s.Use.GPU, 0, 100), okRange(s.Use.ECPU, 0, 100), okRange(s.Use.PCPU, 0, 100)
+		if s.Use.GPU == nil && s.Use.ECPU == nil && s.Use.PCPU == nil {
+			s.Use = nil
+		}
+	}
+	if s.IO != nil {
+		s.IO.Read, s.IO.Write = okRange(s.IO.Read, 0, ioMax), okRange(s.IO.Write, 0, ioMax)
+		if s.IO.Read == nil && s.IO.Write == nil {
+			s.IO = nil
+		}
+	}
 	if s.Thermal != nil && (s.Thermal.SpeedLimit < 0 || s.Thermal.SpeedLimit > 100) {
 		s.Thermal = nil
 	}
@@ -134,6 +162,12 @@ func (s *Snapshot) point() store.HWPoint {
 	}
 	if s.Mem != nil {
 		p.Press, p.Swap = s.Mem.PressurePct, s.Mem.SwapUsedMB
+	}
+	if s.Use != nil {
+		p.GPUUse, p.ECPU, p.PCPU = s.Use.GPU, s.Use.ECPU, s.Use.PCPU
+	}
+	if s.IO != nil {
+		p.DiskR, p.DiskW = s.IO.Read, s.IO.Write
 	}
 	p.Throttled = s.Thermal != nil && s.Thermal.Throttled
 	return p

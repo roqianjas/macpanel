@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { setLang } from "../../i18n";
-import { backupStatus, certStatus, fanText, FC_REASONS, fcReason, forecastText, freshness, fmtTemp, num, pressureStatus, smartStatus, tempStatus, throttleStatus, verdict, type HwData, type HwForecast } from "./model";
+import { backupStatus, certStatus, extraTemps, fanText, FC_REASONS, fcReason, forecastText, freshness, fmtTemp, hasPts, num, pressureStatus, smartStatus, tempStatus, throttleStatus, verdict, type HwData, type HwForecast } from "./model";
 
 const th = { cpu_warn: 85, cpu_bad: 95, ssd_warn: 70, ssd_bad: 80, press_warn: 80, press_bad: 90, swap_mb: 2048 };
 
@@ -199,5 +199,18 @@ describe("backupStatus", () => {
     expect(backupStatus(b(0), now).text).toContain("kurang dari 1 jam");
     expect(backupStatus(b(30), now).text).toContain("30 jam lalu");
     expect(backupStatus(b(72), now).text).toContain("3 hari lalu");
+  });
+});
+
+describe("extraTemps dan hasPts", () => {
+  it("hanya sensor tambahan yang punya titik yang digambar", () => {
+    expect(extraTemps({ cpu: [[1, 40]], memory: [[1, 35]], ambient: [] })).toEqual(["memory"]);
+    expect(extraTemps({ memory: [[1, 35]], ambient: [[1, 28]] })).toEqual(["memory", "ambient"]);
+    expect(extraTemps({ cpu: [[1, 40]] })).toEqual([]);
+  });
+  it("hasPts benar bila salah satu deret berisi", () => {
+    expect(hasPts(undefined, [])).toBe(false);
+    expect(hasPts()).toBe(false);
+    expect(hasPts([], [[1, 2]])).toBe(true);
   });
 });

@@ -19,6 +19,21 @@ Kartu **Kesehatan mesin** di Ringkasan dan bagian **Perangkat keras** di Pantau 
 - **Perkiraan disk penuh** memakai tren linear dan baru muncul setelah ada data minimal 24 jam. Bila pemakaian naik-turun tidak beraturan, perkiraan diberi catatan "kasar" dan tidak memicu peringatan.
 - **Data basi.** Bila sampel terakhir lebih dari 2 menit, layar menandainya basi dan tidak menampilkan angka lama sebagai kondisi sekarang.
 
+### Beban, aktivitas disk, dan sensor tambahan
+
+- **Beban CPU dan GPU.** Grafik ini memisahkan inti kencang, inti hemat, dan GPU, jadi terlihat bagian mana yang membuat mesin panas (misalnya GPU saat game).
+- **Aktivitas disk.** Laju baca dan tulis gabungan semua disk, internal dan tambahan. Angkanya diukur sesaat tiap 30 detik, jadi lonjakan singkat di antaranya bisa terlewat.
+- **Suhu memori dan udara dalam casing** ikut digambar di grafik suhu bila sensornya memberi data. Udara dalam casing diukur di dalam mesin, bukan suhu ruangan.
+
+### Disk tambahan
+
+Kartu **Pemakaian disk** di Pantau mencantumkan setiap disk tambahan yang terbaca sistem (USB, Thunderbolt, jaringan), tanpa nama yang ditulis tetap.
+
+- **Riwayat.** Pemakaian tiap disk dicatat tiap 5 menit dan disimpan 7 hari. Di bawah batang pemakaian ada garis kecil berskala 0 sampai 100% dan keterangan naik atau turun dalam rentang yang dipilih. Disk yang baru dicolok langsung tampil; riwayatnya menyusul setelah dua catatan.
+- **Disk yang dicabut** tetap terlihat dengan tanda "Tidak terpasang" dan waktu terakhir terlihat, sampai riwayatnya habis.
+- **Peringatan.** Disk tambahan diperingatkan saat terisi 90% (penting pada 95%). Disk yang menghilang diperingatkan selama 1 jam lalu hilang sendiri, karena panel tidak bisa membedakan disk yang sengaja dicabut dari disk yang putus. Status SMART "rusak" pada disk mana pun menjadi peringatan penting.
+- **Suhu dan kesehatan disk USB.** Kebanyakan disk USB tidak meneruskan SMART ke macOS, jadi suhu dan kesehatannya tidak bisa dibaca. Panel menuliskannya apa adanya ("tidak dilaporkan disk ini") dan tidak menebak.
+
 ## Konektivitas
 Bagian **Konektivitas** di Pantau (dan dua baris di kartu Kesehatan mesin) mengukur satu kali per menit, disimpan 7 hari:
 

@@ -212,3 +212,26 @@ func TestSanitizeKeepsZeroRPMFan(t *testing.T) {
 		t.Fatal("peta dan daftar tidak boleh nil (JSON null merusak UI)")
 	}
 }
+
+func TestSanitizeLoadAndDiskActivity(t *testing.T) {
+	s := &Snapshot{Source: "macmon", Use: &Use{GPU: fl(40), ECPU: fl(101), PCPU: fl(-1)}, IO: &IO{Read: fl(5e6), Write: fl(9e10)}}
+	s.Sanitize()
+	if s.Use == nil || s.Use.GPU == nil || *s.Use.GPU != 40 || s.Use.ECPU != nil || s.Use.PCPU != nil {
+		t.Fatalf("beban di luar 0-100 harus dibuang: %+v", s.Use)
+	}
+	if s.IO == nil || s.IO.Read == nil || s.IO.Write != nil {
+		t.Fatalf("laju mustahil harus dibuang: %+v", s.IO)
+	}
+	p := s.point()
+	if p.GPUUse == nil || *p.GPUUse != 40 || p.ECPU != nil || p.DiskR == nil || *p.DiskR != 5e6 || p.DiskW != nil {
+		t.Fatalf("titik simpan: %+v", p)
+	}
+	e := &Snapshot{Source: "macmon", Use: &Use{GPU: fl(300)}, IO: &IO{Read: fl(-1)}}
+	e.Sanitize()
+	if e.Use != nil || e.IO != nil {
+		t.Fatalf("semua nilai rusak: bagiannya harus nil, bukan objek kosong: %+v %+v", e.Use, e.IO)
+	}
+	if q := e.point(); q.GPUUse != nil || q.DiskR != nil {
+		t.Fatalf("%+v", q)
+	}
+}

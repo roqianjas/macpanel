@@ -139,3 +139,26 @@ def test_new_subcommands_are_registered():
     a = build_parser().parse_args(["sys", "hw"])
     assert a.mod == "sys" and a.act == "hw" and "sys" in HANDLERS
     assert build_parser().parse_args(["sys", "ssd"]).act == "ssd"
+
+
+def test_parse_macmon_load_and_disk_activity():
+    d = dict(MACMON, gpu_usage=[502, 0.186563], ecpu_usage=[1783, 0.15595], pcpu_usage=[2595, 0.019684], disk_read=13632062.7, disk_write=5930988)
+    r = hw.parse_macmon(line(d))
+    assert r["use"] == {"gpu": 18.7, "ecpu": 15.6, "pcpu": 2.0}
+    assert r["io"] == {"read": 13632063, "write": 5930988}
+
+
+@pytest.mark.parametrize("bad", [None, [502], [502, 1.5], [502, -0.1], [502, "x"], [502, True], "0.5", 0.5])
+def test_parse_macmon_rejects_malformed_load(bad):
+    r = hw.parse_macmon(line(dict(MACMON, gpu_usage=bad, ecpu_usage=[1, 0.5])))
+    assert r["use"] == {"gpu": None, "ecpu": 50.0, "pcpu": None}
+
+
+def test_parse_macmon_without_load_or_disk_fields_reports_none_not_zero():
+    base = {k: v for k, v in MACMON.items() if k not in ("gpu_usage", "ecpu_usage", "pcpu_usage", "disk_read", "disk_write")}
+    r = hw.parse_macmon(line(base))
+    assert r["use"] is None and r["io"] is None
+    r = hw.parse_macmon(line(dict(base, disk_read=-5, disk_write=3e10)))
+    assert r["io"] is None
+    r = hw.parse_macmon(line(dict(base, disk_read=0, disk_write=True)))
+    assert r["io"] == {"read": 0, "write": None}

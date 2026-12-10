@@ -46,6 +46,25 @@ def _r1(v):
     return None if v is None else round(v, 1)
 
 
+IO_MAX = 2e10  # 20 GB/dtk: di atas ini pasti salah baca
+
+
+def _ratio_pct(v):
+    """macmon melaporkan beban sebagai [MHz, rasio 0..1]; kembalikan persen atau None."""
+    r = _num(v[1], 0, 1) if isinstance(v, list) and len(v) == 2 else None
+    return None if r is None else round(r * 100, 1)
+
+
+def _use(d):
+    u = {"gpu": _ratio_pct(d.get("gpu_usage")), "ecpu": _ratio_pct(d.get("ecpu_usage")), "pcpu": _ratio_pct(d.get("pcpu_usage"))}
+    return u if any(v is not None for v in u.values()) else None
+
+
+def _io(d):
+    io = {"read": _num(d.get("disk_read"), 0, IO_MAX), "write": _num(d.get("disk_write"), 0, IO_MAX)}
+    return {k: (round(v) if v is not None else None) for k, v in io.items()} if any(v is not None for v in io.values()) else None
+
+
 def parse_macmon(text):
     """Keluaran `macmon pipe -s 1` (satu objek JSON per baris; ambil yang terakhir) -> dict ringkas, atau None."""
     d = None
@@ -79,6 +98,7 @@ def parse_macmon(text):
         mb = 1024 * 1024
         su, st = _num(m.get("swap_usage"), 0), _num(m.get("swap_total"), 0)
         out["mem"] = {"pressure_pct": round(pp, 1), "swap_used_mb": round(su / mb, 1) if su is not None else None, "swap_total_mb": round(st / mb) if st is not None else None}
+    out["use"], out["io"] = _use(d), _io(d)
     if not out["temps"] and out["fan"] is None and out["power"] is None and out["mem"] is None:
         return None
     return out

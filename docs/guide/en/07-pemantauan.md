@@ -19,6 +19,21 @@ The **Machine health** card in Overview and the **Hardware** section in Monitor 
 - **The disk-full forecast** uses a linear trend and only appears once there is at least 24 hours of data. If usage fluctuates irregularly, the forecast is marked "rough" and does not trigger a warning.
 - **Stale data.** If the latest sample is older than 2 minutes, the screen marks it stale and does not show old figures as the current condition.
 
+### Load, disk activity, and extra sensors
+
+- **CPU and GPU load.** This chart separates performance cores, efficiency cores, and the GPU, so you can see which part heats the machine (for example the GPU during a game).
+- **Disk activity.** Combined read and write rate of all disks, internal and extra. It is sampled for a moment every 30 seconds, so short bursts in between can be missed.
+- **Memory and air-inside-case temperature** are drawn in the temperature chart when their sensor provides data. Air inside case is measured inside the machine, not room temperature.
+
+### Extra disks
+
+The **Disk usage** card in Monitor lists every extra disk the system can read (USB, Thunderbolt, network), with no hard-coded names.
+
+- **History.** Usage of each disk is recorded every 5 minutes and kept for 7 days. Under the usage bar there is a small line on a 0 to 100% scale and a note saying whether usage went up or down in the selected range. A newly connected disk appears at once; its history follows after two records.
+- **Unplugged disks** stay visible with a "Not connected" mark and the time they were last seen, until their history runs out.
+- **Alerts.** An extra disk is flagged at 90% full (important at 95%). A disk that disappears is flagged for 1 hour and then clears itself, because the panel cannot tell a disk you unplugged on purpose from one that dropped out. A SMART "failing" status on any disk is an important alert.
+- **Temperature and health of USB disks.** Most USB disks do not pass SMART to macOS, so their temperature and health cannot be read. The panel says so plainly ("this disk does not report") and does not guess.
+
 ## Connectivity
 The **Connectivity** section in Monitor (and two rows in the Machine health card) measures once per minute and keeps the data for 7 days:
 

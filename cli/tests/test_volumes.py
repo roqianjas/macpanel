@@ -3,6 +3,7 @@
 import subprocess
 from collections import namedtuple
 
+import pytest
 from labcli import volumes as V
 
 MOUNT = """\
@@ -96,3 +97,9 @@ def test_real_machine_smoke_lists_at_least_the_internal_disk():
     rows = V.collect()
     assert rows and rows[0]["kind"] == "internal" and rows[0]["total"] > 0
     assert subprocess.run(["/sbin/mount"], capture_output=True).returncode == 0
+
+
+@pytest.mark.parametrize("raw,want", [("Verified", "Verified"), ("Failing", "Failing"), ("Not Supported", "Not Supported"), ("Aneh", ""), (None, ""), (7, "")])
+def test_entry_reports_smart_status_from_a_closed_list(raw, want):
+    info = {} if raw is None else {"SMARTStatus": raw}
+    assert V.entry({"dev": "/dev/x", "mp": "/Volumes/a", "fs": "apfs", "opts": []}, info, (10, 4))["smart"] == want

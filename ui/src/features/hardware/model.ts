@@ -170,3 +170,13 @@ export function backupStatus(b: BackupInfo | null | undefined, nowSec: number): 
   if (b.local_only) return { st: { tone: "warn", text: t("system.hw.bk.localOnly") }, text: t("system.hw.bk.last", { age }) + where };
   return { st: { tone: "ok", text: t("system.hw.safe") }, text: t("system.hw.bk.last", { age }) };
 }
+
+/** Sensor suhu tambahan yang benar-benar punya data dalam rentang ini (memori, sekitar). Tanpa data = tidak digambar, bukan garis kosong. */
+export function extraTemps(series: Record<string, Pt[] | undefined>): ("memory" | "ambient")[] {
+  return (["memory", "ambient"] as const).filter((k) => (series[k]?.length ?? 0) > 0);
+}
+
+/** Ada minimal satu deret berisi titik? Dipakai agar grafik baru menampilkan "sedang mengumpulkan" alih-alih sumbu kosong. */
+export function hasPts(...lists: (Pt[] | undefined)[]): boolean {
+  return lists.some((l) => (l?.length ?? 0) > 0);
+}

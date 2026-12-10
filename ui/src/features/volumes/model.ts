@@ -8,6 +8,7 @@ export interface Volume {
   ssd: boolean | null;
   removable: boolean;
   readonly: boolean;
+  smart?: string;
   total: number;
   free: number;
   used: number;
@@ -30,3 +31,29 @@ export const KIND_KEY: Record<Volume["kind"], string> = {
   network: "vol.kind.network",
   image: "vol.kind.image",
 };
+
+/** Riwayat satu disk tambahan dari /api/metrics (`vols`). `mounted` false = disk dicabut tetapi riwayatnya masih ada. */
+export interface VolHistory {
+  mount: string;
+  name: string;
+  kind: string;
+  points: [number, number][];
+  last_t: number;
+  total: number;
+  used: number;
+  mounted: boolean;
+}
+
+/** Kunci teks untuk status SMART sebuah disk. Disk USB umumnya "Not Supported": macOS tidak meneruskan SMART (termasuk suhu) lewat USB. */
+export function smartKey(smart: string | null | undefined): "vol.smart.ok" | "vol.smart.bad" | "vol.smart.none" | "vol.smart.unknown" {
+  if (smart === "Verified") return "vol.smart.ok";
+  if (smart === "Failing") return "vol.smart.bad";
+  if (smart === "Not Supported") return "vol.smart.none";
+  return "vol.smart.unknown";
+}
+
+/** Perubahan pemakaian sepanjang rentang, dalam poin persen (akhir - awal); null bila kurang dari 2 titik. */
+export function usageDelta(points: readonly [number, number][]): number | null {
+  if (points.length < 2) return null;
+  return Math.round((points[points.length - 1][1] - points[0][1]) * 10) / 10;
+}

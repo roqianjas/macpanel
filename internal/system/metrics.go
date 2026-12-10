@@ -225,9 +225,12 @@ func NewCollector(a *core.App) *Collector {
 	return &Collector{a: a, Runner: realRun, Disk: diskUsage}
 }
 
+// DataMount: volume data internal macOS (yang diukur sebagai "Disk" utama).
+const DataMount = "/System/Volumes/Data"
+
 func diskUsage() (uint64, uint64) {
 	var st syscall.Statfs_t
-	if err := syscall.Statfs("/System/Volumes/Data", &st); err != nil {
+	if err := syscall.Statfs(DataMount, &st); err != nil {
 		if err := syscall.Statfs("/", &st); err != nil {
 			return 0, 0
 		}
@@ -283,8 +286,24 @@ func (c *Collector) Sample(now time.Time) {
 	c.last.CPU, c.last.Mem, c.last.Disk, c.last.Load, c.last.Nets = cpu, mem, diskPct, load, nets
 }
 
+// volEvery: pemakaian disk tambahan berubah lambat, jadi dicatat tiap 10 sampel (5 menit), bukan tiap 30 detik.
+const volEvery = 10
+
+// SampleVolumes mencatat pemakaian tiap disk tambahan (bukan volume data internal, yang sudah ada di metrics.disk).
+func SampleVolumes(a *core.App, now time.Time) {
+	pts := []store.VolPoint{}
+	for _, v := range volumesInfo(a) {
+		if v.Mount == DataMount || v.Total == 0 {
+			continue
+		}
+		pts = append(pts, store.VolPoint{Mount: v.Mount, Name: v.Name, Kind: v.Kind, Total: v.Total, Used: v.Used})
+	}
+	a.Store.AddVols(now.Unix(), pts)
+}
+
 func (c *Collector) Run(ctx context.Context) {
 	c.Sample(time.Now())
+	SampleVolumes(c.a, time.Now())
 	tk := time.NewTicker(sampleEvery)
 	defer tk.Stop()
 	n := 0
@@ -294,8 +313,13 @@ func (c *Collector) Run(ctx context.Context) {
 			return
 		case now := <-tk.C:
 			c.Sample(now)
-			if n++; n%120 == 0 {
+			n++
+			if n%volEvery == 0 {
+				SampleVolumes(c.a, now)
+			}
+			if n%120 == 0 {
 				c.a.Store.PruneMetrics(now.Unix() - retainSeconds)
+				c.a.Store.PruneVols(now.Unix() - retainSeconds)
 				pruneHistory(c.a.Store, now)
 			}
 		}
@@ -321,7 +345,8 @@ func Metrics(a *core.App, w http.ResponseWriter, r *http.Request, _ *store.Sessi
 	now := a.Now().Unix()
 	cpu, mem, disk, load := a.Store.Series(now-rs.Sec, rs.Bucket)
 	core.WriteJSON(w, 200, map[string]any{"now": now, "range": rk, "bucket": rs.Bucket, "interval": int(sampleEvery.Seconds()),
-		"cpu": cpu, "mem": mem, "disk": disk, "load": load, "nets": a.Store.NetSeries(now-rs.Sec, rs.Bucket)})
+		"cpu": cpu, "mem": mem, "disk": disk, "load": load, "nets": a.Store.NetSeries(now-rs.Sec, rs.Bucket),
+		"vols": volSeries(a, now-rs.Sec, rs.Bucket)})
 }
 
 type SystemInfo struct {
@@ -485,3 +510,31 @@ type colHolder struct{ c *Collector }
 func SetCollector(a *core.App, c *Collector) { core.Local[colHolder](a, "collector").c = c }
 
 func ActiveCollector(a *core.App) *Collector { return core.Local[colHolder](a, "collector").c }
+
+// VolHistory: riwayat satu disk tambahan plus apakah sekarang terpasang.
+type VolHistory struct {
+	store.VolSeries
+	Mounted bool `json:"mounted"`
+}
+
+// volSeries menggabungkan riwayat tersimpan dengan daftar disk yang terpasang sekarang: disk yang baru dicolok dan belum
+// punya sampel tetap muncul (tanpa titik), dan disk yang dicabut tetap terlihat sampai riwayatnya habis.
+func volSeries(a *core.App, since, bucket int64) []VolHistory {
+	out := []VolHistory{}
+	seen := map[string]int{}
+	for _, v := range a.Store.VolSeriesAll(since, bucket) {
+		seen[v.Mount] = len(out)
+		out = append(out, VolHistory{VolSeries: v})
+	}
+	for _, v := range volumesInfo(a) {
+		if v.Mount == DataMount || v.Total == 0 {
+			continue
+		}
+		if i, ok := seen[v.Mount]; ok {
+			out[i].Mounted, out[i].Name, out[i].Kind, out[i].Total, out[i].Used = true, v.Name, v.Kind, v.Total, v.Used
+			continue
+		}
+		out = append(out, VolHistory{VolSeries: store.VolSeries{Mount: v.Mount, Name: v.Name, Kind: v.Kind, Points: [][2]float64{}, Total: v.Total, Used: v.Used}, Mounted: true})
+	}
+	return out
+}

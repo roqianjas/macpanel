@@ -33,11 +33,35 @@ func coded(a Alert, code string, args map[string]any) Alert {
 	return a
 }
 
+// Ambang disk tambahan: lebih longgar dari disk utama (85/92), karena disk penyimpanan wajar terisi tinggi.
+const (
+	VolWarnPct = 90.0
+	VolBadPct  = 95.0
+)
+
 // ComputeAlerts murni (tanpa I/O) agar mudah diuji. Semua ambang ada di sini.
 // AlertOpt menambah konteks opsional ke ComputeAlerts tanpa mengubah pemanggil yang sudah ada.
 type AlertOpt func(*alertCtx)
 
-type alertCtx struct{ dockerOwners map[string]string }
+type alertCtx struct {
+	dockerOwners map[string]string
+	recentVols   []SeenVolume
+}
+
+// SeenVolume: disk tambahan yang punya sampel pemakaian baru-baru ini (LastT = waktu sampel terakhirnya).
+type SeenVolume struct {
+	Mount, Name string
+	LastT       int64
+}
+
+// VolGoneWindow: berapa lama disk yang menghilang diperingatkan. Panel tidak bisa membedakan disk yang sengaja
+// di-eject dari yang putus sendiri, jadi peringatannya sementara dan hilang sendiri.
+const VolGoneWindow = time.Hour
+
+// WithRecentVolumes memberi daftar disk yang baru-baru ini terukur, supaya disk yang menghilang bisa diperingatkan.
+func WithRecentVolumes(vs []SeenVolume) AlertOpt {
+	return func(c *alertCtx) { c.recentVols = vs }
+}
 
 // WithDockerDeps memberi tahu pemeriksa situs proyek Docker mana yang menerbitkan port loopback mana (port -> proyek),
 // sehingga situs yang mati karena Docker berhenti tidak ditandai sebagai kerusakan.
@@ -64,6 +88,45 @@ func ComputeAlerts(si *system.SystemInfo, svcs []services.ServiceInfo, sites []s
 			out = append(out, coded(Alert{ID: "disk", Level: "bad", Title: "Disk hampir penuh", Detail: fmt.Sprintf("%.0f%% terpakai, sisa %.1f GB", used, float64(si.DiskFree)/1e9), Link: "#/pantau"}, "disk.bad", map[string]any{"used": fmt.Sprintf("%.0f", used), "free": fmt.Sprintf("%.1f", float64(si.DiskFree)/1e9)}))
 		case used >= 85:
 			out = append(out, coded(Alert{ID: "disk", Level: "warn", Title: "Disk mulai penuh", Detail: fmt.Sprintf("%.0f%% terpakai, sisa %.1f GB", used, float64(si.DiskFree)/1e9), Link: "#/pantau"}, "disk.warn", map[string]any{"used": fmt.Sprintf("%.0f", used), "free": fmt.Sprintf("%.1f", float64(si.DiskFree)/1e9)}))
+		}
+	}
+	if si != nil {
+		for _, v := range si.Volumes {
+			if v.Smart == "Failing" { // berlaku untuk semua disk, termasuk disk utama
+				out = append(out, coded(Alert{ID: "smart-" + v.Mount, Level: "bad", Title: "Disk " + v.Name + " melaporkan kerusakan (SMART)", Detail: "Salin data penting dari disk ini sekarang; disk bisa mati kapan saja", Link: "#/pantau"}, "vol.smart", map[string]any{"name": v.Name}))
+			}
+			if v.Mount == system.DataMount || v.Total == 0 || v.ReadOnly || v.Kind == "image" {
+				continue // disk utama punya peringatannya sendiri; image dan volume baca-saja memang selalu "penuh"
+			}
+			used := 100 * float64(v.Used) / float64(v.Total)
+			level := ""
+			switch {
+			case used >= VolBadPct:
+				level = "bad"
+			case used >= VolWarnPct:
+				level = "warn"
+			}
+			if level == "" {
+				continue
+			}
+			args := map[string]any{"name": v.Name, "used": fmt.Sprintf("%.0f", used), "free": fmt.Sprintf("%.1f", float64(v.Free)/1e9)}
+			out = append(out, coded(Alert{ID: "vol-" + v.Mount, Level: level, Title: "Disk " + v.Name + " hampir penuh", Detail: fmt.Sprintf("%.0f%% terpakai, sisa %.1f GB", used, float64(v.Free)/1e9), Link: "#/pantau"}, "vol.full", args))
+		}
+	}
+	if si != nil && len(ctx.recentVols) > 0 {
+		mounted, listed := map[string]bool{}, false
+		for _, v := range si.Volumes {
+			mounted[v.Mount] = true
+			listed = listed || v.Mount == system.DataMount
+		}
+		// Tanpa disk utama di daftar berarti daftar disk gagal dibaca: jangan menuduh semua disk hilang.
+		for _, v := range ctx.recentVols {
+			age := now.Unix() - v.LastT
+			if !listed || mounted[v.Mount] || age < 0 || age > int64(VolGoneWindow/time.Second) {
+				continue
+			}
+			at := time.Unix(v.LastT, 0).In(now.Location()).Format("15:04")
+			out = append(out, coded(Alert{ID: "vol-gone-" + v.Mount, Level: "warn", Title: "Disk " + v.Name + " tidak lagi terpasang", Detail: "Terakhir terlihat pukul " + at + ". Bila sengaja dicabut, abaikan; peringatan ini hilang sendiri dalam 1 jam.", Link: "#/pantau"}, "vol.gone", map[string]any{"name": v.Name, "time": at}))
 		}
 	}
 	if si != nil && si.Mem >= 95 {
@@ -139,7 +202,7 @@ func CurrentAlerts(a *core.App) ([]Alert, time.Time) {
 	if al.cache == nil || a.Now().Sub(al.at) > 30*time.Second {
 		si := system.CachedSystemInfo(a)
 		svcs, _ := services.CachedList(a) // galat membaca = tanpa daftar, seperti sebelumnya
-		al.cache, al.at = ComputeAlerts(&si, svcs, sites.ListSiteRows(a), a.Now(), a.ProbeAddr != "", WithDockerDeps(core.ComposePortOwners(a.Wwwroot))), a.Now()
+		al.cache, al.at = ComputeAlerts(&si, svcs, sites.ListSiteRows(a), a.Now(), a.ProbeAddr != "", WithDockerDeps(core.ComposePortOwners(a.Wwwroot)), WithRecentVolumes(recentVolumes(a))), a.Now()
 		for _, f := range hardware.Findings(hardware.InputsNow(a)) {
 			al.cache = append(al.cache, coded(Alert{ID: f.ID, Level: f.Level, Title: f.Title, Detail: f.Detail, Link: "#/pantau"}, f.Code, f.Args))
 		}
@@ -166,5 +229,15 @@ func Alerts(a *core.App, w http.ResponseWriter, r *http.Request, _ *store.Sessio
 func nonNil(l []Alert) []Alert {
 	out := make([]Alert, len(l))
 	copy(out, l)
+	return out
+}
+
+// recentVolumes: disk tambahan yang terukur dalam VolGoneWindow terakhir.
+func recentVolumes(a *core.App) []SeenVolume {
+	win := int64(VolGoneWindow / time.Second)
+	out := []SeenVolume{}
+	for _, v := range a.Store.VolSeriesAll(a.Now().Unix()-win, win) {
+		out = append(out, SeenVolume{Mount: v.Mount, Name: v.Name, LastT: v.LastT})
+	}
 	return out
 }

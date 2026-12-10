@@ -19,6 +19,7 @@ type Volume struct {
 	SSD       *bool  `json:"ssd"`
 	Removable bool   `json:"removable"`
 	ReadOnly  bool   `json:"readonly"`
+	Smart     string `json:"smart"` // Verified | Failing | Not Supported | "" (tidak diketahui)
 	Total     uint64 `json:"total"`
 	Free      uint64 `json:"free"`
 	Used      uint64 `json:"used"`
@@ -58,6 +59,13 @@ func fetchVolumes(a *core.App) ([]Volume, bool) {
 	}
 	if out.Volumes == nil {
 		out.Volumes = []Volume{}
+	}
+	for i := range out.Volumes { // nilai dari luar dibatasi ke daftar tertutup
+		switch out.Volumes[i].Smart {
+		case "Verified", "Failing", "Not Supported":
+		default:
+			out.Volumes[i].Smart = ""
+		}
 	}
 	return out.Volumes, true
 }

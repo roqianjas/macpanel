@@ -53,6 +53,10 @@ def is_system_mount(mp):
     return False
 
 
+# Status SMART yang dilaporkan diskutil. Nilai lain (atau tidak ada) = tidak diketahui, ditulis "".
+SMART_STATES = ("Verified", "Failing", "Not Supported")
+
+
 def classify(info, fs):
     """Jenis untuk ditampilkan: internal | external | network | image."""
     if fs in NETWORK_FS:
@@ -78,6 +82,7 @@ def entry(mnt, info, usage):
         "ssd": ssd if isinstance(ssd, bool) else None,
         "removable": bool(info.get("Ejectable")) and kind == "external",
         "readonly": "read-only" in mnt["opts"],
+        "smart": info.get("SMARTStatus") if info.get("SMARTStatus") in SMART_STATES else "",
         "total": total,
         "free": free,
         "used": max(total - free, 0),

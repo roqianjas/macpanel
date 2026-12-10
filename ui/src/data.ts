@@ -1,4 +1,4 @@
-import type { Volume } from "./features/volumes/model";
+import type { VolHistory, Volume } from "./features/volumes/model";
 import { t, type Key } from "./i18n";
 import { get } from "./api";
 import { useSharedPoll } from "./sharedPoll";
@@ -54,6 +54,7 @@ export interface MetricsData {
   disk: Pt[];
   load: Pt[];
   nets: NetSeries[];
+  vols?: VolHistory[];
 }
 export interface ServiceInfo {
   id: string;

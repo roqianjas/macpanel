@@ -93,6 +93,9 @@ func OpenStore(path string) (*Store, error) {
 	if _, err := db.Exec(metricsSchema); err != nil {
 		return nil, err
 	}
+	if _, err := db.Exec(volSchema); err != nil {
+		return nil, err
+	}
 	if _, err := db.Exec(schema); err != nil {
 		return nil, err
 	}
@@ -106,6 +109,7 @@ func OpenStore(path string) (*Store, error) {
 		"ALTER TABLE users ADD COLUMN lang TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE jobs ADD COLUMN started INTEGER NOT NULL DEFAULT 0",
 		"ALTER TABLE jobs ADD COLUMN ended INTEGER NOT NULL DEFAULT 0",
+		HWMigrations[0], HWMigrations[1], HWMigrations[2], HWMigrations[3], HWMigrations[4],
 	} {
 		if _, err := db.Exec(m); err != nil && !strings.Contains(err.Error(), "duplicate column") {
 			return nil, err
