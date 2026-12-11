@@ -10,9 +10,12 @@ import (
 	"github.com/roqianjas/macpanel/internal/testenv"
 )
 
+// waitCall menunggu job latar memanggil lab. Batasnya 10 dtk (berhenti begitu terpanggil): di bawah
+// `go test -race` seluruh paket, job bisa baru mulai setelah lebih dari 2 dtk, dan batas lama 2 dtk
+// membuat TestCleanDockerBuildAllNeedsTypedAndConfirmCareful gagal acak.
 func waitCall(t *testing.T, o interface{ Calls() string }, want string) bool {
 	t.Helper()
-	for i := 0; i < 40; i++ {
+	for i := 0; i < 200; i++ {
 		if strings.Contains(o.Calls(), want) {
 			return true
 		}

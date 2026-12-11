@@ -417,7 +417,9 @@ def test_guard_command_writes_nothing_to_the_log_when_everything_is_fine(env, ca
 # ----------------------------------------------------------------- uji IP
 
 
-def test_ip_check_hidden_only_when_ips_differ_and_warp_is_on():
+def test_ip_check_hidden_only_when_ips_differ_and_warp_is_on(monkeypatch):
+    monkeypatch.setattr(W, "RETRY_PAUSE_S", 0)
+
     def run(argv, timeout=16):
         proxied = "--socks5-hostname" in argv
         t = "ip=104.28.1.2\ncolo=SIN\nwarp=on\n" if proxied else "ip=109.123.232.156\ncolo=SIN\nwarp=off\n"
@@ -431,9 +433,54 @@ def test_ip_check_hidden_only_when_ips_differ_and_warp_is_on():
     same = lambda argv, timeout=16: subprocess.CompletedProcess(argv, 0, "ip=109.123.232.156\nwarp=off\n", "")  # noqa: E731
     assert W.ip_check(same)["hidden"] is False, "IP sama = tidak tersembunyi"
 
-    fail = lambda argv, timeout=16: subprocess.CompletedProcess(argv, 28, "", "timeout")  # noqa: E731
+    fail = lambda argv, timeout=16: subprocess.CompletedProcess(argv, 28, "", "")  # noqa: E731
     r = W.ip_check(fail)
-    assert r["hidden"] is False and r["proxy"]["error"] and r["direct"]["error"]
+    assert r["hidden"] is False and r["unknown"] is True
+    assert r["proxy"]["error"] == "waktu habis (curl 28)" and r["direct"]["error"] == "waktu habis (curl 28)"
+
+
+def test_trace_pauses_before_retry():
+    naps = []
+    fail = lambda argv, timeout=16: subprocess.CompletedProcess(argv, 97, "", "")  # noqa: E731
+    d, err = W._trace(True, fail, sleep=naps.append)
+    assert err == "proxy menolak sambungan (curl 97)" and naps == [W.RETRY_PAUSE_S] and W.RETRY_PAUSE_S >= 1
+    ok = lambda argv, timeout=16: subprocess.CompletedProcess(argv, 0, "ip=1.2.3.4\n", "")  # noqa: E731
+    naps.clear()
+    W._trace(True, ok, sleep=naps.append)
+    assert naps == [], "tanpa jeda bila berhasil pada percobaan pertama"
+
+
+def test_ip_check_retries_once_per_route(monkeypatch):
+    monkeypatch.setattr(W, "RETRY_PAUSE_S", 0)
+    """Regresi: satu tersendat sesaat di jaringan WARP membuat cek IP gagal; satu coba ulang menutupinya."""
+    import threading
+
+    calls = {"proxy": 0, "direct": 0}
+    lock = threading.Lock()
+
+    def flaky(argv, timeout=16):
+        k = "proxy" if "--socks5-hostname" in argv else "direct"
+        with lock:
+            calls[k] += 1
+            n = calls[k]
+        if k == "proxy" and n == 1:
+            return subprocess.CompletedProcess(argv, 56, "", "")
+        t = "ip=104.28.1.2\nwarp=on\n" if k == "proxy" else "ip=109.123.232.156\nwarp=off\n"
+        return subprocess.CompletedProcess(argv, 0, t, "")
+
+    r = W.ip_check(flaky)
+    assert r["hidden"] is True and r["unknown"] is False and r["proxy"]["error"] == ""
+    assert calls == {"proxy": 2, "direct": 1}, "coba ulang hanya untuk jalur yang gagal, dan hanya sekali"
+
+    calls.update(proxy=0, direct=0)
+    down = lambda argv, timeout=16: (
+        (calls.__setitem__("proxy", calls["proxy"] + 1) or subprocess.CompletedProcess(argv, 97, "", ""))
+        if "--socks5-hostname" in argv
+        else subprocess.CompletedProcess(argv, 0, "ip=109.123.232.156\nwarp=off\n", "")
+    )  # noqa: E731
+    r = W.ip_check(down)
+    assert calls["proxy"] == 2 and r["unknown"] is True and r["hidden"] is False
+    assert r["proxy"]["error"] == "proxy menolak sambungan (curl 97)" and r["direct"]["ip"] == "109.123.*.*"
 
 
 def test_ip_check_hidden_requires_both_different_ips_and_warp_on():

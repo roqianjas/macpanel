@@ -291,25 +291,60 @@ def warp_set_mode(mode, run=None):
 # ----------------------------------------------------------------- uji IP keluar
 
 
-def _trace(via_proxy, run=None):
-    run = run or _run
-    argv = ["/usr/bin/curl", "-s", "-m", "12"]
+# Kode keluar curl yang lazim saat jaringan atau proxy sedang tersendat, dalam bahasa pengguna.
+CURL_REASONS = {
+    5: "proxy tidak bisa diselesaikan",
+    6: "nama situs tidak ditemukan (DNS)",
+    7: "tidak bisa tersambung",
+    28: "waktu habis",
+    35: "jabat tangan TLS gagal",
+    52: "server tidak menjawab",
+    56: "sambungan terputus",
+    97: "proxy menolak sambungan",
+}
+
+
+def _trace_once(via_proxy, run):
+    argv = ["/usr/bin/curl", "-s", "-m", "10"]
     if via_proxy:
         argv += ["--socks5-hostname", f"{PROXY_HOST}:{PROXY_PORT}"]
-    r = run([*argv, TRACE_URL], timeout=16)
+    r = run([*argv, TRACE_URL], timeout=14)
     d = parse_trace(r.stdout)
-    return d, ("" if d.get("ip") else (r.stderr.strip()[-120:] or f"tidak ada jawaban (kode {r.returncode})"))
+    if d.get("ip"):
+        return d, ""
+    reason = CURL_REASONS.get(r.returncode) or "tidak ada jawaban"
+    return d, f"{reason} (curl {r.returncode})"
+
+
+RETRY_PAUSE_S = 2
+
+
+def _trace(via_proxy, run=None, sleep=time.sleep):
+    """Satu kali coba ulang setelah jeda singkat: jaringan WARP sesekali tersendat beberapa detik (RTT naik,
+    sambungan direset beruntun), jadi coba ulang seketika sering kena gangguan yang sama."""
+    run = run or _run
+    d, err = _trace_once(via_proxy, run)
+    if err:
+        sleep(RETRY_PAUSE_S)
+        d, err = _trace_once(via_proxy, run)
+    return d, err
 
 
 def ip_check(run=None):
-    """IP yang terlihat dunia luar: langsung vs lewat proxy WARP. Alamat penuh tidak dikembalikan, hanya yang disamarkan."""
-    direct, derr = _trace(False, run)
-    via, verr = _trace(True, run)
+    """IP yang terlihat dunia luar: langsung vs lewat proxy WARP. Alamat penuh tidak dikembalikan, hanya yang disamarkan.
+    Kedua jalur diperiksa bersamaan supaya coba ulang tetap muat dalam batas waktu panel (45 dtk)."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(2) as ex:
+        fd, fv = ex.submit(_trace, False, run), ex.submit(_trace, True, run)
+        (direct, derr), (via, verr) = fd.result(), fv.result()
     out = {
         "direct": {"ip": mask_ip(direct.get("ip")), "colo": direct.get("colo", ""), "warp": direct.get("warp", ""), "error": derr},
         "proxy": {"ip": mask_ip(via.get("ip")), "colo": via.get("colo", ""), "warp": via.get("warp", ""), "error": verr},
     }
     out["hidden"] = bool(direct.get("ip") and via.get("ip") and direct["ip"] != via["ip"] and via.get("warp") in ("on", "plus"))
+    # Salah satu jalur gagal: tidak bisa dibandingkan. Ini bukan bukti IP bocor, jadi jangan dilaporkan "tidak tersembunyi".
+    out["unknown"] = not (direct.get("ip") and via.get("ip"))
     out["at"] = int(time.time())
     return out
 

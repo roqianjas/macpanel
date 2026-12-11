@@ -4,7 +4,7 @@ import { errText, fmtTime, get, post } from "../../api";
 import { useT } from "../../i18n";
 import { Alert, Card, Chip, ConfirmDialog, Field, State, usePoll } from "../../ui";
 import AppProxyList from "./AppProxyList";
-import { ageSeconds, appBlockReason, appMode, canSysproxy, recentOutage, foreignServices, phase, PHASE_TONE, type AppProxy, type IpCheck, type WarpStatus } from "./model";
+import { ageSeconds, appBlockReason, ipVerdict, IP_VERDICT_TONE, appMode, canSysproxy, recentOutage, foreignServices, phase, PHASE_TONE, type AppProxy, type IpCheck, type WarpStatus } from "./model";
 
 type Note = { tone: "ok" | "bad"; text: string } | null;
 
@@ -354,8 +354,14 @@ export default function WarpSection() {
                   </table>
                 </div>
                 <p>
-                  <Chip tone={ip.hidden ? "ok" : "bad"}>{ip.hidden ? t("warp.ip.hidden") : t("warp.ip.notHidden")}</Chip>
+                  <Chip tone={IP_VERDICT_TONE[ipVerdict(ip)]}>{t(`warp.ip.${ipVerdict(ip)}`)}</Chip>
                 </p>
+                {([["direct", ip.direct], ["proxy", ip.proxy]] as const)
+                  .filter(([, s]) => !s.ip && s.error)
+                  .map(([k, s]) => (
+                    <p key={k} className="small">{t("warp.ip.why", { route: t(`warp.ip.${k}`), err: s.error })}</p>
+                  ))}
+                {ipVerdict(ip) === "unknown" && <p className="small muted">{t("warp.ip.unknownHint")}</p>}
                 <p className="small muted">{t("warp.ip.age", { s: ageSeconds(ip.at, now) })} {t("warp.ip.limits")}</p>
               </>
             )}

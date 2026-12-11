@@ -37,8 +37,21 @@ export interface IpCheck {
   direct: IpSide;
   proxy: IpSide;
   hidden: boolean;
+  /** Salah satu jalur gagal: tidak bisa dibandingkan. Panel lama tidak mengirimnya; hitung ulang di ipVerdict. */
+  unknown?: boolean;
   at: number;
 }
+
+export type IpVerdict = "hidden" | "notHidden" | "unknown";
+
+/** Kesimpulan cek IP. Jalur yang gagal bukan bukti IP bocor, jadi hasilnya "tidak bisa dipastikan", bukan merah. */
+export function ipVerdict(ip: IpCheck): IpVerdict {
+  if (ip.hidden) return "hidden";
+  if (ip.unknown ?? !(ip.direct.ip && ip.proxy.ip)) return "unknown";
+  return "notHidden";
+}
+
+export const IP_VERDICT_TONE = { hidden: "ok", notHidden: "bad", unknown: "warn" } as const;
 
 export type Phase = "notinstalled" | "unregistered" | "unsafe" | "off" | "connecting" | "dns" | "ready";
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ageSeconds, BACK_ON_NOTICE_S, recentOutage, appBlockReason, appMode, canSysproxy, foreignServices, phase, type AppProxy, type WarpStatus } from "./model";
+import { ageSeconds, BACK_ON_NOTICE_S, ipVerdict, IP_VERDICT_TONE, recentOutage, appBlockReason, appMode, canSysproxy, foreignServices, phase, type AppProxy, type WarpStatus } from "./model";
 
 const base: WarpStatus = {
   installed: true, cli: true, registered: true, state: "connected", reason: "", mode: "proxy", mode_raw: "WarpProxy on port 40000", mode_safe: true,
@@ -102,5 +102,19 @@ describe("pemberitahuan proxy sistem sempat mati", () => {
   it("catatan tidak masuk akal (nyala sebelum mati, atau di masa depan) diabaikan", () => {
     expect(recentOutage(sp(true, { off_at: ON, on_at: OFF }), ON + 60)).toBeNull();
     expect(recentOutage(sp(true, { off_at: OFF, on_at: ON }), ON - 3600)).toBeNull();
+  });
+});
+
+describe("ipVerdict", () => {
+  const side = (ip: string, error = "") => ({ ip, colo: "", warp: "", error });
+  const base = { at: 0, hidden: false };
+  it("jalur gagal = tidak bisa dipastikan (regresi: dulu tampil merah 'tidak tersembunyi')", () => {
+    expect(ipVerdict({ ...base, direct: side("109.123.*.*"), proxy: side("", "waktu habis (curl 28)") })).toBe("unknown");
+    expect(ipVerdict({ ...base, unknown: true, direct: side(""), proxy: side("104.28.*.*") })).toBe("unknown");
+    expect(IP_VERDICT_TONE.unknown).toBe("warn");
+  });
+  it("dua IP ada tetapi tidak tersembunyi tetap merah; tersembunyi hijau", () => {
+    expect(ipVerdict({ ...base, unknown: false, direct: side("109.123.*.*"), proxy: side("109.123.*.*") })).toBe("notHidden");
+    expect(ipVerdict({ ...base, hidden: true, direct: side("109.123.*.*"), proxy: side("104.28.*.*") })).toBe("hidden");
   });
 });
