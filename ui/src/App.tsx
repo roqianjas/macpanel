@@ -1,18 +1,19 @@
 import { useCallback, useEffect, useState } from "react";
 import { Activity, BookOpen, Bell, Boxes, Container, Database, DatabaseBackup, Download, Globe, History, LayoutDashboard, Menu, Monitor, Moon, PanelLeftClose, PanelLeftOpen, Server, Settings as SettingsIcon, Users as UsersIcon, ShieldCheck, Sun, Timer, X, type LucideIcon } from "lucide-react";
 import { clearSharedPolls } from "./sharedPoll";
-import { UNAUTH, api, errText, get, post, setCsrf, setRole, setStepUpHandler } from "./api";
+import { UNAUTH, api, errText, get, post, setCsrf, setStepUpHandler } from "./api";
 import { useAlerts } from "./data";
 import { Skeleton, Alert, Chip, Field, Modal, statusTone } from "./ui";
 import ErrorBoundary from "./ErrorBoundary";
 import { setDevicePref, useAccent, usePanelName, useSkin, useThemePref } from "./settings";
 import { BrandMark, useFavicon } from "./features/appearance/logo";
-import { isLang, setLang, setTld, useT, type Key } from "./i18n";
+import { useT, type Key } from "./i18n";
 import GlobalSearch from "./features/search/Search";
 import LanguageSelect from "./features/profile/LanguageSelect";
 import ProfileMenu from "./features/profile/ProfileMenu";
 import ProcessMenu from "./features/jobs/ProcessMenu";
 import { setMe } from "./features/profile/avatar";
+import { applyMe, clearMe, type MeResp } from "./session";
 import Profile from "./pages/Profile";
 import Settings, { TwoFactor } from "./pages/Settings";
 import Users from "./pages/Users";
@@ -377,16 +378,17 @@ export default function App() {
   const [mustChange, setMustChange] = useState(false);
   useEffect(() => {
     setStepUpHandler(() => new Promise<boolean>((resolve) => setStepUp(() => (ok: boolean) => { setStepUp(null); resolve(ok); })));
-    const un = () => { clearSharedPolls(); setUser(null); };
+    const un = () => { clearSharedPolls(); clearMe(); setUser(null); };
     addEventListener(UNAUTH, un);
-    get<{ user: string; csrf: string; role?: string; must_change?: boolean; display_name?: string; avatar?: string; lang?: string; tld?: string }>("/api/me")
-      .then((r) => { if (r.lang && isLang(r.lang)) setLang(r.lang); setTld(r.tld); setMe({ user: r.user, display_name: r.display_name ?? "", avatar: r.avatar ?? "" }); setMustChange(!!r.must_change); setCsrf(r.csrf); setRole(r.role ?? "admin"); setRoleState(r.role ?? "admin"); setUser(r.user); })
+    get<MeResp>("/api/me")
+      .then((r) => { const s = applyMe(r); setMustChange(s.mustChange); setRoleState(s.role); setUser(r.user); })
       .catch(() => setUser(null));
     return () => removeEventListener(UNAUTH, un);
   }, []);
   const logout = useCallback(async () => {
     try { await api("POST", "/api/auth/logout", {}); } catch { /* sesi mungkin sudah habis */ }
     clearSharedPolls();
+    clearMe();
     setUser(null);
   }, []);
   if (user === undefined)
@@ -397,7 +399,7 @@ export default function App() {
     );
   return (
     <ErrorBoundary>
-      {user && mustChange ? <ForcedChange onLogout={logout} /> : user ? <Shell user={user} role={role} onLogout={logout} /> : <Login onDone={(u) => { get<{ role?: string; must_change?: boolean; tld?: string }>("/api/me").then((r) => { setTld(r.tld); setMustChange(!!r.must_change); setRole(r.role ?? "admin"); setRoleState(r.role ?? "admin"); }).catch(() => {}); setUser(u); }} />}
+      {user && mustChange ? <ForcedChange onLogout={logout} /> : user ? <Shell user={user} role={role} onLogout={logout} /> : <Login onDone={(u) => { setMe({ user: u }); get<MeResp>("/api/me").then((r) => { const s = applyMe(r); setMustChange(s.mustChange); setRoleState(s.role); }).catch(() => {}); setUser(u); }} />}
       {stepUp && <StepUpDialog resolve={stepUp} />}
     </ErrorBoundary>
   );

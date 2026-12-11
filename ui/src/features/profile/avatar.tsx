@@ -28,4 +28,6 @@ export interface Me { user: string; display_name: string; avatar: string }
 let me: Me = { user: "", display_name: "", avatar: "" };
 const subs = new Set<() => void>();
 export const setMe = (m: Partial<Me>) => { me = { ...me, ...m }; subs.forEach((f) => f()); };
+/** Nilai saat ini, untuk tes dan kode di luar React. */
+export const peekMe = (): Me => me;
 export const useMe = () => useSyncExternalStore((f) => (subs.add(f), () => void subs.delete(f)), () => me);
