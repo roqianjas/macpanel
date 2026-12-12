@@ -243,6 +243,19 @@ def test_patches_are_idempotent_and_report_missing_patterns(w, tmp_path):
     assert (d / "docker-compose.yml").read_text() == '- "127.0.0.1:8787:8787"\n' and again == ["docker-compose.yml"]
 
 
+def test_scopeweaver_npm_ci_fails_when_next_swc_binary_was_skipped(tmp_path):
+    """Regresi: npm melewati paket opsional yang gagal diunduh (biner SWC Next.js) tanpa galat; lapisan cacat itu
+    ter-cache dan setiap percobaan ulang gagal di `next build` ('Turbopack is not supported on this platform')."""
+    d = tmp_path / "x"
+    d.mkdir()
+    upstream = "WORKDIR /src/web\nCOPY web/package*.json ./\nRUN npm ci\nCOPY web/ ./\n"
+    (d / "Dockerfile").write_text(upstream)
+    da.apply_patches(d, da.manifest("scopeweaver"))
+    run = next(ln for ln in (d / "Dockerfile").read_text().splitlines() if ln.startswith("RUN npm ci"))
+    assert "--fetch-retries=6" in run
+    assert "&& node -e \"require.resolve('@next/swc-linux-' + process.arch + '-gnu')\"" in run, "cek biner harus satu RUN dengan npm ci supaya lapisan tanpa biner tidak pernah ter-cache"
+
+
 def test_patch_cannot_escape_the_app_folder(tmp_path):
     d = tmp_path / "x"
     d.mkdir()

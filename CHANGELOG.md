@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Docker app ScopeWeaver: install no longer fails every retry with "Turbopack is not supported on this platform (linux/arm64)". On a flaky network npm silently skips optional packages it cannot download (the Next.js native SWC binary), and that broken `npm ci` layer was cached, so every retry reused it. The patched `RUN npm ci` now also checks the binary is present, so a skipped download fails that step and the retry downloads again.
 - WARP outbound IP check: each route is retried once after a 2 s pause and both routes run in parallel (still inside the 45 s budget). A route that fails no longer shows the red "Real IP not hidden"; it shows "Can't tell" with the reason (for example "timed out (curl 28)"). The WARP network occasionally stalls for a few seconds, which made a single check fail.
 - Fixed: right after signing in, the profile button in the top bar showed "?" with an empty name until the page was reloaded. The sign-in path read `/api/me` on its own and skipped the name and avatar; page load and sign-in now share one `applyMe`, and signing out (or an expired session) clears the previous account's profile.
 - Monitor: extra disks moved out of the Disk usage card into their own full-width "Extra disks" card with the disks side by side (stacked on a phone). The Disk usage card had grown about twice as tall as the Load card next to it, leaving that card half empty.

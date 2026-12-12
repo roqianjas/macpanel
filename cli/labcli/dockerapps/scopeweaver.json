@@ -25,8 +25,8 @@
     {
       "file": "Dockerfile",
       "from": "RUN npm ci\n",
-      "to": "RUN npm ci --maxsockets=2 --fetch-retries=6 --fetch-retry-mintimeout=3000 --fetch-retry-maxtimeout=60000\n",
-      "why": "jaringan sering memutus unduhan npm"
+      "to": "RUN npm ci --maxsockets=2 --fetch-retries=6 --fetch-retry-mintimeout=3000 --fetch-retry-maxtimeout=60000 && node -e \"require.resolve('@next/swc-linux-' + process.arch + '-gnu')\"\n",
+      "why": "jaringan sering memutus unduhan npm; paket opsional yang gagal diunduh (biner SWC Next.js) dilewati npm tanpa galat, lalu lapisan cacat itu ter-cache dan build gagal terus ('Turbopack is not supported on this platform'). Cek biner membuat langkah ini gagal dan dicoba ulang dari awal."
     }
   ],
   "env": [
