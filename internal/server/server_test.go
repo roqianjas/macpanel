@@ -60,6 +60,17 @@ func TestSiteListRichIncludesDisabledAndSSL(t *testing.T) {
 	}
 }
 
+// Regresi: aplikasi Docker dihapus saat situsnya dijeda, lalu dipasang lagi; scopeweaver.conf dan scopeweaver.conf.disabled
+// hidup berdampingan dan situsnya tampil dua kali (satu aktif, satu dijeda), sementara tab lain ikut menampilkan baris hantu.
+func TestSiteListLeftoverDisabledBesideActiveIsNotASecondSite(t *testing.T) {
+	o := testenv.NewAppsEnv(t)
+	os.WriteFile(filepath.Join(o.App.SitesDir, "demo.conf.disabled"), []byte("server {\n    location / { proxy_pass http://127.0.0.1:8787; }\n}"), 0o644)
+	b := o.Do("GET", "/api/sites", "", o.Cookie, "", nil).Body.String()
+	if n := strings.Count(b, `"name":"demo"`); n != 1 {
+		t.Fatalf("demo harus tampil sekali, tampil %d kali: %s", n, b)
+	}
+}
+
 // Regresi: id katalog PHP-FPM memuat titik ("php-8.2"); dulu ditolak 400 sehingga mulai ulang dan log FPM tak pernah jalan.
 func TestServiceIDsWithVersionDot(t *testing.T) {
 	o := testenv.NewAppsEnv(t)

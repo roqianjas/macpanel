@@ -76,13 +76,16 @@ func probeSite(a *core.App, host string) (int, int) {
 func ListSiteRows(a *core.App) []SiteRow {
 	base := listSites(a)
 	rows := make([]SiteRow, 0, len(base)+2)
+	active := map[string]bool{}
 	for _, s := range base {
 		rows = append(rows, SiteRow{SiteInfo: s, Enabled: true})
+		active[s.Name] = true
 	}
 	dis, _ := filepath.Glob(filepath.Join(a.SitesDir, "*.conf.disabled"))
 	for _, f := range dis {
 		name := strings.TrimSuffix(filepath.Base(f), ".conf.disabled")
-		if !core.SiteRE.MatchString(name) {
+		// Sisa .disabled di samping .conf yang aktif bukan situs kedua: nginx hanya memuat .conf.
+		if !core.SiteRE.MatchString(name) || active[name] {
 			continue
 		}
 		b, _ := os.ReadFile(f)

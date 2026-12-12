@@ -70,7 +70,7 @@ export function SiteList() {
                 {lv.view.rows.map((s) => {
                   const h = health(s);
                   return (
-                    <tr key={s.name} className={s.enabled ? "" : "row-off"}>
+                    <tr key={`${s.name}:${s.enabled ? "on" : "off"}`} className={s.enabled ? "" : "row-off"}>
                       <th scope="row">
                         <a className="row-link mono" href={`#/website/${s.name}`}>{s.host}</a>
                         {s.system && <> <Chip tone="mute">{t("nav.system")}</Chip></>}

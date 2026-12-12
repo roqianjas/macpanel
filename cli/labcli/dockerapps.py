@@ -17,6 +17,7 @@ from pathlib import Path
 
 from labcli import docker as dkr
 from labcli.core import OPS, ROOT, die, tld
+from labcli.core import site_exists as core_site_exists
 
 MANIFESTS = Path(__file__).parent / "dockerapps"
 GIT = "/usr/bin/git"
@@ -259,7 +260,9 @@ def site_add(m):
 
 
 def site_remove(m):
-    if site_exists(m):
+    # Situs yang dijeda hanya punya <nama>.conf.disabled; cek keduanya supaya hapus aplikasi tidak meninggalkannya
+    # (sisa itu dulu muncul ganda di daftar Website setelah aplikasi dipasang lagi).
+    if core_site_exists(m["site"]):
         r = subprocess.run([str(OPS / "scripts/lab"), "site", "remove", m["site"]], text=True, capture_output=True, timeout=120)
         if r.returncode:
             die("situs nginx gagal dihapus: " + (r.stderr or r.stdout).strip()[-200:])

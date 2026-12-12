@@ -292,6 +292,21 @@ def test_remove_requires_installed_app(w):
         da.remove(args(), log=lambda m: None)
 
 
+@pytest.mark.parametrize("fname", ["scopeweaver.conf", "scopeweaver.conf.disabled"])
+def test_site_remove_also_removes_a_paused_site(tmp_path, monkeypatch, fname):
+    """Regresi: situs yang dijeda (.conf.disabled) tertinggal saat aplikasi dihapus, lalu tampil ganda setelah dipasang lagi."""
+    import labcli.core as core
+
+    (tmp_path / "nginx/sites").mkdir(parents=True)
+    (tmp_path / "nginx/sites" / fname).write_text("x")
+    monkeypatch.setattr(core, "OPS", tmp_path)
+    monkeypatch.setattr(da, "OPS", tmp_path)
+    calls = []
+    monkeypatch.setattr(da.subprocess, "run", lambda argv, **kw: calls.append(argv) or types.SimpleNamespace(returncode=0, stdout="", stderr=""))
+    da.site_remove(da.manifest("scopeweaver"))
+    assert calls and calls[0][1:] == ["site", "remove", "scopeweaver"]
+
+
 def test_remove_keeps_data_by_default(w):
     installed(w)
     (w.www / "scopeweaver/data").mkdir()

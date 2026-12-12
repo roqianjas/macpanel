@@ -19,10 +19,10 @@ reload() {
 }
 
 case "${1:-}" in
-  --list) ls "$N/sites" | sed "s/\.conf$/.$TLD/"; exit 0;;
+  --list) ls "$N/sites" | grep -v '\.bak' | sed -e "s/\.conf\.disabled$/.$TLD (dijeda)/" -e "s/\.conf$/.$TLD/"; exit 0;;
   --remove)
     [ -n "${2:-}" ] || { echo "nama?"; exit 1; }
-    rm -f "$N/sites/$2.conf" "$C/$2.$TLD.pem" "$C/$2.$TLD-key.pem"
+    rm -f "$N/sites/$2.conf" "$N/sites/$2.conf.disabled" "$C/$2.$TLD.pem" "$C/$2.$TLD-key.pem"
     "$W/scripts/lab" apache site-remove "$2" >/dev/null 2>&1 || true
     nginx -t -c "$N/nginx.conf" >/dev/null 2>&1 || { echo "config tidak valid setelah hapus, cek manual"; exit 1; }
     echo "dihapus: $2.$TLD"; reload; exit 0;;
@@ -42,6 +42,7 @@ HOST="$NAME.$TLD"; F="$N/sites/$NAME.conf"
 SN="$HOST"; MKNAMES=("$HOST")
 if [ "$WC" = 1 ]; then SN="$HOST *.$HOST"; MKNAMES=("$HOST" "*.$HOST"); fi
 [ -e "$F" ] && { echo "sudah ada: $F (hapus dulu dengan --remove $NAME)"; exit 1; }
+[ -e "$F.disabled" ] && { echo "situs $HOST sedang dijeda ($F.disabled); aktifkan atau hapus dulu"; exit 1; }
 
 if [ "$AP" = 1 ]; then
   [[ ! "$TARGET" =~ ^[0-9]+$ ]] || { echo "--apache butuh direktori, bukan port"; exit 1; }
