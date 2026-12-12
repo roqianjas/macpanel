@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TAB_KINDS, bulkLibs, canPin, rowsFor, tabCounts, upTarget, type U } from "./model";
+import { TAB_KINDS, bulkLibs, canPin, majorApp, rowsFor, tabCounts, upTarget, type U } from "./model";
 
 const u = (kind: U["kind"], name: string, extra: Partial<U> = {}): U => ({ kind, source: "homebrew", name, from: "1", to: "2", pinned: false, major: false, upgradable: true, target: name, note: "", ...extra });
 
@@ -56,5 +56,14 @@ describe("seri baru dan pin", () => {
     expect(canPin(nv)).toBe(false);
     expect(canPin(u("app", "9router", { source: "npm" }))).toBe(false);
     expect(canPin(u("panel", "macpanel", { source: "git" }))).toBe(false);
+  });
+});
+
+describe("majorApp", () => {
+  it("hanya aplikasi npm mayor yang boleh di-upgrade (regresi: 9router 0.5 -> 0.6 tidak bisa di-upgrade dari panel)", () => {
+    expect(majorApp(u("app", "9router", { source: "npm", major: true }))).toBe(true);
+    expect(majorApp(u("app", "9router", { source: "npm", major: false }))).toBe(false);
+    expect(majorApp(u("app", "lain", { source: "npm", major: true, upgradable: false }))).toBe(false);
+    expect(majorApp(u("tool", "gh", { major: true }))).toBe(false);
   });
 });

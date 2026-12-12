@@ -212,6 +212,20 @@ def test_gives_up_after_retries_and_leaves_progress_without_site_or_marker(w):
     assert d.exists() and not (d / da.MARKER).exists() and not (w.sites / "scopeweaver.conf").exists()
 
 
+def test_retry_after_failed_build_is_allowed_when_no_container_exists(w):
+    """Regresi: build yang gagal meninggalkan folder tanpa container; status menyebutnya "stopped" dan pasang ulang
+    ditolak ("sudah terpasang"), padahal pesan gagal menyuruh menjalankan lagi."""
+    w.up_fail = 99
+    with pytest.raises(SystemExit):
+        da.install(args(), log=lambda m: None)
+    w.up_fail, w.log[:] = 0, []
+    da.install(args(), log=lambda m: None)
+    assert [x for x in w.log if x[0] == "dk" and "up" in x], "percobaan ulang harus membangun lagi"
+    w.containers = ("exited", "")
+    with pytest.raises(SystemExit):
+        da.install(args(), log=lambda m: None)
+
+
 def test_failed_clone_removes_the_partial_folder(w):
     w.clone_fail = True
     with pytest.raises(SystemExit):

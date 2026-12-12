@@ -220,7 +220,7 @@ lab backup config                            # schedule and retention
 lab backup loc list|set|move|forget           # single backup location (internal or /Volumes/<disk>), move old backups
 lab backup dest status|set|clear              # offsite destination (--dir /Volumes/<disk>/...) and age public key (--age-recipient age1...)
 lab update check [--json]                    # grouped: runtimes, services, apps, tools, libraries, panel
-lab update apply <paket> [--allow-pinned] [--dry-run]   # target: formula, mise:<alat>, npm:<aplikasi>, lib:all
+lab update apply <paket> [--allow-pinned] [--allow-major] [--dry-run]   # target: formula, mise:<alat>, npm:<aplikasi>, lib:all; --allow-major npm only (data backed up)
 lab update apply newver:mise:<alat>@<seri>   # install a new series side by side (node@28, python@3.15); default unchanged
 lab update apply newver:php:<seri>           # new PHP series (e.g. 8.7): the old series is moved to php@X.Y, all FPMs side by side
 lab update pin <formula> [--off]             # hold a Homebrew formula (e.g. composer) so it does not jump to a new major version

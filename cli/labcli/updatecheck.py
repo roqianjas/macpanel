@@ -125,7 +125,8 @@ def npm_items(app, outdated, upgradable_apps):
         if not cur or not new or cur == new:
             continue
         major = is_major(cur, new)
-        can = name in upgradable_apps and not major
+        # Aplikasi yang dikenal boleh di-upgrade walau mayor: panel meminta konfirmasi, mencadangkan data, dan rollback bila tidak sehat.
+        can = name in upgradable_apps
         out.append(
             dict(
                 kind="app",

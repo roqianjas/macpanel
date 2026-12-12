@@ -3,10 +3,12 @@
 import json
 import re
 import shutil
+import sqlite3
 import sys
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 from types import SimpleNamespace
 
 from labcli import php as phpmod
@@ -17,6 +19,10 @@ from labcli.services import NR_NPM
 
 # Aplikasi npm yang boleh di-upgrade dari panel: nama paket -> (folder di server/apps, label launchd, port untuk uji sehat).
 NPM_APPS = {"9router": ("9router", "com.macminiops.9router", 20128)}
+# Folder data aplikasi npm: dicadangkan sebelum upgrade dan dipulihkan saat rollback (versi baru bisa memigrasi data saat start).
+HOME = Path.home()
+NPM_DATA = {"9router": HOME / ".9router"}
+DATA_SKIP = ("runtime", "logs")
 
 
 def collect_brew():
@@ -126,9 +132,14 @@ def apply_npm(a, name):
     if not row or not row.get("current") or row.get("current") == row.get("latest"):
         die(f"{name} tidak usang")
     cur, new = row["current"], row["latest"]
-    if uc.is_major(cur, new):
-        die(f"{cur} -> {new} berganti versi mayor (atau minor di seri 0.x): tidak otomatis, baca catatan rilis dulu")
-    print(f"rencana: simpan package*.json -> npm install {name}@{new} (tanpa skrip) -> restart {label} -> uji sehat -> rollback bila gagal")
+    major = uc.is_major(cur, new)
+    if major and not getattr(a, "allow_major", False):
+        die(f"{cur} -> {new} berganti versi mayor (atau minor di seri 0.x): baca catatan rilis, lalu ulangi dengan --allow-major")
+    data = NPM_DATA.get(name)
+    plan = "simpan package*.json" + (f" dan data {data}" if data else "")
+    print(f"rencana: {plan} -> npm install {name}@{new} (tanpa skrip) -> restart {label} -> uji sehat -> rollback bila gagal")
+    if major:
+        print("PERINGATAN: versi mayor. Rollback memulihkan paket dan data bila tidak sehat, tetapi masalah yang tidak terlihat dari uji sehat tetap mungkin.")
     if a.dry_run:
         return
     bk = ROOT / "backup" / f"update-npm-{name}-{time.strftime('%Y%m%d-%H%M%S')}"
@@ -137,7 +148,9 @@ def apply_npm(a, name):
     keep = [f for f in ("package.json", "package-lock.json") if (folder / f).exists()]
     for f in keep:
         shutil.copy2(folder / f, bk / f)
-    _log(f"npm:{name} {cur} -> {new} (cadangan {bk.name})")
+    if data:
+        snapshot_data(data, bk / "data")
+    _log(f"npm:{name} {cur} -> {new}{' (mayor)' if major else ''} (cadangan {bk.name})")
 
     def install(ver):
         return stream([str(NR_NPM), "install", "--prefix", str(folder), f"{name}@{ver}", "--ignore-scripts", "--no-audit", "--no-fund"])
@@ -154,9 +167,46 @@ def apply_npm(a, name):
         print(f"{name} tidak menjawab setelah upgrade; mengembalikan {cur} ...")
         install(cur)
         restore()
-        sh(["/bin/launchctl", "kickstart", "-k", f"gui/{UID}/{label}"])
-        die(f"upgrade {name} dibatalkan: tidak sehat setelah restart. Dikembalikan ke {cur} ({'sehat' if _alive(port, 30) else 'CEK MANUAL: belum menjawab'}).")
-    print(f"OK: {name} {cur} -> {new} | restart {label} | menjawab di :{port}")
+        if data:
+            # Versi baru bisa sudah memigrasi data saat start; hentikan layanan dulu supaya data lama tidak ditimpa lagi.
+            plist = HOME / "Library/LaunchAgents" / f"{label}.plist"
+            sh(["/bin/launchctl", "bootout", f"gui/{UID}/{label}"])
+            restore_data(bk / "data", data)
+            sh(["/bin/launchctl", "bootstrap", f"gui/{UID}", str(plist)])
+        else:
+            sh(["/bin/launchctl", "kickstart", "-k", f"gui/{UID}/{label}"])
+        what = "paket dan data" if data else "paket"
+        die(f"upgrade {name} dibatalkan: tidak sehat setelah restart. {what.capitalize()} dikembalikan ke {cur} ({'sehat' if _alive(port, 30) else 'CEK MANUAL: belum menjawab'}). Cadangan: {bk}")
+    print(f"OK: {name} {cur} -> {new} | restart {label} | menjawab di :{port} | cadangan {bk.name}")
+
+
+def snapshot_data(src, dst):
+    """Salin folder data aplikasi. Basis data SQLite disalin lewat API backup (konsisten walau aplikasi sedang menulis, WAL ikut);
+    folder yang bisa dibangun ulang (runtime, logs) dilewati."""
+    skip = shutil.ignore_patterns(*DATA_SKIP, "*.sqlite", "*.sqlite-wal", "*.sqlite-shm", "*.db", "*.db-wal", "*.db-shm")
+    shutil.copytree(src, dst, ignore=skip, symlinks=True)
+    for db in [*src.rglob("*.sqlite"), *src.rglob("*.db")]:
+        if any(p in DATA_SKIP for p in db.relative_to(src).parts):
+            continue
+        out = dst / db.relative_to(src)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        s = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+        d = sqlite3.connect(out)
+        try:
+            s.backup(d)
+        finally:
+            d.close()
+            s.close()
+    dst.chmod(0o700)
+
+
+def restore_data(bk, dst):
+    """Kembalikan salinan data. Berkas -wal/-shm milik versi baru dibuang supaya tidak diputar ulang ke basis data lama."""
+    for db in [*bk.rglob("*.sqlite"), *bk.rglob("*.db")]:
+        live = dst / db.relative_to(bk)
+        for extra in (live.with_name(live.name + "-wal"), live.with_name(live.name + "-shm")):
+            extra.unlink(missing_ok=True)
+    shutil.copytree(bk, dst, dirs_exist_ok=True, symlinks=True)
 
 
 def apply_libs(a):

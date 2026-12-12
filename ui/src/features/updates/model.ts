@@ -21,6 +21,9 @@ export const TAB_KINDS: readonly Kind[] = ["newver", "runtime", "service", "app"
 
 export const upTarget = (u: U): string => u.target;
 
+/** Aplikasi npm berganti versi mayor: boleh di-upgrade dengan peringatan dan allow_major; CLI mencadangkan data lalu rollback bila tidak sehat. */
+export const majorApp = (u: U): boolean => u.source === "npm" && u.major && u.upgradable;
+
 /** Isi tab. "Semua" tidak memuat pustaka dependensi (terlalu banyak dan tidak berdiri sendiri); isinya ada di tab Pustaka. */
 export function rowsFor(items: readonly U[], tab: Tab): U[] {
   return tab === "all" ? items.filter((u) => u.kind !== "lib") : items.filter((u) => u.kind === tab);

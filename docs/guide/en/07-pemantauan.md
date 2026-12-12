@@ -101,7 +101,7 @@ The **Updates** menu shows everything that can be updated, split into tabs by ty
 |---|---|---|
 | Runtimes | PHP, Python, Node, Go, pnpm | Per package. Moving to a different series (for example PHP 8.5 to 8.6) is treated as major and is not automatic. |
 | Services | nginx, databases, Redis, Apache, cloudflared, and other services run by Homebrew | Per package. The service restarts briefly. Databases are pinned and do not move to a major version without you knowing. |
-| Apps | npm apps such as 9Router | Per app. The `package.json` file is saved first, packages are installed without install scripts, and the app is restarted and tested. If it is not healthy, the old version is restored automatically. |
+| Apps | npm apps such as 9Router | Per app. The `package.json` file is saved first, packages are installed without install scripts, and the app is restarted and tested. If it is not healthy, the old version is restored automatically. A major version (including 0.5 to 0.6 in a 0.x series) can still be chosen, with a warning: the app's data folder is backed up first, and on rollback the service is stopped and both the package and its data are restored. |
 | Tools | Command-line programs you installed yourself (gh, composer, and the like) | Per package. |
 | Libraries | Dependencies that Homebrew installed automatically because other programs need them | All at once with a single **Update all libraries** button. Those that change major version are skipped. |
 | MacPanel | There are new commits for this panel | Notification only. Update with `make deploy` in the panel repo. |

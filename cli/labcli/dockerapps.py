@@ -372,7 +372,9 @@ def install(a, log=print):
     if a.ref not in allowed:
         die(f"versi '{a.ref}' tidak ada di daftar (tag atau {m['branch']})")
     d = app_dir(m)
-    if status(m)["state"] in ("running", "stopped"):
+    s = status(m)
+    # Folder tanpa satu pun container = build sebelumnya gagal; pasang ulang meneruskannya (lapisan tersimpan).
+    if s["state"] == "running" or (s["state"] == "stopped" and s["containers"] > 0):
         die(f"{m['name']} sudah terpasang; hapus dulu bila ingin memasang versi lain")
     if d.exists() and not (dkr.compose_file(d) and remote_ok(d, m)):
         die(f"folder {d.name} sudah ada tetapi bukan {m['name']}; tidak ditimpa")

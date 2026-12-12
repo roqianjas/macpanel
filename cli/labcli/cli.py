@@ -268,6 +268,7 @@ def reg_sys(top):
     q = u.add_parser("apply")
     q.add_argument("target")
     q.add_argument("--allow-pinned", action="store_true")
+    q.add_argument("--allow-major", action="store_true", help="aplikasi npm saja: izinkan versi mayor (data dicadangkan, rollback bila tidak sehat)")
     q.add_argument("--dry-run", action="store_true")
 
 

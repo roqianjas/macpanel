@@ -5,7 +5,7 @@ import { trackJob } from "../jobs";
 import { Alert, Card, Chip, ConfirmDialog, PageHead, State, useLoad } from "../ui";
 import { useT } from "../i18n";
 import { FacetBar, ListSearch, Pager, useListView } from "../features/list/ListTools";
-import { TAB_KINDS, bulkLibs, canPin, rowsFor, tabCounts, upTarget, type Tab, type U } from "../features/updates/model";
+import { TAB_KINDS, bulkLibs, canPin, majorApp, rowsFor, tabCounts, upTarget, type Tab, type U } from "../features/updates/model";
 
 interface Resp {
   updates: U[];
@@ -154,12 +154,13 @@ function UpgradeDialog({ pick, items, onClose, onDone }: { pick: U | "libs"; ite
             <p>{t(pick.kind === "app" ? "ops.up.bodyApp" : "ops.up.body", { from: pick.from, to: pick.to })}</p>
             {pick.pinned && <p className="alert alert-warn">{t("ops.up.pinned")}</p>}
             {pick.note === "restart" && <p className="alert alert-warn">{pick.kind === "app" ? t("ops.up.restartApp") : t("ops.up.restartService")}</p>}
+            {majorApp(pick) && <p className="alert alert-warn">{t("ops.up.majorApp", { from: pick.from, to: pick.to })}</p>}
           </>
         )
       }
       onConfirm={async () => {
         try {
-          const r = await post<{ job: number }>("/api/updates/apply", { target, confirm: target, allow_pinned: pick !== "libs" && pick.pinned });
+          const r = await post<{ job: number }>("/api/updates/apply", { target, confirm: target, allow_pinned: pick !== "libs" && pick.pinned, allow_major: pick !== "libs" && majorApp(pick) });
           trackJob(r.job, title, onDone);
         } catch (x) {
           throw new Error(errText(x));

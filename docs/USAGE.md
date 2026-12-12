@@ -503,7 +503,7 @@ Menu **Pembaruan** menampilkan semua yang bisa diperbarui, dipisah menjadi tab m
 |---|---|---|
 | Runtime | PHP, Python, Node, Go, pnpm | Per paket. Berganti seri (misalnya PHP 8.5 ke 8.6) dianggap mayor dan tidak otomatis. |
 | Layanan | nginx, database, Redis, Apache, cloudflared, dan layanan lain yang dijalankan Homebrew | Per paket. Layanan direstart sebentar. Database ditetapkan (pin) dan tidak naik ke versi mayor tanpa Anda sadari. |
-| Aplikasi | Aplikasi npm seperti 9Router | Per aplikasi. Berkas `package.json` disimpan dulu, paket dipasang tanpa skrip instalasi, aplikasi direstart dan diuji. Bila tidak sehat, versi lama dikembalikan otomatis. |
+| Aplikasi | Aplikasi npm seperti 9Router | Per aplikasi. Berkas `package.json` disimpan dulu, paket dipasang tanpa skrip instalasi, aplikasi direstart dan diuji. Bila tidak sehat, versi lama dikembalikan otomatis. Versi mayor (termasuk 0.5 ke 0.6 di seri 0.x) tetap bisa dipilih dengan peringatan: folder data aplikasi ikut dicadangkan dulu, dan saat rollback layanan dihentikan lalu paket serta datanya dikembalikan. |
 | Alat | Program baris perintah yang Anda pasang sendiri (gh, composer, dan sejenisnya) | Per paket. |
 | Pustaka | Dependensi yang dipasang Homebrew otomatis karena program lain membutuhkannya | Sekaligus lewat satu tombol **Perbarui semua pustaka**. Yang berganti versi mayor dilewati. |
 | MacPanel | Ada commit baru untuk panel ini | Hanya pemberitahuan. Perbarui lewat `make deploy` di repo panel. |
@@ -846,7 +846,7 @@ lab backup config                            # jadwal dan retensi
 lab backup loc list|set|move|forget           # lokasi backup tunggal (internal atau /Volumes/<disk>), pindahkan backup lama
 lab backup dest status|set|clear              # tujuan offsite (--dir /Volumes/<disk>/...) dan kunci publik age (--age-recipient age1...)
 lab update check [--json]                    # dikelompokkan: runtime, layanan, aplikasi, alat, pustaka, panel
-lab update apply <paket> [--allow-pinned] [--dry-run]   # target: formula, mise:<alat>, npm:<aplikasi>, lib:all
+lab update apply <paket> [--allow-pinned] [--allow-major] [--dry-run]   # target: formula, mise:<alat>, npm:<aplikasi>, lib:all; --allow-major hanya npm (data dicadangkan)
 lab update apply newver:mise:<alat>@<seri>   # pasang seri baru berdampingan (node@28, python@3.15); default tidak berubah
 lab update apply newver:php:<seri>           # PHP seri baru (mis. 8.7): seri lama dilepas ke php@X.Y, semua FPM berdampingan
 lab update pin <formula> [--off]             # tahan formula Homebrew (mis. composer) agar tidak ikut naik versi mayor

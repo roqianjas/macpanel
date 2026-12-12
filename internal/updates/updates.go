@@ -96,11 +96,17 @@ func UpdatesApply(a *core.App, w http.ResponseWriter, r *http.Request, ss *store
 	var in struct {
 		Target, Confirm string
 		AllowPinned     bool `json:"allow_pinned"`
+		// AllowMajor hanya untuk aplikasi npm: CLI mencadangkan data aplikasi dan rollback bila tidak sehat.
+		AllowMajor bool `json:"allow_major"`
 	}
 	if !core.DecodeJSON(w, r, &in) {
 		return
 	}
 	t := in.Target
+	if in.AllowMajor && !strings.HasPrefix(t, "npm:") {
+		core.WriteError(w, 400, "upgrade versi mayor hanya untuk aplikasi npm")
+		return
+	}
 	switch {
 	case t == "panel":
 		core.WriteError(w, 400, "MacPanel diperbarui lewat make deploy, bukan dari panel")
@@ -140,6 +146,9 @@ func UpdatesApply(a *core.App, w http.ResponseWriter, r *http.Request, ss *store
 	args := []string{"update", "apply", t}
 	if in.AllowPinned {
 		args = append(args, "--allow-pinned")
+	}
+	if in.AllowMajor {
+		args = append(args, "--allow-major")
 	}
 	core.RespondAsync(w, a.StartAsync(ss, a.ClientIP(r), "update_apply", t, args, ""))
 }

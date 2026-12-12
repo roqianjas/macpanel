@@ -503,7 +503,7 @@ The **Updates** menu shows everything that can be updated, split into tabs by ty
 |---|---|---|
 | Runtimes | PHP, Python, Node, Go, pnpm | Per package. Moving to a different series (for example PHP 8.5 to 8.6) is treated as major and is not automatic. |
 | Services | nginx, databases, Redis, Apache, cloudflared, and other services run by Homebrew | Per package. The service restarts briefly. Databases are pinned and do not move to a major version without you knowing. |
-| Apps | npm apps such as 9Router | Per app. The `package.json` file is saved first, packages are installed without install scripts, and the app is restarted and tested. If it is not healthy, the old version is restored automatically. |
+| Apps | npm apps such as 9Router | Per app. The `package.json` file is saved first, packages are installed without install scripts, and the app is restarted and tested. If it is not healthy, the old version is restored automatically. A major version (including 0.5 to 0.6 in a 0.x series) can still be chosen, with a warning: the app's data folder is backed up first, and on rollback the service is stopped and both the package and its data are restored. |
 | Tools | Command-line programs you installed yourself (gh, composer, and the like) | Per package. |
 | Libraries | Dependencies that Homebrew installed automatically because other programs need them | All at once with a single **Update all libraries** button. Those that change major version are skipped. |
 | MacPanel | There are new commits for this panel | Notification only. Update with `make deploy` in the panel repo. |
@@ -846,7 +846,7 @@ lab backup config                            # schedule and retention
 lab backup loc list|set|move|forget           # single backup location (internal or /Volumes/<disk>), move old backups
 lab backup dest status|set|clear              # offsite destination (--dir /Volumes/<disk>/...) and age public key (--age-recipient age1...)
 lab update check [--json]                    # grouped: runtimes, services, apps, tools, libraries, panel
-lab update apply <paket> [--allow-pinned] [--dry-run]   # target: formula, mise:<alat>, npm:<aplikasi>, lib:all
+lab update apply <paket> [--allow-pinned] [--allow-major] [--dry-run]   # target: formula, mise:<alat>, npm:<aplikasi>, lib:all; --allow-major npm only (data backed up)
 lab update apply newver:mise:<alat>@<seri>   # install a new series side by side (node@28, python@3.15); default unchanged
 lab update apply newver:php:<seri>           # new PHP series (e.g. 8.7): the old series is moved to php@X.Y, all FPMs side by side
 lab update pin <formula> [--off]             # hold a Homebrew formula (e.g. composer) so it does not jump to a new major version

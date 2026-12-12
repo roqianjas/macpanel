@@ -1695,3 +1695,26 @@ func TestNewSessionPrunesAbandonedSessions(t *testing.T) {
 		t.Fatalf("sesi yang masih sah tidak boleh ikut terhapus: %v", have)
 	}
 }
+
+func TestUpdatesApplyAllowMajorOnlyForNpmApps(t *testing.T) {
+	o := testenv.NewP3Env(t)
+	o.Stepup()
+	before := o.Calls()
+	for _, tg := range []string{"mycli", "postgresql@17", "mise:pnpm", "lib:all", "newver:php:8.6"} {
+		b := `{"target":"` + tg + `","confirm":"` + tg + `","allow_major":true}`
+		if c, _ := o.Post("/api/updates/apply", b); c != 400 {
+			t.Errorf("allow_major di luar npm harus 400: %s -> %d", tg, c)
+		}
+	}
+	if o.Calls() != before {
+		t.Fatal("lab terpanggil untuk allow_major yang ditolak")
+	}
+	c, b := o.Post("/api/updates/apply", `{"target":"npm:9router","confirm":"npm:9router","allow_major":true}`)
+	if c != 202 {
+		t.Fatalf("%d %s", c, b)
+	}
+	o.WaitJob(testenv.JobID(t, b))
+	if !strings.Contains(o.Calls(), "CALL:[update][apply][npm:9router][--allow-major]") {
+		t.Fatalf("argv: %s", o.Calls())
+	}
+}

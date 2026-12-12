@@ -1,11 +1,12 @@
+import sqlite3
 from types import SimpleNamespace
 
 import pytest
 from labcli import update
 
 
-def args(target, dry=False, pinned=False):
-    return SimpleNamespace(target=target, dry_run=dry, allow_pinned=pinned)
+def args(target, dry=False, pinned=False, major=False):
+    return SimpleNamespace(target=target, dry_run=dry, allow_pinned=pinned, allow_major=major)
 
 
 @pytest.fixture
@@ -15,8 +16,21 @@ def env(tmp_path, monkeypatch):
     app.mkdir(parents=True)
     (app / "package.json").write_text('{"dependencies":{"9router":"^0.5.119"}}')
     (app / "package-lock.json").write_text('{"v":1}')
+    data = tmp_path / "home/.9router"
+    (data / "db").mkdir(parents=True)
+    (data / "runtime").mkdir()
+    (data / "runtime/big.bin").write_text("dibangun ulang")
+    (data / "jwt-secret").write_text("lama")
+    con = sqlite3.connect(data / "db/data.sqlite")
+    con.execute("pragma journal_mode=wal")
+    con.execute("create table t(v)")
+    con.execute("insert into t values ('lama')")
+    con.commit()
+    con.close()
     monkeypatch.setattr(update, "OPS", ops)
     monkeypatch.setattr(update, "ROOT", root)
+    monkeypatch.setattr(update, "HOME", tmp_path / "home")
+    monkeypatch.setattr(update, "NPM_DATA", {"9router": data})
     calls = []
     state = {"alive": True, "install_rc": 0, "outdated": {"9router": {"current": "0.5.119", "latest": "0.5.123"}}}
 
@@ -27,11 +41,30 @@ def env(tmp_path, monkeypatch):
             return state["install_rc"]
         return 0
 
+    def sh(cmd, **kw):
+        calls.append(list(map(str, cmd)))
+        if "kickstart" in cmd and state.get("migrate"):
+            # Versi baru memigrasi data saat start (dan meninggalkan WAL miliknya).
+            c = sqlite3.connect(data / "db/data.sqlite")
+            c.execute("update t set v='migrasi-baru'")
+            c.commit()
+            c.close()
+            (data / "jwt-secret").write_text("baru")
+        return SimpleNamespace(stdout="", stderr="", returncode=0)
+
     monkeypatch.setattr(update, "stream", stream)
-    monkeypatch.setattr(update, "sh", lambda cmd, **kw: calls.append(list(map(str, cmd))) or SimpleNamespace(stdout="", stderr="", returncode=0))
+    monkeypatch.setattr(update, "sh", sh)
     monkeypatch.setattr(update.uc, "read_npm_outdated", lambda npm, folder: state["outdated"])
     monkeypatch.setattr(update, "_alive", lambda port, wait=45: state["alive"])
-    return SimpleNamespace(app=app, calls=calls, state=state, root=root)
+    return SimpleNamespace(app=app, calls=calls, state=state, root=root, data=data)
+
+
+def dbval(env):
+    c = sqlite3.connect(env.data / "db/data.sqlite")
+    try:
+        return c.execute("select v from t").fetchone()[0]
+    finally:
+        c.close()
 
 
 def installs(env):
@@ -62,6 +95,28 @@ def test_npm_major_refused(env):
     assert installs(env) == []
 
 
+def test_npm_major_with_allow_backs_up_data_and_upgrades(env):
+    env.state["outdated"] = {"9router": {"current": "0.5.119", "latest": "0.6.0"}}
+    update.apply(args("npm:9router", major=True))
+    bk = next((env.root / "backup").glob("update-npm-9router-*")) / "data"
+    c = sqlite3.connect(bk / "db/data.sqlite")
+    assert c.execute("select v from t").fetchone()[0] == "lama", "salinan SQLite lewat API backup harus berisi data, termasuk yang masih di WAL"
+    c.close()
+    assert (bk / "jwt-secret").read_text() == "lama" and not (bk / "runtime").exists(), "runtime dibangun ulang, tidak perlu disalin"
+    assert oct(bk.stat().st_mode & 0o777) == "0o700"
+    assert "9router@0.6.0" in installs(env)[0] and len(kicks(env)) == 1
+
+
+def test_npm_major_unhealthy_restores_migrated_data_with_service_stopped(env):
+    env.state.update(outdated={"9router": {"current": "0.5.119", "latest": "0.6.0"}}, alive=False, migrate=True)
+    with pytest.raises(SystemExit):
+        update.apply(args("npm:9router", major=True))
+    assert dbval(env) == "lama" and (env.data / "jwt-secret").read_text() == "lama", "data hasil migrasi versi baru harus dipulihkan"
+    assert "9router@0.5.119" in installs(env)[1] and "^0.5.119" in (env.app / "package.json").read_text()
+    seq = [c[1] for c in env.calls if c and c[0] == "/bin/launchctl"]
+    assert seq == ["kickstart", "bootout", "bootstrap"], "layanan dihentikan sebelum data dipulihkan, lalu dinyalakan lagi"
+
+
 def test_npm_not_outdated_refused(env):
     env.state["outdated"] = {}
     with pytest.raises(SystemExit):
@@ -90,7 +145,7 @@ def test_npm_unhealthy_rolls_back_files_and_version(env):
     inst = installs(env)
     assert len(inst) == 2 and "9router@0.5.123" in inst[0] and "9router@0.5.119" in inst[1]
     assert "^0.5.119" in (env.app / "package.json").read_text()
-    assert len(kicks(env)) == 2
+    assert [c[1] for c in env.calls if c and c[0] == "/bin/launchctl"] == ["kickstart", "bootout", "bootstrap"]
 
 
 def test_npm_install_failure_restores_and_never_restarts(env):
